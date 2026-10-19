@@ -7,7 +7,6 @@ from pydantic import BaseModel
 
 from tradingagents.llm_clients.openai_client import DeepSeekChatOpenAI
 
-
 # ---------------------------------------------------------------------------
 # Live API: structured output round-trips against the real DeepSeek backend
 # ---------------------------------------------------------------------------
