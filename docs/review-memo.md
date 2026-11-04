@@ -41,3 +41,16 @@
 - **Security & efficiency**: No credentials; no runtime cost.
 - **Verdict**: APPROVE (tests; implementation follows).
 - **Notes**: This batch exercises the Test Approval Gate: tests are committed before implementation and must stay red until `render.py` is implemented.
+
+---
+
+## RM-2026-11-04-03 — REQ-FR-007 quality summary renderer
+
+- **Scope**: `src/tradingagents/guardrails/render.py` (implementation; tests unchanged).
+- **Spec alignment**: REQ-FR-007 (trigger iff any finding >= threshold or any status != ok; table `Analyst | Status | Flags`; five RULES; <=300-token proxy; threshold override), REQ-INV-004 (never raises), REQ-INV-007 (missing/unknown never ok), REQ-INV-008 (row status and flags reflect the envelope; no `report_md`).
+- **Architecture alignment**: `guardrails` imports only `os`; no graph/agent/dataflows import; no frozen path changed.
+- **Code & test quality**: Defensive envelope parsing; canonical analyst order; flags deduplicated and limited to `>= warn`; report body never embedded; exception guard returns `""`. `ruff check .` passes; render tests 22 passed; full offline suite 1289 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-04-009; trace matrix statuses for FR-001/006/007 and INV-004/007/008 updated to `verified`.
+- **Security & efficiency**: No credentials; block is ~100 whitespace tokens in the sample, below the 300-token budget.
+- **Verdict**: APPROVE.
+- **Notes**: Direct-quality-mapping compatibility from design §3.1 is not implemented yet; it will be covered by the next small test-first step.

@@ -138,3 +138,19 @@ entries:
       - "pytest test/offline/test_guardrails_render_envelope.py -q -> 10 failed, 12 passed (expected red; render.py is still the stub)"
     human_review: "Tests reviewed by supervisor; three weak fidelity assertions were rejected and revised to parse table rows before approval (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; implementation follows in the next feat commit."
+
+  - id: AIU-2026-11-04-009
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented render_quality_summary: trigger rules, markdown table, five RULES statements, severity threshold from GUARDRAILS_MIN_SEVERITY_TO_INJECT (default warn), missing/unknown never shown as ok, flags limited to >= warn, no report_md injection, never raises."
+    changed_paths:
+      - "src/tradingagents/guardrails/render.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_render_envelope.py -q -> 22 passed"
+      - "pytest test/offline -q -> 1289 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test batch c024458 precedes this feat commit."
+    notes: "Satisfies REQ-FR-007, REQ-INV-004/007/008 for the offline test contract."
