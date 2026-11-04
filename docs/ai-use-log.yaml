@@ -53,3 +53,18 @@ entries:
       - "pytest test/offline -q -> 1267 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed and approved by supervisor."
     notes: "First green step of M1; follows the approved test commit 388a28a. No other files touched."
+
+  - id: AIU-2026-11-04-004
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added tests for REQ-FR-006 (envelope contract) and REQ-INV-004 (render never raises); tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_render_envelope.py"
+    verification:
+      - "ruff check test/offline/test_guardrails_render_envelope.py -> All checks passed"
+      - "pytest test/offline/test_guardrails_render_envelope.py -q -> ModuleNotFoundError (expected red; implementation pending)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; implementation follows in a feat commit."
