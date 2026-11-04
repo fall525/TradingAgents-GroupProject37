@@ -169,3 +169,19 @@ entries:
       - "pytest test/offline/test_guardrails_render_envelope.py -q -> 1 failed, 22 passed (expected red)"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; render.py support follows in the next feat commit."
+
+  - id: AIU-2026-11-04-011
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Extended render_quality_summary to accept any Mapping and to treat a direct {analyst: envelope} mapping as quality data when analyst_quality is absent (design section 3.1)."
+    changed_paths:
+      - "src/tradingagents/guardrails/render.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_render_envelope.py -q -> 23 passed"
+      - "pytest test/offline -q -> 1290 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit 1de1042 precedes this feat commit."
+    notes: "Completes the render interface contract; no other renderer behaviour changed."

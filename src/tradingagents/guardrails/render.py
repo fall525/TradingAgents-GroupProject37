@@ -14,6 +14,7 @@ markdown advisory block for downstream prompts. It is deterministic and safe:
 """
 
 import os
+from collections.abc import Mapping
 
 ANALYSTS = ("market", "sentiment", "news", "fundamentals")
 
@@ -37,7 +38,7 @@ def _min_severity() -> str:
 
 def _envelope_view(envelope):
     """A defensive (status, findings) view of one envelope or None if unusable."""
-    if not isinstance(envelope, dict):
+    if not isinstance(envelope, Mapping):
         return None
     status = envelope.get("status")
     if not isinstance(status, str) or status not in {"ok", "partial", "missing", "unknown"}:
@@ -46,7 +47,7 @@ def _envelope_view(envelope):
     findings = []
     if isinstance(raw_findings, list):
         for finding in raw_findings:
-            if not isinstance(finding, dict):
+            if not isinstance(finding, Mapping):
                 continue
             severity = finding.get("severity")
             if severity in _SEVERITY_ORDER:
@@ -72,8 +73,13 @@ def render_quality_summary(state=None) -> str:
     Never raises for any input (REQ-INV-004).
     """
     try:
-        quality = state.get("analyst_quality") if isinstance(state, dict) else None
-        if not isinstance(quality, dict) or not quality:
+        quality = None
+        if isinstance(state, Mapping):
+            quality = state.get("analyst_quality")
+            if quality is None:
+                # Design 3.1: a direct {analyst: envelope} mapping is quality data.
+                quality = state
+        if not isinstance(quality, Mapping) or not quality:
             return ""
 
         floor = _SEVERITY_ORDER[_min_severity()]

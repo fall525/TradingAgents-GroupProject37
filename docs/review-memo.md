@@ -54,3 +54,15 @@
 - **Security & efficiency**: No credentials; block is ~100 whitespace tokens in the sample, below the 300-token budget.
 - **Verdict**: APPROVE.
 - **Notes**: Direct-quality-mapping compatibility from design §3.1 is not implemented yet; it will be covered by the next small test-first step.
+
+---
+
+## RM-2026-11-04-04 — Render accepts direct quality mappings
+
+- **Scope**: `src/tradingagents/guardrails/render.py` (interface extension; tests unchanged after the approved test commit).
+- **Spec alignment**: Design §3.1 (`render_quality_summary` accepts state or a direct quality mapping); no requirement behaviour changed.
+- **Architecture alignment**: Standard-library `collections.abc.Mapping` only; no cross-layer import.
+- **Code & test quality**: `state["analyst_quality"]` still takes precedence; direct `{analyst: envelope}` is the fallback; defensive parsing and `never raises` preserved. `ruff` passes; 23 render tests pass; full offline 1290 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-04-011.
+- **Security & efficiency**: No credentials; no change to block size.
+- **Verdict**: APPROVE.
