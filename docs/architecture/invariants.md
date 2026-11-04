@@ -58,3 +58,11 @@
 - **Enforcing component**: `guardrails/render.py` (deterministic rendering rules)
 - **Verification**: `test/offline/test_guardrails_render_envelope.py` asserts the missing presentation and the RULES line
 - **Fallback on violation**: disable injection (downstream treats it as unknown) and revert the rendering change
+
+## INV-AN-8 Rendered summary faithfully reflects the envelope
+
+- **Statement**: each rendered row's status equals the envelope status, each flag corresponds to a finding of severity >= warn, and no report content is embedded.
+- **Requirement**: REQ-INV-008
+- **Enforcing component**: `guardrails/render.py` (deterministic rendering rules)
+- **Verification**: `test/offline/test_guardrails_render_envelope.py` asserts status/flag fidelity and the absence of report text
+- **Fallback on violation**: disable injection (downstream treats it as unknown) and revert the rendering change

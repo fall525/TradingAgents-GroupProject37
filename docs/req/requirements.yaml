@@ -12,13 +12,19 @@ updated: "2026-11-04"
 #      carries exactly one behaviour or responsibility;
 #   5) the ID space is shared project-wide: new entries continue from the current
 #      maximum number and must not reuse or rename existing IDs.
+#
+# Deferred this iteration (documented, not implemented): prompt-injection
+# detection (FR-2), temporal consistency (FR-3), coverage/cost checks (FR-5),
+# other ID-series checks (FR-4), and the former D-5 fault isolation/timeout
+# (removed because the observed stall was a provider issue; the single-request
+# timeout is implemented by Stage 5).
 requirements:
 
   # ================= Functional (REQ-FR-*) =================
   - id: REQ-FR-001
-    title: "Ledger records data-fetch failures (D-1)"
+    title: "Ledger outcome classification (D-1)"
     type: functional
-    statement: "The four analyst nodes shall record every data-fetch failure as a structured ledger entry. Outcomes shall be classified as: no_data_sentinel (starts with `NO_DATA_AVAILABLE:`), unavailable_sentinel (starts with `DATA_UNAVAILABLE:`), unavailable_placeholder (contains `<stocktwits unavailable:` or `<Reddit unavailable:`), error (ToolNode error message), empty (empty after stripping whitespace), or ok. Each entry records the tool name, normalized arguments, and outcome."
+    statement: "The four analyst nodes shall classify every data-fetch result into exactly one of six outcome classes: no_data_sentinel (starts with `NO_DATA_AVAILABLE:`), unavailable_sentinel (starts with `DATA_UNAVAILABLE:`), unavailable_placeholder (contains `<stocktwits unavailable:` or `<Reddit unavailable:`), error (ToolNode error message), empty (empty after stripping whitespace), or ok. Classification is deterministic and does not depend on an LLM."
     fit_criterion: "Metric: correctly classified ledger outcomes / 6 fixed injected samples (no_data_sentinel, unavailable_sentinel, unavailable_placeholder, error, empty, ok); Threshold: 6/6 (100%); Verification: test/offline/test_guardrails_ledger.py asserts each outcome exactly."
     priority: must
     status: approved
@@ -97,8 +103,8 @@ requirements:
   - id: REQ-FR-006
     title: "Envelope contract (E-1)"
     type: functional
-    statement: "Each analyst shall produce one AnalystReportEnvelope with exactly these fields: `schema_version` (=\"1.0\"), `analyst` (market|sentiment|news|fundamentals), `symbol`, `trade_date`, `status` (ok|partial|missing|unknown), `report_md` (a byte-identical copy of the report field), `claims`, `coverage`, `provenance`, `findings`, `metrics`, `generated_at`. All values must be JSON-serializable."
-    fit_criterion: "Metric: envelope contract checks passed / 4 (schema_version=1.0; status in the allowed enum; JSON round-trip preserves fields; analyst key is valid); Threshold: 4/4 (100%); Verification: test/offline/test_guardrails_render_envelope.py."
+    statement: "Each analyst shall produce one AnalystReportEnvelope with exactly these fields: `schema_version` (=\"1.0\"), `analyst` (market|sentiment|news|fundamentals), `symbol`, `trade_date`, `status` (ok|partial|missing|unknown), `report_md` (a byte-identical copy of the report field), `claims`, `coverage`, `provenance`, `findings`, `metrics`, `generated_at`. `findings` entries carry id/severity/message/evidence with severity in {info, warn, error}; `status` is a separate data-plane verdict and has no `error` value. `report_md` is a copy used only for checks and persistence; it must not be injected into prompts. All values must be JSON-serializable."
+    fit_criterion: "Metric: envelope contract checks passed / 5 (schema_version=1.0; status in the allowed enum; JSON round-trip preserves fields; analyst key valid; findings severity in {info,warn,error} and no 'error' status); Threshold: 5/5 (100%); Verification: test/offline/test_guardrails_render_envelope.py."
     priority: must
     status: approved
     owner: "Stage 1 (analyst layer)"
@@ -112,8 +118,8 @@ requirements:
   - id: REQ-FR-007
     title: "Quality summary injection and consumption rules (E-2)"
     type: functional
-    statement: "`render_quality_summary(state)` shall return a non-empty block if and only if (any finding severity >= warn) OR (any status != ok); otherwise it shall return an empty string. The block shall consist of a markdown table (columns: `Analyst | Status | Flags`) plus two RULES lines (missing -> UNKNOWN; partial -> lower weight and cite provenance); length <= 300 tokens; `ok` rows show `—` in Flags; only issues of severity >= warn are listed."
-    fit_criterion: "Metric: correct render decisions / 3 fixed samples (all green -> empty string; warn -> non-empty with RULES; partial -> non-empty); Threshold: 3/3 (100%) and block length <= 300 tokens; Verification: test/offline/test_guardrails_render_envelope.py."
+    statement: "`render_quality_summary(state)` shall return a non-empty block if and only if (any finding severity >= warn) OR (any status != ok); otherwise it shall return an empty string. The block shall consist of a markdown table (columns: `Analyst | Status | Flags`) plus RULES lines stating: (1) missing dimensions are UNKNOWN and never evidence; (2) partial claims are lower weight and must cite provenance; (3) a dimension with an error finding is treated as missing; (4) the PM must state which dimensions it relied on; (5) absence of the block is not health. The injection threshold is configurable via `GUARDRAILS_MIN_SEVERITY_TO_INJECT` (default warn). The block never includes `report_md`. Length <= 300 tokens; `ok` rows show `—` in Flags; only issues of severity >= warn are listed."
+    fit_criterion: "Metric: correct render decisions / 3 fixed samples (all green -> empty string; warn -> non-empty with RULES; partial -> non-empty) + RULES coverage / 5 required statements + threshold override cases / 2 (default warn, stricter error); Threshold: 3/3, 5/5, 2/2, block length <= 300 tokens, and no report text in the block; Verification: test/offline/test_guardrails_render_envelope.py."
     priority: must
     status: approved
     owner: "Stage 1 (analyst layer)"
@@ -130,7 +136,7 @@ requirements:
   - id: REQ-FR-008
     title: "Quality data persistence (E-3)"
     type: functional
-    statement: "Each analyst's envelope shall be written on grading completion to `{results_dir}/{ticker}/quality/{analyst}.quality.json` (ticker path-sanitized); the write is best-effort: a write failure must not raise or affect the main flow."
+    statement: "Each analyst's envelope shall be written on grading completion to `{results_dir}/{ticker}/quality/{analyst}.quality.json` (ticker path-sanitized); the write is best-effort: a write failure must not raise or affect the main flow. The write respects `GUARDRAILS_PERSIST` (default true); when false, no quality file is written."
     fit_criterion: "Metric: quality files written / selected analysts (4); Threshold: 4/4 (100%) and 0 exceptions when a write failure is injected; Verification: test/offline/test_guardrails_integration.py."
     priority: should
     status: approved
@@ -142,6 +148,37 @@ requirements:
       - "REQ-FR-006"
     tradeoff: "One extra file per analyst; best-effort handling ensures a failed write never blocks the main pipeline."
     notes: "Appendix M classification: writes files -> Functional. Design alias E-3."
+
+  - id: REQ-FR-009
+    title: "Ledger records each data fetch (D-1 recording)"
+    type: functional
+    statement: "The ledger shall record each data-fetch call with the tool name, normalized arguments, outcome class, and the configured vendor chain; the record is available to the current run's envelope provenance."
+    fit_criterion: "Metric: records produced / tool calls in a 3-call synthetic trace; Threshold: 3/3 records each containing tool, args, outcome and vendor_chain; Verification: test/offline/test_guardrails_ledger.py (recording assertions added with the wrapper integration step)."
+    priority: must
+    status: approved
+    owner: "Stage 1 (analyst layer)"
+    source: "design: FR-1 D-1; existing-system: dataflows/router.py (configured vendor chain)"
+    verification:
+      - "test/offline/test_guardrails_ledger.py"
+    depends_on:
+      - "REQ-FR-001"
+    tradeoff: "In-memory only; provenance grows with tool rounds in exchange for auditable data sources. No persistent ledger beyond the envelope."
+    notes: "Appendix M classification: recording behaviour -> Functional. Split from REQ-FR-001 so each requirement carries one behaviour."
+
+  - id: REQ-FR-010
+    title: "Guardrails can be disabled without side effects"
+    type: functional
+    statement: "When `GUARDRAILS_ENABLED=false`, the layer shall be fully inert: no ledger, no envelope, no `analyst_quality` key, no injection, and behaviour identical to the pre-guardrails baseline."
+    fit_criterion: "Metric: side effects observed with the flag off / expected zero; Threshold: 0 (no state key, no quality files, no findings, render returns \"\"); Verification: test/offline/test_guardrails_disabled.py."
+    priority: must
+    status: approved
+    owner: "Stage 1 (analyst layer)"
+    source: "design: section 4.4 configuration (GUARDRAILS_ENABLED)"
+    verification:
+      - "test/offline/test_guardrails_disabled.py"
+    depends_on: []
+    tradeoff: "A feature branch adds a little code but enables zero-regression rollout and A/B comparison."
+    notes: "Appendix M classification: behaviour switch -> Functional."
 
   # ================= Cost (REQ-COST-*) =================
   - id: REQ-COST-001
@@ -294,6 +331,23 @@ requirements:
     tradeoff: "A more conservative prompt raises downstream uncertainty in exchange for never treating unknown as healthy (safety first)."
     notes: "Appendix M classification: zero-tolerance (any presentation of missing as healthy is unacceptable) -> Invariant, enforced in deterministic code."
 
+  - id: REQ-INV-008
+    title: "Rendered summary faithfully reflects the envelope"
+    type: invariant
+    statement: "The rendered summary shall faithfully reflect the envelope: each rendered row's status equals the envelope status, each flag corresponds to a finding of severity >= warn, and no report content is embedded."
+    fit_criterion: "Metric: rows whose rendered status differs from the envelope + flags without a matching finding + report-text leakage occurrences; Threshold: 0 + 0 + 0 (zero-tolerance); Verification: test/offline/test_guardrails_render_envelope.py."
+    priority: must
+    status: approved
+    owner: "Stage 1 (analyst layer)"
+    source: "design: E-2 consumption rules; existing-system: guardrails/render.py (to be implemented)"
+    verification:
+      - "test/offline/test_guardrails_render_envelope.py"
+    depends_on:
+      - "REQ-FR-006"
+      - "REQ-FR-007"
+    tradeoff: "Strict fidelity makes rendering sensitive to schema changes; schema_version and tests mitigate the risk."
+    notes: "Appendix M classification: zero-tolerance presentation rule (a mismatch can mislead downstream) -> Invariant, enforced in deterministic code."
+
   # ================= Architectural constraint (ARCH-EA-*) =================
   - id: ARCH-EA-001
     title: "Wiring is additive and limited to two files"
@@ -310,6 +364,22 @@ requirements:
     depends_on: []
     tradeoff: "Two additive edits buy checkpoint persistence; the zero-edit registry alternative loses data on out-of-process resume (see ADR-002)."
     notes: "Appendix M classification: constrains structure/authority boundary (not behaviour) -> Architectural constraint; if a reviewer requires zero tolerance, it may be promoted to an Invariant."
+
+  - id: ARCH-EA-002
+    title: "Stage 1 does not modify the platform boundary"
+    type: architectural-constraint
+    statement: "Stage 1 shall not modify `dataflows/**`, `llm_clients/**`, `agents/structured.py`, `agents/tools.py`, `default_config.py`, or `cli/**`; it consumes the router sentinel contract (`NO_DATA_AVAILABLE:` / `DATA_UNAVAILABLE:`) and the shared structured helper unchanged."
+    fit_criterion: "Metric: files modified outside the Stage 1 writable set; Threshold: 0; Verification: code review + `git diff`; any future contract change requires cross-stage agreement with Stage 5."
+    priority: must
+    status: approved
+    owner: "Stage 1 (analyst layer)"
+    source: "ADR-002 / AGENTS.md section 4; cross-stage agreement with Stage 5"
+    verification:
+      - "Code review (docs/review-memo.md)"
+      - "git diff inspection"
+    depends_on: []
+    tradeoff: "Freezing the platform boundary limits local convenience in exchange for preventing cross-layer regressions."
+    notes: "Appendix M classification: constrains structure and dependencies (not behaviour) -> Architectural constraint."
 
   # ================= Governance (REQ-GOV-*) =================
   - id: REQ-GOV-001

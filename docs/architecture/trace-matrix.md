@@ -12,8 +12,10 @@
 | REQ-FR-004 | References to never-fetched data are detected | `guardrails/checks/degradation.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-4) | approved |
 | REQ-FR-005 | Currency consistency (ID-3) | `guardrails/checks/currency.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_currency.py` | `findings` (id=ID-3) | approved |
 | REQ-FR-006 | Envelope contract (12 fields) | `guardrails/envelope.py` | `test/offline/test_guardrails_render_envelope.py` | `state["analyst_quality"]` shape | approved |
-| REQ-FR-007 | Summary injection and consumption rules (<=300 tokens) | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Whether the block appears in downstream prompts | approved |
+| REQ-FR-007 | Summary injection, 5 consumption RULES, configurable threshold (<=300 tokens) | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Whether the block appears in downstream prompts | approved |
 | REQ-FR-008 | Quality data persistence | `guardrails/render.py` (writer) | `test/offline/test_guardrails_integration.py` | `quality/*.json` files | approved |
+| REQ-FR-009 | Ledger records each fetch (tool/args/outcome/vendor chain) | `guardrails/ledger.py` | `test/offline/test_guardrails_ledger.py` | `provenance` records | approved |
+| REQ-FR-010 | Guardrails disabled is fully inert | `guardrails/wrap.py`, `guardrails/config.py` | `test/offline/test_guardrails_disabled.py` | No state key, files or findings | approved |
 | REQ-COST-001 | Send-time compaction (15 rounds, >=50% reduction) | `guardrails/context.py`, `agents/analysts/turn.py` | `test/offline/test_guardrails_compaction.py` | Sent message length, digest markers | approved |
 | REQ-COST-002 | Report length budget (<=900/1200 words) | Three analyst prompts | Semantic evaluation record | Prompt version files | proposed |
 | REQ-INV-001 | Report text unchanged | `guardrails/wrap.py` | `test/offline/test_guardrails_integration.py` + existing tests | Byte comparison | approved |
@@ -23,7 +25,9 @@
 | REQ-INV-005 | Quality keys stable and read-only | `guardrails/envelope.py` | `test/offline/test_guardrails_integration.py` | State key set | approved |
 | REQ-INV-006 | Parallel merge | `agents/state.py`, `graph/setup.py` | `test/offline/test_guardrails_integration.py` | All four keys present | approved |
 | REQ-INV-007 | Missing data is not presented as healthy | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | UNKNOWN/RULES in the summary block | approved |
+| REQ-INV-008 | Rendered summary faithfully reflects the envelope | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Status/flags match the envelope | approved |
 | ARCH-EA-001 | Wiring additive and limited to two files | ADR-002 | Code review + `git diff` | Change scope | approved |
+| ARCH-EA-002 | Platform boundary (router / structured helper) frozen | Process | Code review + `git diff` | No files outside the writable set | approved |
 | REQ-GOV-001 | Test Approval Gate | Process | Human review checklist + git history | Commit ordering | approved |
 | REQ-GOV-002 | AI-use log Gate | Process | `docs/ai-use-log.yaml` + review checklist | Commit batch | approved |
 | REQ-GOV-003 | Prompt-change Gate | Process | `docs/architecture/evaluation-logbook.md`, `prompts/prompt_v*.yaml` | Version records | approved |
@@ -39,6 +43,7 @@
 | INV-AN-5 key stability (REQ-INV-005) | `test_guardrails_integration.py` |
 | INV-AN-6 parallel merge (REQ-INV-006) | `test_guardrails_integration.py` |
 | INV-AN-7 missing is not healthy (REQ-INV-007) | `test_guardrails_render_envelope.py` |
+| INV-AN-8 summary fidelity (REQ-INV-008) | `test_guardrails_render_envelope.py` |
 
 ## Verification Commands
 
