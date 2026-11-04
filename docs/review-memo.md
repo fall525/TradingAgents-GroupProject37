@@ -1,0 +1,68 @@
+# Review Memo
+
+> One memo per PR/commit batch. Covers spec alignment, architecture alignment, code and test quality, operational metadata, security and efficiency. Verdict: APPROVE / CHANGES REQUIRED / REJECT.
+
+## Template
+
+```
+### RM-YYYY-MM-DD-NN — <batch title>
+- Scope (files/requirement IDs):
+- Spec alignment:
+- Architecture alignment (ADR/constraints):
+- Code & test quality:
+- Operational metadata (logs/metrics/AI-use log):
+- Security & efficiency:
+- Verdict:
+- Notes:
+```
+
+---
+
+## RM-2026-11-04-01 — Stage 1 governance baseline and development entry point
+
+- **Scope**: `AGENTS.md`, `Prompt.md`, `docs/req/*`, `docs/architecture/*` (ADR-001/002, invariants, runtime-policy-catalog, trace-matrix, memory-design, permission-model, evaluation-table/logbook), `docs/code-governance/*`, `.opencode/*`, `.agent/*`, `docs/ai-use-log.yaml`. No runtime code.
+- **Spec alignment**: satisfies D1 (requirements registry + schema), D2 (ADR / invariant register / trace matrix / memory design / runtime policy catalog / permission model / candidate evaluation table), D3 (AGENTS / rules / permissions), D4 (verification constraints / review memo / debt register / bug diary); D9's launch workflow is in `Prompt.md`.
+- **Architecture alignment**: ADR-002 records the `analyst_quality` wiring decision (additive state key + subgraph whitelist), with alternatives and reopen conditions; consistent with "extend the existing baseline".
+- **Code & test quality**: no code in this batch; the environment baseline has `ruff` passing and `pytest test/offline` at 1259 passed (3 macOS-only pre-existing failures tracked in DEBT-001).
+- **Operational metadata**: the AI-use log records the opencode planning session (AIU-2026-11-04-001).
+- **Security & efficiency**: no credentials in the documents; no runtime impact.
+- **Verdict**: APPROVE (documentation batch).
+- **Notes**: Requirements were realigned to the official Appendix M format (REQ-FR/INV/COST/GOV, ARCH-EA; metric + threshold + verification; depends_on and explicit trade-off per entry). Each code feature will be reviewed separately.
+
+---
+
+## RM-2026-11-04-02 — REQ-FR-007 / REQ-INV-007 / REQ-INV-008 tests (red)
+
+- **Scope**: `test/offline/test_guardrails_render_envelope.py` (14 new tests; tests only).
+- **Spec alignment**: REQ-FR-007 (trigger iff any finding >= threshold or any status != ok; table `Analyst | Status | Flags`; five RULES; <=300-token proxy; threshold override) and REQ-INV-007/008 (missing/unknown never ok; row status and flag fidelity; no `report_md` leakage).
+- **Architecture alignment**: Tests consume only `guardrails.render` and `guardrails.envelope`; no graph, agent, or dataflows import. No frozen path changed.
+- **Code & test quality**: Fake envelopes; offline; no network. Three initial fidelity checks were too weak (substring matching); revised to parse table rows and assert Status/Flags cells per analyst. `ruff check .` passes; pytest is intentionally red (10 failed, 12 passed) because `render.py` is still the stub.
+- **Operational metadata**: AI-use log entry AIU-2026-11-04-008 added; agent/model/session use the opencode session.
+- **Security & efficiency**: No credentials; no runtime cost.
+- **Verdict**: APPROVE (tests; implementation follows).
+- **Notes**: This batch exercises the Test Approval Gate: tests are committed before implementation and must stay red until `render.py` is implemented.
+
+---
+
+## RM-2026-11-04-03 — REQ-FR-007 quality summary renderer
+
+- **Scope**: `src/tradingagents/guardrails/render.py` (implementation; tests unchanged).
+- **Spec alignment**: REQ-FR-007 (trigger iff any finding >= threshold or any status != ok; table `Analyst | Status | Flags`; five RULES; <=300-token proxy; threshold override), REQ-INV-004 (never raises), REQ-INV-007 (missing/unknown never ok), REQ-INV-008 (row status and flags reflect the envelope; no `report_md`).
+- **Architecture alignment**: `guardrails` imports only `os`; no graph/agent/dataflows import; no frozen path changed.
+- **Code & test quality**: Defensive envelope parsing; canonical analyst order; flags deduplicated and limited to `>= warn`; report body never embedded; exception guard returns `""`. `ruff check .` passes; render tests 22 passed; full offline suite 1289 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-04-009; trace matrix statuses for FR-001/006/007 and INV-004/007/008 updated to `verified`.
+- **Security & efficiency**: No credentials; block is ~100 whitespace tokens in the sample, below the 300-token budget.
+- **Verdict**: APPROVE.
+- **Notes**: Direct-quality-mapping compatibility from design §3.1 is not implemented yet; it will be covered by the next small test-first step.
+
+---
+
+## RM-2026-11-04-04 — Render accepts direct quality mappings
+
+- **Scope**: `src/tradingagents/guardrails/render.py` (interface extension; tests unchanged after the approved test commit).
+- **Spec alignment**: Design §3.1 (`render_quality_summary` accepts state or a direct quality mapping); no requirement behaviour changed.
+- **Architecture alignment**: Standard-library `collections.abc.Mapping` only; no cross-layer import.
+- **Code & test quality**: `state["analyst_quality"]` still takes precedence; direct `{analyst: envelope}` is the fallback; defensive parsing and `never raises` preserved. `ruff` passes; 23 render tests pass; full offline 1290 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-04-011.
+- **Security & efficiency**: No credentials; no change to block size.
+- **Verdict**: APPROVE.
