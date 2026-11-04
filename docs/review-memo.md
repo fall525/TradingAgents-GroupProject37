@@ -28,3 +28,16 @@
 - **Security & efficiency**: no credentials in the documents; no runtime impact.
 - **Verdict**: APPROVE (documentation batch).
 - **Notes**: Requirements were realigned to the official Appendix M format (REQ-FR/INV/COST/GOV, ARCH-EA; metric + threshold + verification; depends_on and explicit trade-off per entry). Each code feature will be reviewed separately.
+
+---
+
+## RM-2026-11-04-02 — REQ-FR-007 / REQ-INV-007 / REQ-INV-008 tests (red)
+
+- **Scope**: `test/offline/test_guardrails_render_envelope.py` (14 new tests; tests only).
+- **Spec alignment**: REQ-FR-007 (trigger iff any finding >= threshold or any status != ok; table `Analyst | Status | Flags`; five RULES; <=300-token proxy; threshold override) and REQ-INV-007/008 (missing/unknown never ok; row status and flag fidelity; no `report_md` leakage).
+- **Architecture alignment**: Tests consume only `guardrails.render` and `guardrails.envelope`; no graph, agent, or dataflows import. No frozen path changed.
+- **Code & test quality**: Fake envelopes; offline; no network. Three initial fidelity checks were too weak (substring matching); revised to parse table rows and assert Status/Flags cells per analyst. `ruff check .` passes; pytest is intentionally red (10 failed, 12 passed) because `render.py` is still the stub.
+- **Operational metadata**: AI-use log entry AIU-2026-11-04-008 added; agent/model/session use the opencode session.
+- **Security & efficiency**: No credentials; no runtime cost.
+- **Verdict**: APPROVE (tests; implementation follows).
+- **Notes**: This batch exercises the Test Approval Gate: tests are committed before implementation and must stay red until `render.py` is implemented.

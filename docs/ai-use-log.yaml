@@ -123,3 +123,18 @@ entries:
       - "pytest test/offline/test_guardrails_ledger.py test/offline/test_guardrails_render_envelope.py -q -> 16 passed"
     human_review: "Reviewed by supervisor; import-order-only diff, no test semantics changed."
     notes: "Unblocks the D7 static-analysis gate for the Stage 1 test files; no requirement behaviour changed."
+
+  - id: AIU-2026-11-04-008
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added 14 failing tests for REQ-FR-007 (summary trigger, table/RULES, token budget, threshold override) and REQ-INV-007/008 (missing is not healthy, status/flag fidelity, no report leakage); tests only, no production code."
+    changed_paths:
+      - "test/offline/test_guardrails_render_envelope.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_render_envelope.py -q -> 10 failed, 12 passed (expected red; render.py is still the stub)"
+    human_review: "Tests reviewed by supervisor; three weak fidelity assertions were rejected and revised to parse table rows before approval (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; implementation follows in the next feat commit."
