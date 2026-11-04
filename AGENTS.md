@@ -90,7 +90,7 @@ Import direction: `guardrails` may depend only on the standard library and `trad
 
 - Complete one small feature at a time; run verification; report files, test results, and deviations; **the supervisor (human) reviews and commits**. The coding agent must never run `git commit`, `git push`, force-push, or create a PR.
 - Commit messages follow `feat|test|fix|docs|refactor: <scope> <summary>`. Do not add `Co-Authored-By` or any extra attribution trailer.
-- Changes to `src/**`, `test/**`, or `prompts/**` require a matching update to `docs/ai-use-log.yaml` (agent, model, session, changed paths, verification, human review).
+- Every AI-assisted change to `src/**`, `test/**`, `prompts/**`, requirements (`docs/req/**`), or architecture documents (`docs/architecture/**`) requires a matching update to `docs/ai-use-log.yaml` (record `agent: "opencode"`, model, session, changed paths, verification, human review).
 - The supervisor commits to local `dev/qiutian` and pushes to `origin/dev/qiutian` after review.
 
 ## 9. Prohibitions

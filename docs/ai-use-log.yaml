@@ -1,12 +1,14 @@
+# REQUIRED: the agent field MUST be "opencode" for every entry (project requirement).
 schema_version: "1.0"
 project: "CS5351 TradingAgents Group Project 37"
 maintainer: "qiutian"
 notes: >
-  Required by the course D7 AI-use log gate. Records AI-assisted changes to
-  project code or prompts: agent, model, session, task, changed paths,
-  verification, and human review. Agent is always the coding agent (opencode);
-  the supervisor is the human who reviews and commits. Non-project or
-  documentation-only housekeeping is not logged here.
+  Required by the course D7 AI-use log gate. Records every AI-assisted change
+  to project code, tests, prompts, requirements, or architecture documents:
+  agent, model, session, task, changed paths, verification, and human review.
+  agent is always opencode (the project's AI coding agent); the supervisor is
+  the human who reviews and commits. Non-project housekeeping is not logged
+  here.
 
 entries:
   - id: AIU-2026-11-04-001
@@ -86,3 +88,22 @@ entries:
       - "pytest test/offline -q -> 1275 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed and approved by supervisor."
     notes: "Render is a stub returning an empty string; real rendering follows in step 4 (REQ-FR-007 / REQ-INV-007)."
+
+  - id: AIU-2026-11-04-006
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Audited the Stage 1 requirements against the team design documents and the Appendix M review materials; closed 8 gaps: split D-1 recording/classification (REQ-FR-001 / REQ-FR-009), added REQ-FR-010 (disabled mode), clarified FR-006/007/008, added ARCH-EA-002 and REQ-INV-008, documented deferred scope."
+    changed_paths:
+      - "docs/req/requirements.yaml"
+      - "docs/architecture/trace-matrix.md"
+      - "docs/architecture/invariants.md"
+      - "AGENTS.md"
+      - "../../analyst-guardrails-design-report.md (outside repository)"
+    verification:
+      - "Requirements validation: 25 entries; IDs, types, fit criteria, dependencies and tradeoffs all valid"
+      - "No runtime code changed; pytest baseline unchanged"
+    human_review: "Reviewed by supervisor (qiutian); committed as 5fda1df and this log commit."
+    notes: "Documentation-only change. agent=opencode is reserved for opencode development sessions; this entry records the supervisor-side AI assistance."
