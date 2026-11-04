@@ -21,3 +21,18 @@ entries:
       - "No files edited; git status clean after the session."
     human_review: "Plan reviewed by supervisor; implementation approval pending."
     notes: "Session transcript retained for D5."
+
+  - id: AIU-2026-11-04-002
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added the REQ-FR-001 ledger outcome-classification tests (tests only; no production code). Fixed one ruff I001 import-ordering issue in the test file."
+    changed_paths:
+      - "test/offline/test_guardrails_ledger.py"
+    verification:
+      - "ruff check test/offline/test_guardrails_ledger.py -> All checks passed"
+      - "pytest test/offline/test_guardrails_ledger.py -q -> collection error ModuleNotFoundError (expected red; implementation pending)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; the follow-up feat commit implements guardrails/ledger.py."
