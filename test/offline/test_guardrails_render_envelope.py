@@ -311,3 +311,11 @@ def test_render_only_present_analysts():
     assert "market" in rows
     for absent in ("sentiment", "news", "fundamentals"):
         assert absent not in rows
+
+
+@pytest.mark.unit
+def test_render_accepts_direct_quality_mapping():
+    """Design 3.1: render accepts a direct {analyst: envelope} mapping, not only state."""
+    block = render_quality_summary({"market": _env("market", findings=[_finding(severity="warn")])})
+    assert block != ""
+    assert "market" in _table_rows(block)

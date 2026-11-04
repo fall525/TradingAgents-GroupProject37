@@ -154,3 +154,18 @@ entries:
       - "pytest test/offline -q -> 1289 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test batch c024458 precedes this feat commit."
     notes: "Satisfies REQ-FR-007, REQ-INV-004/007/008 for the offline test contract."
+
+  - id: AIU-2026-11-04-010
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a failing test for the design 3.1 direct-quality-mapping contract (render accepts {analyst: envelope} without the analyst_quality wrapper); tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_render_envelope.py"
+    verification:
+      - "ruff check test/offline/test_guardrails_render_envelope.py -> All checks passed"
+      - "pytest test/offline/test_guardrails_render_envelope.py -q -> 1 failed, 22 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; render.py support follows in the next feat commit."
