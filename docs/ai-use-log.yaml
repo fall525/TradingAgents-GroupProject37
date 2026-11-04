@@ -1,0 +1,23 @@
+schema_version: "1.0"
+project: "CS5351 TradingAgents Group Project 37"
+maintainer: "qiutian"
+notes: >
+  Required by the course D7 AI-use log gate. Records AI-assisted changes to
+  project code or prompts: agent, model, session, task, changed paths,
+  verification, and human review. Agent is always the coding agent (opencode);
+  the supervisor is the human who reviews and commits. Non-project or
+  documentation-only housekeeping is not logged here.
+
+entries:
+  - id: AIU-2026-11-04-001
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Produced the M1 execution plan for the analyst-layer guardrails (planning only; no code or prompt changes)."
+    changed_paths: []
+    verification:
+      - "No files edited; git status clean after the session."
+    human_review: "Plan reviewed by supervisor; implementation approval pending."
+    notes: "Session transcript retained for D5."

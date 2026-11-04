@@ -1,0 +1,30 @@
+# Review Memo
+
+> One memo per PR/commit batch. Covers spec alignment, architecture alignment, code and test quality, operational metadata, security and efficiency. Verdict: APPROVE / CHANGES REQUIRED / REJECT.
+
+## Template
+
+```
+### RM-YYYY-MM-DD-NN — <batch title>
+- Scope (files/requirement IDs):
+- Spec alignment:
+- Architecture alignment (ADR/constraints):
+- Code & test quality:
+- Operational metadata (logs/metrics/AI-use log):
+- Security & efficiency:
+- Verdict:
+- Notes:
+```
+
+---
+
+## RM-2026-11-04-01 — Stage 1 governance baseline and development entry point
+
+- **Scope**: `AGENTS.md`, `Prompt.md`, `docs/req/*`, `docs/architecture/*` (ADR-001/002, invariants, runtime-policy-catalog, trace-matrix, memory-design, permission-model, evaluation-table/logbook), `docs/code-governance/*`, `.opencode/*`, `.agent/*`, `docs/ai-use-log.yaml`. No runtime code.
+- **Spec alignment**: satisfies D1 (requirements registry + schema), D2 (ADR / invariant register / trace matrix / memory design / runtime policy catalog / permission model / candidate evaluation table), D3 (AGENTS / rules / permissions), D4 (verification constraints / review memo / debt register / bug diary); D9's launch workflow is in `Prompt.md`.
+- **Architecture alignment**: ADR-002 records the `analyst_quality` wiring decision (additive state key + subgraph whitelist), with alternatives and reopen conditions; consistent with "extend the existing baseline".
+- **Code & test quality**: no code in this batch; the environment baseline has `ruff` passing and `pytest test/offline` at 1259 passed (3 macOS-only pre-existing failures tracked in DEBT-001).
+- **Operational metadata**: the AI-use log records the opencode planning session (AIU-2026-11-04-001).
+- **Security & efficiency**: no credentials in the documents; no runtime impact.
+- **Verdict**: APPROVE (documentation batch).
+- **Notes**: Requirements were realigned to the official Appendix M format (REQ-FR/INV/COST/GOV, ARCH-EA; metric + threshold + verification; depends_on and explicit trade-off per entry). Each code feature will be reviewed separately.
