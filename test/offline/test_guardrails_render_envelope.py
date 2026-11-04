@@ -9,6 +9,7 @@ raises, even on None / empty / malformed envelopes.
 import json
 
 import pytest
+
 from tradingagents.guardrails.envelope import AnalystReportEnvelope, Finding
 from tradingagents.guardrails.render import render_quality_summary
 

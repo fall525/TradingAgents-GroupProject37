@@ -7,6 +7,7 @@ REQ-FR-001: 6/6 fixed injected samples classified correctly, asserted per case.
 """
 
 import pytest
+
 from tradingagents.guardrails.ledger import classify
 
 

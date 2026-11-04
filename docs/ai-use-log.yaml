@@ -107,3 +107,19 @@ entries:
       - "No runtime code changed; pytest baseline unchanged"
     human_review: "Reviewed by supervisor (qiutian); committed as 5fda1df and this log commit."
     notes: "Documentation-only change. agent=opencode is reserved for opencode development sessions; this entry records the supervisor-side AI assistance."
+
+  - id: AIU-2026-11-04-007
+    date: "2026-11-04"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Fixed two ruff I001 import-ordering errors in the existing guardrails test files (housekeeping; no behaviour change)."
+    changed_paths:
+      - "test/offline/test_guardrails_ledger.py"
+      - "test/offline/test_guardrails_render_envelope.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_ledger.py test/offline/test_guardrails_render_envelope.py -q -> 16 passed"
+    human_review: "Reviewed by supervisor; import-order-only diff, no test semantics changed."
+    notes: "Unblocks the D7 static-analysis gate for the Stage 1 test files; no requirement behaviour changed."
