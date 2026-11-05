@@ -66,3 +66,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-04-011.
 - **Security & efficiency**: No credentials; no change to block size.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-01 — REQ-FR-002 / REQ-FR-003 degradation tests (red)
+
+- **Scope**: `test/offline/test_guardrails_degradation.py` (9 tests; tests only).
+- **Spec alignment**: REQ-FR-002 (failed dimension + no EN/CN declaration -> D-2 error; `confidence=low` alone is not a declaration) and REQ-FR-003 (directional term in the same blank-line paragraph as the failed dimension -> D-3 warn).
+- **Architecture alignment**: Tests call the planned `guardrails.checks.run_checks(analyst, report, ledger, evidence=None)` interface; no graph/agent/dataflows import; no frozen path changed.
+- **Code & test quality**: Fixed 3-sample positive/negative/clean coverage per requirement plus Chinese and sentiment cases; offline; no network. `ruff` passes; pytest is intentionally red because the `checks` package does not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-001.
+- **Security & efficiency**: No credentials; no runtime impact.
+- **Verdict**: APPROVE (tests; implementation follows).
