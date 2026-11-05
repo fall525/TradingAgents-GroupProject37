@@ -1,5 +1,8 @@
 
+import warnings
 from typing import Any
+
+from tradingagents.default_config import DEFAULT_LLM_TIMEOUT_SECONDS, validate_llm_timeout_seconds
 
 from .base_client import BaseLLMClient
 
@@ -87,10 +90,35 @@ def _coerce_max_tokens(value):
     return n
 
 
+def get_timeout_status(config: dict) -> dict[str, Any]:
+    """Report adapter support, not a measured wall-clock enforcement guarantee.
+
+    M2 can call this for each effective tier provider. Bedrock's adapter currently
+    has no unified timeout forwarding; unknown providers also cannot claim support.
+    """
+    provider = config.get("llm_provider", "").lower()
+    seconds = validate_llm_timeout_seconds(config.get("llm_timeout_seconds", DEFAULT_LLM_TIMEOUT_SECONDS))
+    if provider in {"anthropic", "google", "azure"}:
+        supported = True
+    elif provider == "bedrock":
+        supported = False
+    else:
+        from .openai_client import is_openai_compatible
+        supported = is_openai_compatible(provider)
+    return {"status": "configured" if supported else "not_available",
+            "requested_seconds": seconds, "effective_seconds": seconds if supported else None}
+
+
 def build_llm_kwargs(config: dict) -> dict[str, Any]:
     """Keyword arguments for ``create_llm_client`` from a TradingAgents config."""
     kwargs = {}
     provider = config.get("llm_provider", "").lower()
+    timeout_status = get_timeout_status(config)
+    if timeout_status["status"] == "configured":
+        kwargs["timeout"] = timeout_status["effective_seconds"]
+    else:
+        warnings.warn("Unified LLM timeout is not_available for this provider adapter.",
+                      RuntimeWarning, stacklevel=2)
 
     if provider == "google":
         thinking_level = config.get("google_thinking_level")
