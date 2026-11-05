@@ -38,6 +38,7 @@ from tradingagents.dataflows.vendors.reddit import (
     subreddits_for,
 )
 from tradingagents.dataflows.vendors.stocktwits import fetch_stocktwits_messages
+from tradingagents.guardrails.ledger import record_prefetch
 from tradingagents.guardrails.wrap import guard_analyst
 
 
@@ -75,6 +76,11 @@ def create_sentiment_analyst(llm):
         reddit_block = fetch_reddit_posts(
             ticker, subreddits, start_date=start_date, end_date=end_date, screen=screen
         )
+
+        # Stage the pre-fetched sources for the quality ledger (REQ-FR-001).
+        record_prefetch("sentiment", "news", news_block)
+        record_prefetch("sentiment", "stocktwits", stocktwits_block)
+        record_prefetch("sentiment", "reddit", reddit_block)
 
         system_message = _build_system_message(
             ticker=ticker,

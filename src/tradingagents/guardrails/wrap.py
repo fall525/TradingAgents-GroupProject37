@@ -16,7 +16,7 @@ from tradingagents.guardrails import config
 from tradingagents.guardrails.checks import run_checks
 from tradingagents.guardrails.checks.currency import check_currency
 from tradingagents.guardrails.envelope import AnalystReportEnvelope
-from tradingagents.guardrails.ledger import build_ledger
+from tradingagents.guardrails.ledger import build_ledger, consume_prefetch
 
 _CANONICAL = {
     "social": "sentiment",
@@ -119,6 +119,9 @@ def guard_analyst(*, analyst, report_key, node, tools=()):
             return result
 
         ledger = build_ledger(_merge_messages(state.get("messages"), result.get("messages")))
+        prefetch = consume_prefetch(quality_key)
+        if prefetch:
+            ledger = [*prefetch, *ledger]
         findings = run_checks(quality_key, report, ledger)
         findings.extend(check_currency(report, str(ticker)))
 

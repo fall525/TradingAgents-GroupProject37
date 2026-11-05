@@ -7,6 +7,8 @@ the sentinel strings the data router and sentiment vendors already emit, so a
 failure stays traceable instead of being silently folded into "no data".
 """
 
+import threading
+
 
 def classify(text: str) -> str:
     """Classify one tool result (REQ-FR-001).
@@ -78,3 +80,46 @@ def build_ledger(messages) -> list[dict]:
                 }
             )
     return ledger
+
+
+# ---------------------------------------------------------------------------
+# Prefetch staging (REQ-FR-001): analysts that fetch data before the model call
+# (sentiment) have no tool rounds to parse, so they record their sources here.
+# Thread-local so parallel analysts never see each other's staging.
+# ---------------------------------------------------------------------------
+
+_prefetch = threading.local()
+
+
+def _prefetch_store() -> dict:
+    store = getattr(_prefetch, "records", None)
+    if store is None:
+        store = {}
+        _prefetch.records = store
+    return store
+
+
+def record_prefetch(analyst: str, source: str, block: str) -> None:
+    """Record one pre-fetched source for ``analyst`` (REQ-FR-001)."""
+    text = block if isinstance(block, str) else str(block)
+    store = _prefetch_store()
+    store.setdefault(analyst, []).append(
+        {
+            "tool": source,
+            "args": {},
+            "outcome": classify(text),
+            "detail": text[:500],
+            "vendor_chain": [],
+        }
+    )
+
+
+def consume_prefetch(analyst: str) -> list[dict]:
+    """Drain and return the staged records for ``analyst`` (REQ-FR-001)."""
+    store = _prefetch_store()
+    return store.pop(analyst, [])
+
+
+def reset() -> None:
+    """Clear all staged prefetch records (for tests and run isolation)."""
+    _prefetch.records = {}
