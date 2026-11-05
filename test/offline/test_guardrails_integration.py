@@ -20,6 +20,13 @@ from tradingagents.graph.setup import _analyst_graph
 from tradingagents.guardrails.wrap import guard_analyst
 
 
+@pytest.fixture(autouse=True)
+def _no_persist_by_default(monkeypatch):
+    """Isolate every test from the real results dir (REQ-FR-008)."""
+    monkeypatch.setenv("GUARDRAILS_PERSIST", "false")
+    monkeypatch.delenv("GUARDRAILS_PERSIST_DIR", raising=False)
+
+
 @pytest.mark.unit
 def test_agent_state_has_analyst_quality_reducer():
     """REQ-INV-006: the analyst_quality channel declares a merge reducer."""
@@ -260,3 +267,19 @@ def test_wrapper_records_ledger_from_state_messages():
 
     envelope = result["analyst_quality"]["news"]
     assert envelope["provenance"], "expected provenance from state messages"
+
+
+@pytest.mark.unit
+def test_wrapper_persists_to_results_dir_when_no_guardrails_dir(tmp_path, monkeypatch):
+    """REQ-FR-008: with no GUARDRAILS_PERSIST_DIR, write under TRADINGAGENTS_RESULTS_DIR."""
+    monkeypatch.setenv("TRADINGAGENTS_RESULTS_DIR", str(tmp_path))
+    monkeypatch.delenv("GUARDRAILS_PERSIST_DIR", raising=False)
+    monkeypatch.setenv("GUARDRAILS_PERSIST", "true")
+
+    def node(state):
+        return {"news_report": REPORT}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    wrapped(_state(ticker="NVDA"))
+
+    assert (tmp_path / "NVDA" / "quality" / "news.quality.json").exists()

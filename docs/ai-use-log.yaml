@@ -361,3 +361,18 @@ entries:
       - "pytest test/offline -q -> 1339 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; the result-first ledger defect found in review was fixed and covered by 08a5431."
     notes: "Persistence uses GUARDRAILS_PERSIST_DIR when set; results_dir fallback/default is a follow-up."
+
+  - id: AIU-2026-11-05-012
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a persistence-isolation autouse fixture and a red test for the results_dir fallback when GUARDRAILS_PERSIST_DIR is unset; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 16 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Fixes the REQ-FR-008 default-persistence gap; config.py fallback follows."
