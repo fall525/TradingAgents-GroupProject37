@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 from tradingagents.guardrails.envelope import Finding
 
-from .degradation import check_d2_declarations, check_d3_directional
+from .degradation import check_d2_declarations, check_d3_directional, check_d4_unsourced
 
 
 def run_checks(analyst, report, ledger, evidence=None) -> list[Finding]:
@@ -26,4 +26,5 @@ def run_checks(analyst, report, ledger, evidence=None) -> list[Finding]:
     findings: list[Finding] = []
     findings.extend(check_d2_declarations(analyst, report, entries))
     findings.extend(check_d3_directional(report, entries))
+    findings.extend(check_d4_unsourced(report, entries, evidence))
     return findings

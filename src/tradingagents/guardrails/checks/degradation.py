@@ -6,6 +6,7 @@ asks whether the report still draws a directional conclusion for that failed
 dimension in the same paragraph.
 """
 
+import difflib
 import re
 from collections.abc import Mapping
 
@@ -127,3 +128,176 @@ def check_d3_directional(report, entries) -> list[Finding]:
                     )
                     break
     return findings
+
+
+# REQ-FR-004: the only indicator names a report may cite.
+_WHITELIST_INDICATORS = (
+    "close_50_sma",
+    "close_200_sma",
+    "close_10_ema",
+    "macd",
+    "macds",
+    "macdh",
+    "rsi",
+    "boll",
+    "boll_ub",
+    "boll_lb",
+    "atr",
+    "vwma",
+)
+
+# REQ-FR-004: a number preceded by price context is treated as a price claim.
+_PRICE_CONTEXT = re.compile(
+    r"(?:closed at|price|trading at|last close|close of)\s*[:$]?\s*[$€£¥]?\s*"
+    r"(\d[\d,]*(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+# A number using a currency symbol is a price claim regardless of wording.
+_CURRENCY_NUMBER = re.compile(r"[$€£¥]\s*(\d[\d,]*(?:\.\d+)?)")
+# Quoted headlines a report may cite.
+_QUOTED = re.compile(r"\"([^\"]{1,300})\"|“([^”]{1,300})”")
+
+_PRICE_TOLERANCE = 0.01
+_HEADLINE_SIMILARITY = 0.8
+
+
+def _to_float(raw: str) -> float | None:
+    try:
+        return float(raw.replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _snapshot_numbers(evidence) -> list[float]:
+    """Every numeric value in the snapshot evidence (evidence['snapshot'])."""
+    if not isinstance(evidence, Mapping):
+        return []
+    snapshot = evidence.get("snapshot")
+    if not isinstance(snapshot, Mapping):
+        return []
+    numbers = []
+    for value in snapshot.values():
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, (int, float)):
+            numbers.append(float(value))
+    return numbers
+
+
+def _called_indicators(entries) -> set[str]:
+    """Indicator names actually passed to get_indicators, lower-cased."""
+    called: set[str] = set()
+    for entry in entries:
+        if entry.get("tool") != "get_indicators":
+            continue
+        args = entry.get("args")
+        if not isinstance(args, Mapping):
+            continue
+        raw = args.get("indicator", "")
+        if not isinstance(raw, str):
+            continue
+        for name in raw.split(","):
+            name = name.strip().lower()
+            if name:
+                called.add(name)
+    return called
+
+
+def _cited_indicators(report: str) -> set[str]:
+    """Whitelisted indicators named in the report on exact token boundaries."""
+    cited = set()
+    for indicator in _WHITELIST_INDICATORS:
+        if re.search(rf"(?<![A-Za-z0-9_]){re.escape(indicator)}(?![A-Za-z0-9_])", report):
+            cited.add(indicator)
+    return cited
+
+
+def check_d4_unsourced(report: str, entries, evidence) -> list[Finding]:
+    """D-4: the report must not cite data that was never fetched (REQ-FR-004).
+
+    Three checks, each skipped when its evidence is absent/empty: indicators must
+    have been called, price claims must match a snapshot number within 1%, and
+    quoted headlines must resemble fetched news (difflib >= 0.8).
+    """
+    findings: list[Finding] = []
+
+    called = _called_indicators(entries)
+    for indicator in sorted(_cited_indicators(report) - called):
+        findings.append(
+            Finding(
+                id="D-4",
+                severity="error",
+                message=f"Report cites '{indicator}' but it was never fetched.",
+                evidence=f"get_indicators was never called with '{indicator}'",
+            )
+        )
+
+    numbers = _snapshot_numbers(evidence)
+    if numbers:
+        for match in _PRICE_CONTEXT.finditer(report):
+            raw = match.group(1)
+            value = _to_float(raw)
+            if value is None:
+                continue
+            if not any(abs(value - snap) <= _PRICE_TOLERANCE * abs(snap) for snap in numbers):
+                findings.append(
+                    Finding(
+                        id="D-4",
+                        severity="error",
+                        message=f"Reported price {raw} does not match the verified snapshot.",
+                        evidence=match.group(0),
+                    )
+                )
+        for match in _CURRENCY_NUMBER.finditer(report):
+            raw = match.group(1)
+            value = _to_float(raw)
+            if value is None:
+                continue
+            if not any(abs(value - snap) <= _PRICE_TOLERANCE * abs(snap) for snap in numbers):
+                findings.append(
+                    Finding(
+                        id="D-4",
+                        severity="error",
+                        message=f"Currency figure {raw} does not match the verified snapshot.",
+                        evidence=match.group(0),
+                    )
+                )
+
+    news = _news_items(evidence)
+    if news:
+        for quote in _quoted_headlines(report):
+            if len(quote.split()) < 3:
+                continue
+            best = 0.0
+            for item in news:
+                best = max(best, difflib.SequenceMatcher(None, quote, item).ratio())
+            if best < _HEADLINE_SIMILARITY:
+                findings.append(
+                    Finding(
+                        id="D-4",
+                        severity="error",
+                        message=f"Quoted headline is not supported by fetched news ({best:.2f}).",
+                        evidence=quote,
+                    )
+                )
+
+    return findings
+
+
+def _news_items(evidence) -> list[str]:
+    if not isinstance(evidence, Mapping):
+        return []
+    news = evidence.get("news")
+    if not isinstance(news, list):
+        return []
+    return [item for item in news if isinstance(item, str) and item.strip()]
+
+
+def _quoted_headlines(report: str) -> list[str]:
+    quotes = []
+    for match in _QUOTED.finditer(report):
+        quote = match.group(1) or match.group(2) or ""
+        quote = quote.strip()
+        if quote:
+            quotes.append(quote)
+    return quotes

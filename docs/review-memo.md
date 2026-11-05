@@ -90,3 +90,28 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-05-002; trace matrix FR-002/003 moved to `verified`.
 - **Security & efficiency**: No credentials; deterministic string checks only.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-03 — REQ-FR-004 D-4 tests (red)
+
+- **Scope**: `test/offline/test_guardrails_degradation.py` (7 new tests; tests only).
+- **Spec alignment**: REQ-FR-004 — uncalled whitelist indicator, price outside 1%, fabricated headline below difflib 0.8, and clean/matching negative cases.
+- **Architecture alignment**: Tests use the planned `run_checks(analyst, report, ledger, evidence)` interface with a plain `{snapshot, news}` evidence mapping; no cross-layer import.
+- **Code & test quality**: Fault-injection positives plus clean negatives; offline; no network. `ruff` passes; the three fault tests are intentionally red (3 failed, 13 passed) because D-4 is not implemented.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-003.
+- **Security & efficiency**: No credentials; no runtime cost.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-04 — D-4 unsourced-data detection
+
+- **Scope**: `src/tradingagents/guardrails/checks/degradation.py`, `checks/__init__.py`.
+- **Spec alignment**: REQ-FR-004 — whitelisted indicators must appear in `get_indicators` args; price claims must match a verified snapshot number within 1%; quoted headlines must reach difflib similarity 0.8 against `get_news` output.
+- **Architecture alignment**: Deterministic checks only; no network; standard library `difflib`/`re`; no graph/agent/dataflows import.
+- **Code & test quality**: 7 new tests cover the four required samples plus clean/negative cases; evidence is a plain `{snapshot, news}` mapping for offline testing. `ruff` passes; 16 degradation tests pass; full offline 1306 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-003; trace matrix FR-004 marked verified for the check, with snapshot/evidence wiring still pending.
+- **Security & efficiency**: No credentials; bounded regex/similarity work.
+- **Verdict**: APPROVE.
+- **Notes**: Duplicate price findings are possible when both the context regex and the currency-symbol regex match the same number; this is a presentation-level refinement for the evidence integration step.
