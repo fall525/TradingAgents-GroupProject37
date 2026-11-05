@@ -164,3 +164,40 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-05-008; trace matrix INV-006 and ARCH-EA-001 marked verified.
 - **Security & efficiency**: No credentials; no behaviour change beyond the new channel.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-09 — guard_analyst wrapper tests (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (8 wrapper tests; tests only).
+- **Spec alignment**: REQ-INV-001 (byte-identical report), REQ-FR-006 (envelope), REQ-FR-001/009 (ledger provenance), REQ-FR-002 (D-2), REQ-FR-005 (ID-3), REQ-FR-008 (persistence), REQ-INV-003 (fail-closed propagation), bare-state fail-open.
+- **Architecture alignment**: Tests target `guardrails.wrap.guard_analyst` and the existing envelope/checks; no frozen path changed.
+- **Code & test quality**: Fake nodes and messages; `tmp_path` + `monkeypatch`; offline. `ruff` passes; pytest is intentionally red because the wrapper module does not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-009.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-10 — ledger-from-state regression test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (one regression test).
+- **Spec alignment**: REQ-FR-001/009 — provenance must cover tool calls whose results live in state, not only messages returned by the current node call.
+- **Architecture alignment**: Reproduces the real analyst-node shape (state carries the tool round; result carries a new AIMessage).
+- **Code & test quality**: Minimal focused test; `ruff` passes; red because the wrapper's current ledger source is result-first with a fallback only when the key is absent.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-010.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (regression test; fix follows).
+
+---
+
+## RM-2026-11-05-11 — guard_analyst implementation
+
+- **Scope**: `src/tradingagents/guardrails/config.py`, `ledger.py`, `wrap.py`.
+- **Spec alignment**: REQ-FR-001/006/008/009, REQ-INV-001/003 — terminal grading, envelope, provenance, findings, persistence, disabled passthrough, fail-closed propagation.
+- **Architecture alignment**: Guardrails imports only the standard library, `guardrails.*`, and `dataflows.symbols.safe_ticker_component`; no graph/agent/state import. `tools` is accepted but unused, preserving the planned signature.
+- **Code & test quality**: Ledger merges state+result histories with message-identity dedupe and pairs tool calls by `tool_call_id`; status is unknown/ok/partial/missing; persistence uses the sanitized ticker path and is best-effort. `ruff` passes; 16 integration tests pass; full offline 1339 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-011; trace matrix FR-009/INV-001 verified, FR-008/INV-003 implemented.
+- **Security & efficiency**: Path traversal is mitigated with `safe_ticker_component`; checker exceptions currently propagate (runtime policy P-AN-5 fail-open is a follow-up).
+- **Verdict**: APPROVE.
+- **Notes**: Persistence currently requires `GUARDRAILS_PERSIST_DIR`; the `results_dir` fallback/default is the next test-first step. Dedicated `test_guardrails_fail_closed.py`/`test_guardrails_disabled.py` are still pending.

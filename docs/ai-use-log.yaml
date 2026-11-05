@@ -343,3 +343,21 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 15 passed (expected red)"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Derived from code review; the wrapper's current result-first ledger source misses tool rounds in production."
+
+  - id: AIU-2026-11-05-011
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented guard_analyst, config helpers, and ledger.build_ledger: terminal-round envelope grading, ledger provenance from state+result messages, D-2/D-4/ID-3 findings, status computation, best-effort persistence, disabled passthrough, and fail-closed propagation."
+    changed_paths:
+      - "src/tradingagents/guardrails/config.py"
+      - "src/tradingagents/guardrails/ledger.py"
+      - "src/tradingagents/guardrails/wrap.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 16 passed"
+      - "pytest test/offline -q -> 1339 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; the result-first ledger defect found in review was fixed and covered by 08a5431."
+    notes: "Persistence uses GUARDRAILS_PERSIST_DIR when set; results_dir fallback/default is a follow-up."
