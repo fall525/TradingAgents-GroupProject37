@@ -299,3 +299,39 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-05-019; trace matrix FR-010 and INV-003 marked verified.
 - **Security & efficiency**: No credentials.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-20 — compaction tests (red)
+
+- **Scope**: `test/offline/test_guardrails_compaction.py` (5 tests).
+- **Spec alignment**: REQ-COST-001 — >=50% sent-character reduction on 15x3000-char fixture, latest full, older digest, originals unchanged, disabled no-op.
+- **Architecture alignment**: Targets the planned `guardrails.context.compact_for_send`; no production code yet.
+- **Code & test quality**: Deterministic fixture; `ruff` passes; pytest is intentionally red because `context.py` does not exist.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-020.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-21 — WRAP_UP compaction regression test (red)
+
+- **Scope**: `test/offline/test_guardrails_compaction.py` (one regression test).
+- **Spec alignment**: REQ-COST-001 — the WRAP_UP final-report turn is also an LLM send and must use compacted history.
+- **Architecture alignment**: Test drives the real `take_turn` with a capturing Runnable; no production change.
+- **Code & test quality**: Captures the formatted prompt, asserts a digest marker and the latest full result; `ruff` passes; red because `turn.py` compacts only the non-WRAP_UP path.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-021.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (regression test; fix follows).
+
+---
+
+## RM-2026-11-05-22 — send-time compaction implementation
+
+- **Scope**: `src/tradingagents/guardrails/context.py`, `agents/analysts/turn.py`.
+- **Spec alignment**: REQ-COST-001 — latest tool result full, older over-threshold results digested, >=50% sent-character reduction, originals unchanged, disabled no-op, both normal and WRAP_UP sends.
+- **Architecture alignment**: `turn -> guardrails.context` one-way; `take_turn` signature unchanged; compacts only the send path.
+- **Code & test quality**: `model_copy` preserves message types; digest keeps 400 head/tail and the omitted count; 6 compaction tests pass; full offline 1354 passed with the 3 known macOS-only failures (DEBT-001). `ruff` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-022; trace matrix COST-001 marked verified.
+- **Security & efficiency**: No credentials; reduced tokens/cost.
+- **Verdict**: APPROVE.

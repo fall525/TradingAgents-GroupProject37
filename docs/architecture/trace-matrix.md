@@ -16,7 +16,7 @@
 | REQ-FR-008 | Quality data persistence | `guardrails/wrap.py` (writer) | `test/offline/test_guardrails_integration.py` | `quality/*.json` files | verified |
 | REQ-FR-009 | Ledger records each fetch (tool/args/outcome/vendor chain) | `guardrails/ledger.py` | `test/offline/test_guardrails_ledger.py`, `test_guardrails_integration.py` | `provenance` records | verified |
 | REQ-FR-010 | Guardrails disabled is fully inert | `guardrails/wrap.py`, `guardrails/config.py`, `guardrails/render.py` | `test/offline/test_guardrails_disabled.py` | No state key, files or findings | verified |
-| REQ-COST-001 | Send-time compaction (15 rounds, >=50% reduction) | `guardrails/context.py`, `agents/analysts/turn.py` | `test/offline/test_guardrails_compaction.py` | Sent message length, digest markers | approved |
+| REQ-COST-001 | Send-time compaction (15 rounds, >=50% reduction) | `guardrails/context.py`, `agents/analysts/turn.py` | `test/offline/test_guardrails_compaction.py` | Sent message length, digest markers | verified |
 | REQ-COST-002 | Report length budget (<=900/1200 words) | Three analyst prompts | Semantic evaluation record | Prompt version files | proposed |
 | REQ-INV-001 | Report text unchanged | `guardrails/wrap.py` | `test/offline/test_guardrails_integration.py` + existing tests | Byte comparison | verified |
 | REQ-INV-002 | Export surface preserved | Analyst files, `turn.py` | `test_analyst_execution.py`, `test_structured_agents.py`, `test_post_screen.py`, `test_graph_end_to_end.py` | Import checks | approved |

@@ -522,3 +522,20 @@ entries:
       - "pytest test/offline/test_guardrails_compaction.py -q -> 1 failed, 5 passed (expected red)"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Derived from code review: compaction was only applied on non-WRAP_UP turns."
+
+  - id: AIU-2026-11-05-022
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented context.compact_for_send and integrated it at the top of take_turn: older over-threshold tool results are digested, the latest stays full, originals are never mutated, and both normal and WRAP_UP turns are compacted."
+    changed_paths:
+      - "src/tradingagents/guardrails/context.py"
+      - "src/tradingagents/agents/analysts/turn.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_compaction.py -q -> 6 passed"
+      - "pytest test/offline -q -> 1354 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; the WRAP_UP gap found in review was fixed and covered by fda59c4."
+    notes: "Satisfies REQ-COST-001; state/checkpoint keep full text because the function returns a new list."
