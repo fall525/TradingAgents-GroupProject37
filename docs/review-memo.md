@@ -250,3 +250,52 @@
 - **Security & efficiency**: No credentials; no graph topology change.
 - **Verdict**: APPROVE.
 - **Notes**: Sentiment still has no prefetch ledger entries; `record_prefetch` is the next step.
+
+---
+
+## RM-2026-11-05-16 — sentiment prefetch ledger test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (one sentiment prefetch test).
+- **Spec alignment**: REQ-FR-001/002/009 — sentiment source prefetches must reach the ledger so D-2/status work for the sentiment analyst.
+- **Architecture alignment**: Test uses the real sentiment factory with monkeypatched fetchers and a MagicMock LLM; no network.
+- **Code & test quality**: Asserts provenance tools, placeholder classification, partial status, and D-2; `ruff` passes; red because prefetch is not recorded.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-016.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (test; prefetch implementation follows).
+
+---
+
+## RM-2026-11-05-17 — sentiment prefetch ledger implementation
+
+- **Scope**: `guardrails/ledger.py`, `wrap.py`, `__init__.py`, `agents/analysts/sentiment_analyst.py`.
+- **Spec alignment**: REQ-FR-001/002/009 — sentiment's pre-fetched news/StockTwits/Reddit sources now reach the ledger, so classification, status and D-2 apply to sentiment.
+- **Architecture alignment**: One-way `sentiment -> guardrails.ledger` import; thread-local staging avoids cross-analyst contamination.
+- **Code & test quality**: Records carry tool/args/outcome/detail/vendor_chain; the wrapper drains them before checks; `reset()` is exported for tests. `ruff` passes; 21 integration tests pass; full offline 1344 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-017.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE.
+- **Notes**: Stale prefetch could remain if the sentiment node raises before the wrapper drains; a cleanup guard is a follow-up.
+
+---
+
+## RM-2026-11-05-18 — disabled and fail-closed tests
+
+- **Scope**: `test/offline/test_guardrails_disabled.py`, `test_guardrails_fail_closed.py` (4 tests).
+- **Spec alignment**: REQ-FR-010 (inert disabled mode) and REQ-INV-003 (exception propagation, no envelope/file).
+- **Architecture alignment**: Tests use only the public wrapper/render functions; tmp_path isolation.
+- **Code & test quality**: Covers wrapper passthrough, no-file, render empty, and exception identity. `ruff` passes; one test is intentionally red because render does not yet honor `GUARDRAILS_ENABLED`.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-018.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (tests; render guard follows).
+
+---
+
+## RM-2026-11-05-19 — render disabled-mode guard
+
+- **Scope**: `src/tradingagents/guardrails/render.py`.
+- **Spec alignment**: REQ-FR-010 — render returns `""` when the layer is disabled, even if quality data is present.
+- **Architecture alignment**: `render -> config` only; no cross-layer import.
+- **Code & test quality**: Guard is inside the existing `try`, so REQ-INV-004 still holds. `ruff` passes; 27 targeted tests pass; full offline 1348 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-019; trace matrix FR-010 and INV-003 marked verified.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.
