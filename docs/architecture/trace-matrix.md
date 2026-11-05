@@ -23,10 +23,10 @@
 | REQ-INV-003 | Fail-closed exceptions | `guardrails/wrap.py` | `test/offline/test_guardrails_fail_closed.py` | Exception type propagation | approved |
 | REQ-INV-004 | render never raises | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Return type and empty-string behaviour | verified |
 | REQ-INV-005 | Quality keys stable and read-only | `guardrails/envelope.py` | `test/offline/test_guardrails_integration.py` | State key set | approved |
-| REQ-INV-006 | Parallel merge | `agents/state.py`, `graph/setup.py` | `test/offline/test_guardrails_integration.py` | All four keys present | approved |
+| REQ-INV-006 | Parallel merge | `agents/state.py`, `graph/setup.py` | `test/offline/test_guardrails_integration.py` | All four keys present | verified |
 | REQ-INV-007 | Missing data is not presented as healthy | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | UNKNOWN/RULES in the summary block | verified |
 | REQ-INV-008 | Rendered summary faithfully reflects the envelope | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Status/flags match the envelope | verified |
-| ARCH-EA-001 | Wiring additive and limited to two files | ADR-002 | Code review + `git diff` | Change scope | approved |
+| ARCH-EA-001 | Wiring additive and limited to two files | ADR-002 | Code review + `git diff` | Change scope | verified |
 | ARCH-EA-002 | Platform boundary (router / structured helper) frozen | Process | Code review + `git diff` | No files outside the writable set | approved |
 | REQ-GOV-001 | Test Approval Gate | Process | Human review checklist + git history | Commit ordering | approved |
 | REQ-GOV-002 | AI-use log Gate | Process | `docs/ai-use-log.yaml` + review checklist | Commit batch | approved |

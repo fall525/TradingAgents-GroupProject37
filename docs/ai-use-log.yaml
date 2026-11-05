@@ -296,3 +296,20 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> ImportError: _merge_analyst_quality missing (expected red)"
     human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; additive wiring in agents/state.py and graph/setup.py follows."
+
+  - id: AIU-2026-11-05-008
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Applied the two approved additive wiring edits: the analyst_quality state field with a None-safe merge reducer, and the analyst_quality key in the analyst subgraph output whitelist."
+    changed_paths:
+      - "src/tradingagents/agents/state.py"
+      - "src/tradingagents/graph/setup.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 7 passed"
+      - "pytest test/offline -q -> 1330 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; no existing key, signature or graph topology changed."
+    notes: "Satisfies REQ-INV-006 and ARCH-EA-001; approved test commit 50558de precedes this feat commit."

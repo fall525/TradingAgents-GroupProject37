@@ -140,3 +140,27 @@
 - **Security & efficiency**: No credentials; bounded parsing.
 - **Verdict**: APPROVE.
 - **Notes**: Ambiguous `¥` on a conflicting instrument can produce one finding per possible currency; a presentation-level dedupe can follow with the runtime wiring.
+
+---
+
+## RM-2026-11-05-07 — analyst_quality wiring tests (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (4 tests; tests only).
+- **Spec alignment**: REQ-INV-006 (merge reducer, None-safe, two writers keep both keys) and ARCH-EA-001 (subgraph output whitelist includes `analyst_quality`).
+- **Architecture alignment**: Tests exercise only the two approved additive edits (`agents/state.py`, `graph/setup.py`); no other graph/agent behaviour changed.
+- **Code & test quality**: Direct reducer test plus a small StateGraph and a compiled `_analyst_graph` with a fake agent; offline. `ruff` passes; pytest is intentionally red because the reducer/field do not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-007.
+- **Security & efficiency**: No credentials; no runtime cost.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-08 — analyst_quality wiring implementation
+
+- **Scope**: `src/tradingagents/agents/state.py`, `src/tradingagents/graph/setup.py` (the two approved additive edits only).
+- **Spec alignment**: REQ-INV-006 (None-safe merge reducer; both analyst keys survive) and ARCH-EA-001 (wiring limited to two files).
+- **Architecture alignment**: No existing state key, report key, signature, or graph topology changed; the subgraph output whitelist gains only `analyst_quality`.
+- **Code & test quality**: Reducer is `{**(left or {}), **(right or {})}`; integration tests cover reducer metadata, None handling, a two-writer StateGraph, and the compiled subgraph output. `ruff` passes; 7 integration tests pass; full offline 1330 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-008; trace matrix INV-006 and ARCH-EA-001 marked verified.
+- **Security & efficiency**: No credentials; no behaviour change beyond the new channel.
+- **Verdict**: APPROVE.
