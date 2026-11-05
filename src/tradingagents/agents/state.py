@@ -4,6 +4,11 @@ from langgraph.graph import MessagesState
 from typing_extensions import TypedDict
 
 
+def _merge_analyst_quality(left: dict | None, right: dict | None) -> dict:
+    """Merge per-analyst quality envelopes written by parallel analysts (REQ-INV-006)."""
+    return {**(left or {}), **(right or {})}
+
+
 # Researcher team state
 class InvestDebateState(TypedDict):
     bull_history: Annotated[
@@ -53,6 +58,8 @@ class AgentState(MessagesState):
     sentiment_report: Annotated[str, "Report from the Sentiment Analyst"]
     news_report: Annotated[str, "Report from the News Analyst on company and world news"]
     fundamentals_report: Annotated[str, "Report from the Fundamentals Analyst"]
+
+    analyst_quality: Annotated[dict, _merge_analyst_quality]
 
     # researcher team discussion step
     investment_debate_state: Annotated[

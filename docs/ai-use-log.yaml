@@ -185,3 +185,372 @@ entries:
       - "pytest test/offline -q -> 1290 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test commit 1de1042 precedes this feat commit."
     notes: "Completes the render interface contract; no other renderer behaviour changed."
+
+  - id: AIU-2026-11-05-001
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing tests for REQ-FR-002 (D-2 explicit declaration) and REQ-FR-003 (D-3 no directional conclusion for a failed dimension); tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_degradation.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_degradation.py -q -> collection error: tradingagents.guardrails.checks missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; checks/degradation implementation follows."
+
+  - id: AIU-2026-11-05-002
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented the checks package and D-2/D-3 degradation rules: failed ledger dimensions without an EN/CN declaration produce D-2 (error); a directional term in the same blank-line paragraph as the failed dimension produces D-3 (warn)."
+    changed_paths:
+      - "src/tradingagents/guardrails/checks/__init__.py"
+      - "src/tradingagents/guardrails/checks/degradation.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_degradation.py -q -> 9 passed"
+      - "pytest test/offline -q -> 1299 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit 3104dee precedes this feat commit."
+    notes: "Satisfies REQ-FR-002 and REQ-FR-003 for the offline test contract."
+
+  - id: AIU-2026-11-05-003
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added 7 failing tests for REQ-FR-004 (D-4 unsourced data): uncalled indicator, price beyond 1 percent, fabricated headline below 0.8 similarity, and clean/matching cases; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_degradation.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_degradation.py -q -> 3 failed, 13 passed (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; D-4 implementation follows."
+
+  - id: AIU-2026-11-05-004
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented D-4 unsourced-data detection: whitelisted indicators must appear in get_indicators args; price claims must match a verified snapshot number within 1%; quoted headlines must reach difflib similarity 0.8 against fetched news."
+    changed_paths:
+      - "src/tradingagents/guardrails/checks/degradation.py"
+      - "src/tradingagents/guardrails/checks/__init__.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_degradation.py -q -> 16 passed"
+      - "pytest test/offline -q -> 1306 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; D-4 tests were approved and committed before implementation."
+    notes: "Satisfies REQ-FR-004 for the offline test contract; snapshot parsing/wiring follows in evidence.py."
+
+  - id: AIU-2026-11-05-005
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing tests for REQ-FR-005 (ID-3 currency consistency): suffix map, profile refinement, explicit-symbol conflicts, bare-$ exemption; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_currency.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_currency.py -q -> collection error: checks.currency/evidence missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; currency checks and evidence resolution follow."
+
+  - id: AIU-2026-11-05-006
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented the currency evidence resolver (suffix map + profile override) and the ID-3 currency consistency check (explicit symbol/code conflict -> warn; bare-$ exemption)."
+    changed_paths:
+      - "src/tradingagents/guardrails/evidence.py"
+      - "src/tradingagents/guardrails/checks/currency.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_currency.py -q -> 17 passed"
+      - "pytest test/offline -q -> 1323 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit ab0c0d3 precedes this feat commit."
+    notes: "Satisfies REQ-FR-005 for the offline test contract; runtime wiring follows with guard_analyst."
+
+  - id: AIU-2026-11-05-007
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing tests for the analyst_quality state channel and subgraph export: reducer metadata, None-safe merge, two-writer merge, and _analyst_graph output whitelist; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> ImportError: _merge_analyst_quality missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; additive wiring in agents/state.py and graph/setup.py follows."
+
+  - id: AIU-2026-11-05-008
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Applied the two approved additive wiring edits: the analyst_quality state field with a None-safe merge reducer, and the analyst_quality key in the analyst subgraph output whitelist."
+    changed_paths:
+      - "src/tradingagents/agents/state.py"
+      - "src/tradingagents/graph/setup.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 7 passed"
+      - "pytest test/offline -q -> 1330 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; no existing key, signature or graph topology changed."
+    notes: "Satisfies REQ-INV-006 and ARCH-EA-001; approved test commit 50558de precedes this feat commit."
+
+  - id: AIU-2026-11-05-009
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing wrapper tests: report preservation + envelope, tool-round passthrough, ledger provenance, D-2/ID-3 findings, quality-file persistence, fail-closed propagation, and bare-state passthrough; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> ModuleNotFoundError: guardrails.wrap missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; guard_analyst implementation follows."
+
+  - id: AIU-2026-11-05-010
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a regression test for the real node shape: tool messages are in state while the result carries only the new AIMessage; provenance must still contain the ledger record."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 15 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Derived from code review; the wrapper's current result-first ledger source misses tool rounds in production."
+
+  - id: AIU-2026-11-05-011
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented guard_analyst, config helpers, and ledger.build_ledger: terminal-round envelope grading, ledger provenance from state+result messages, D-2/D-4/ID-3 findings, status computation, best-effort persistence, disabled passthrough, and fail-closed propagation."
+    changed_paths:
+      - "src/tradingagents/guardrails/config.py"
+      - "src/tradingagents/guardrails/ledger.py"
+      - "src/tradingagents/guardrails/wrap.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 16 passed"
+      - "pytest test/offline -q -> 1339 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; the result-first ledger defect found in review was fixed and covered by 08a5431."
+    notes: "Persistence uses GUARDRAILS_PERSIST_DIR when set; results_dir fallback/default is a follow-up."
+
+  - id: AIU-2026-11-05-012
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a persistence-isolation autouse fixture and a red test for the results_dir fallback when GUARDRAILS_PERSIST_DIR is unset; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 16 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Fixes the REQ-FR-008 default-persistence gap; config.py fallback follows."
+
+  - id: AIU-2026-11-05-013
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented the results_dir persistence fallback: GUARDRAILS_PERSIST_DIR, then TRADINGAGENTS_RESULTS_DIR, then ~/.tradingagents/logs."
+    changed_paths:
+      - "src/tradingagents/guardrails/config.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 17 passed"
+      - "pytest test/offline -q -> 1340 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit c70c45e precedes this feat commit."
+    notes: "Completes the default REQ-FR-008 persistence path."
+
+  - id: AIU-2026-11-05-014
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added red factory integration tests for market/news/fundamentals: the factory node must keep its report and add analyst_quality with the matching envelope; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 3 failed, 17 passed (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; analyst factory wrapping follows."
+
+  - id: AIU-2026-11-05-015
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Wrapped the four analyst factories with guard_analyst, preserving create_*_analyst signatures and TOOLS exports."
+    changed_paths:
+      - "src/tradingagents/agents/analysts/market_analyst.py"
+      - "src/tradingagents/agents/analysts/news_analyst.py"
+      - "src/tradingagents/agents/analysts/fundamentals_analyst.py"
+      - "src/tradingagents/agents/analysts/sentiment_analyst.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 20 passed"
+      - "pytest test/offline -q -> 1343 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; only factory return values changed, exports and signatures preserved."
+    notes: "Satisfies the runtime integration point; sentiment prefetch recording follows."
+
+  - id: AIU-2026-11-05-016
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a red test for sentiment prefetch ledger recording: provenance must include news/stocktwits/reddit, classify the stocktwits placeholder, set status partial, and emit D-2 for the undeclared source; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 20 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; record_prefetch/consume implementation follows."
+
+  - id: AIU-2026-11-05-017
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented thread-local sentiment prefetch staging (record_prefetch/consume_prefetch/reset), recorded news/stocktwits/reddit in the sentiment node, merged prefetch entries into the wrapper ledger, and exported the public helpers."
+    changed_paths:
+      - "src/tradingagents/guardrails/ledger.py"
+      - "src/tradingagents/guardrails/wrap.py"
+      - "src/tradingagents/guardrails/__init__.py"
+      - "src/tradingagents/agents/analysts/sentiment_analyst.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 21 passed"
+      - "pytest test/offline -q -> 1344 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; the prefetch store is thread-local and drained by the wrapper."
+    notes: "Sentiment D-2/status now work from its three pre-fetched sources."
+
+  - id: AIU-2026-11-05-018
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added disabled-mode and fail-closed tests: passthrough/no file/render empty under GUARDRAILS_ENABLED=false; RuntimeError propagation with no quality file."
+    changed_paths:
+      - "test/offline/test_guardrails_disabled.py"
+      - "test/offline/test_guardrails_fail_closed.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test_offline/test_guardrails_disabled.py test_guardrails_fail_closed.py -q -> 1 failed, 3 passed (expected red: render ignores the flag)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; render disabled-mode guard follows."
+
+  - id: AIU-2026-11-05-019
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Made render_quality_summary fully inert when GUARDRAILS_ENABLED=false (returns an empty string before reading quality data)."
+    changed_paths:
+      - "src/tradingagents/guardrails/render.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest disabled/fail-closed/render tests -q -> 27 passed"
+      - "pytest test/offline -q -> 1348 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit 4f7c762 precedes this feat commit."
+    notes: "Completes REQ-FR-010 for rendering; wrapper passthrough was already covered."
+
+  - id: AIU-2026-11-05-020
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing compaction tests (REQ-COST-001): 15 rounds of 3000-char tool results must drop sent chars by >=50%, keep the latest result full, digest older results, leave originals unchanged, and no-op when disabled."
+    changed_paths:
+      - "test/offline/test_guardrails_compaction.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_compaction.py -q -> ModuleNotFoundError: guardrails.context missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; context.py and turn.py integration follow."
+
+  - id: AIU-2026-11-05-021
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a regression test for WRAP_UP compaction: the final report turn must also send digested older tool results while keeping the latest full."
+    changed_paths:
+      - "test/offline/test_guardrails_compaction.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_compaction.py -q -> 1 failed, 5 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Derived from code review: compaction was only applied on non-WRAP_UP turns."
+
+  - id: AIU-2026-11-05-022
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented context.compact_for_send and integrated it at the top of take_turn: older over-threshold tool results are digested, the latest stays full, originals are never mutated, and both normal and WRAP_UP turns are compacted."
+    changed_paths:
+      - "src/tradingagents/guardrails/context.py"
+      - "src/tradingagents/agents/analysts/turn.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_compaction.py -q -> 6 passed"
+      - "pytest test/offline -q -> 1354 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; the WRAP_UP gap found in review was fixed and covered by fda59c4."
+    notes: "Satisfies REQ-COST-001; state/checkpoint keep full text because the function returns a new list. The local cached ruff run masked a pre-existing I001 in test_guardrails_currency.py, fixed in AIU-2026-11-05-023."
+
+  - id: AIU-2026-11-05-023
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Fixed the GitHub CI lint failure: added the first-party import separation blank line in test/offline/test_guardrails_currency.py."
+    changed_paths:
+      - "test/offline/test_guardrails_currency.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_currency.py -q -> 17 passed"
+    human_review: "Reviewed by supervisor; import-order-only change, no test semantics changed."
+    notes: "Root cause: a cached local ruff run masked the I001 that CI's fresh install caught. Future local verification uses ruff check --no-cache ."

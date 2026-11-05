@@ -16,6 +16,8 @@ markdown advisory block for downstream prompts. It is deterministic and safe:
 import os
 from collections.abc import Mapping
 
+from tradingagents.guardrails import config
+
 ANALYSTS = ("market", "sentiment", "news", "fundamentals")
 
 _SEVERITY_ORDER = {"info": 0, "warn": 1, "error": 2}
@@ -73,6 +75,8 @@ def render_quality_summary(state=None) -> str:
     Never raises for any input (REQ-INV-004).
     """
     try:
+        if not config.enabled():  # REQ-FR-010: disabled layer is fully inert
+            return ""
         quality = None
         if isinstance(state, Mapping):
             quality = state.get("analyst_quality")

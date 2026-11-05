@@ -66,3 +66,285 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-04-011.
 - **Security & efficiency**: No credentials; no change to block size.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-01 — REQ-FR-002 / REQ-FR-003 degradation tests (red)
+
+- **Scope**: `test/offline/test_guardrails_degradation.py` (9 tests; tests only).
+- **Spec alignment**: REQ-FR-002 (failed dimension + no EN/CN declaration -> D-2 error; `confidence=low` alone is not a declaration) and REQ-FR-003 (directional term in the same blank-line paragraph as the failed dimension -> D-3 warn).
+- **Architecture alignment**: Tests call the planned `guardrails.checks.run_checks(analyst, report, ledger, evidence=None)` interface; no graph/agent/dataflows import; no frozen path changed.
+- **Code & test quality**: Fixed 3-sample positive/negative/clean coverage per requirement plus Chinese and sentiment cases; offline; no network. `ruff` passes; pytest is intentionally red because the `checks` package does not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-001.
+- **Security & efficiency**: No credentials; no runtime impact.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-02 — D-2/D-3 degradation checks
+
+- **Scope**: `src/tradingagents/guardrails/checks/__init__.py`, `checks/degradation.py`.
+- **Spec alignment**: REQ-FR-002 (failed dimension without EN/CN declaration -> D-2 error) and REQ-FR-003 (directional term in the same blank-line paragraph as the failed dimension -> D-3 warn).
+- **Architecture alignment**: `run_checks` is the single registry entry point; checks import only `guardrails.envelope` and the standard library; no graph/agent/dataflows import.
+- **Code & test quality**: Per-tool dimension keyword map (news/price/technical/fundamental/social); failed outcome = `outcome != "ok"`; declaration patterns and directional terms match the requirement; `confidence=low` does not suppress D-2. `ruff` passes; 9 degradation tests pass; full offline 1299 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-002; trace matrix FR-002/003 moved to `verified`.
+- **Security & efficiency**: No credentials; deterministic string checks only.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-03 — REQ-FR-004 D-4 tests (red)
+
+- **Scope**: `test/offline/test_guardrails_degradation.py` (7 new tests; tests only).
+- **Spec alignment**: REQ-FR-004 — uncalled whitelist indicator, price outside 1%, fabricated headline below difflib 0.8, and clean/matching negative cases.
+- **Architecture alignment**: Tests use the planned `run_checks(analyst, report, ledger, evidence)` interface with a plain `{snapshot, news}` evidence mapping; no cross-layer import.
+- **Code & test quality**: Fault-injection positives plus clean negatives; offline; no network. `ruff` passes; the three fault tests are intentionally red (3 failed, 13 passed) because D-4 is not implemented.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-003.
+- **Security & efficiency**: No credentials; no runtime cost.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-04 — D-4 unsourced-data detection
+
+- **Scope**: `src/tradingagents/guardrails/checks/degradation.py`, `checks/__init__.py`.
+- **Spec alignment**: REQ-FR-004 — whitelisted indicators must appear in `get_indicators` args; price claims must match a verified snapshot number within 1%; quoted headlines must reach difflib similarity 0.8 against `get_news` output.
+- **Architecture alignment**: Deterministic checks only; no network; standard library `difflib`/`re`; no graph/agent/dataflows import.
+- **Code & test quality**: 7 new tests cover the four required samples plus clean/negative cases; evidence is a plain `{snapshot, news}` mapping for offline testing. `ruff` passes; 16 degradation tests pass; full offline 1306 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-003; trace matrix FR-004 marked verified for the check, with snapshot/evidence wiring still pending.
+- **Security & efficiency**: No credentials; bounded regex/similarity work.
+- **Verdict**: APPROVE.
+- **Notes**: Duplicate price findings are possible when both the context regex and the currency-symbol regex match the same number; this is a presentation-level refinement for the evidence integration step.
+
+---
+
+## RM-2026-11-05-05 — REQ-FR-005 ID-3 currency tests (red)
+
+- **Scope**: `test/offline/test_guardrails_currency.py` (7 test functions, including a 10-case suffix parametrization; tests only).
+- **Spec alignment**: REQ-FR-005 — suffix map, profile refinement, explicit currency conflict -> ID-3 warn, bare `$` exempt for non-USD.
+- **Architecture alignment**: Tests target the planned `guardrails.evidence.resolve_expected_currency` and `guardrails.checks.currency.check_currency` interfaces; no cross-layer import.
+- **Code & test quality**: Positive/negative coverage for HKD, JPY, USD, CNY, GBp and profile override; offline. `ruff` passes; pytest is intentionally red because the currency modules do not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-005.
+- **Security & efficiency**: No credentials; deterministic currency parsing only.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-06 — ID-3 currency implementation
+
+- **Scope**: `src/tradingagents/guardrails/evidence.py`, `checks/currency.py`.
+- **Spec alignment**: REQ-FR-005 — suffix map, profile override, explicit symbol/code conflict -> ID-3 warn, bare `$` exempt for non-USD, `¥` accepted for JPY/CNY, `£` accepted for GBp/GBP, `HK$` -> HKD.
+- **Architecture alignment**: `evidence.py` is a pure resolver; `checks/currency.py` imports only `envelope` and `evidence`; no cross-layer import.
+- **Code & test quality**: Token-boundary code matching; ambiguous-symbol resolution; deterministic. `ruff` passes; 17 currency tests pass; full offline 1323 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-006; trace matrix FR-005 marked verified for the check, runtime wiring pending.
+- **Security & efficiency**: No credentials; bounded parsing.
+- **Verdict**: APPROVE.
+- **Notes**: Ambiguous `¥` on a conflicting instrument can produce one finding per possible currency; a presentation-level dedupe can follow with the runtime wiring.
+
+---
+
+## RM-2026-11-05-07 — analyst_quality wiring tests (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (4 tests; tests only).
+- **Spec alignment**: REQ-INV-006 (merge reducer, None-safe, two writers keep both keys) and ARCH-EA-001 (subgraph output whitelist includes `analyst_quality`).
+- **Architecture alignment**: Tests exercise only the two approved additive edits (`agents/state.py`, `graph/setup.py`); no other graph/agent behaviour changed.
+- **Code & test quality**: Direct reducer test plus a small StateGraph and a compiled `_analyst_graph` with a fake agent; offline. `ruff` passes; pytest is intentionally red because the reducer/field do not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-007.
+- **Security & efficiency**: No credentials; no runtime cost.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-08 — analyst_quality wiring implementation
+
+- **Scope**: `src/tradingagents/agents/state.py`, `src/tradingagents/graph/setup.py` (the two approved additive edits only).
+- **Spec alignment**: REQ-INV-006 (None-safe merge reducer; both analyst keys survive) and ARCH-EA-001 (wiring limited to two files).
+- **Architecture alignment**: No existing state key, report key, signature, or graph topology changed; the subgraph output whitelist gains only `analyst_quality`.
+- **Code & test quality**: Reducer is `{**(left or {}), **(right or {})}`; integration tests cover reducer metadata, None handling, a two-writer StateGraph, and the compiled subgraph output. `ruff` passes; 7 integration tests pass; full offline 1330 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-008; trace matrix INV-006 and ARCH-EA-001 marked verified.
+- **Security & efficiency**: No credentials; no behaviour change beyond the new channel.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-09 — guard_analyst wrapper tests (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (8 wrapper tests; tests only).
+- **Spec alignment**: REQ-INV-001 (byte-identical report), REQ-FR-006 (envelope), REQ-FR-001/009 (ledger provenance), REQ-FR-002 (D-2), REQ-FR-005 (ID-3), REQ-FR-008 (persistence), REQ-INV-003 (fail-closed propagation), bare-state fail-open.
+- **Architecture alignment**: Tests target `guardrails.wrap.guard_analyst` and the existing envelope/checks; no frozen path changed.
+- **Code & test quality**: Fake nodes and messages; `tmp_path` + `monkeypatch`; offline. `ruff` passes; pytest is intentionally red because the wrapper module does not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-009.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-10 — ledger-from-state regression test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (one regression test).
+- **Spec alignment**: REQ-FR-001/009 — provenance must cover tool calls whose results live in state, not only messages returned by the current node call.
+- **Architecture alignment**: Reproduces the real analyst-node shape (state carries the tool round; result carries a new AIMessage).
+- **Code & test quality**: Minimal focused test; `ruff` passes; red because the wrapper's current ledger source is result-first with a fallback only when the key is absent.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-010.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (regression test; fix follows).
+
+---
+
+## RM-2026-11-05-11 — guard_analyst implementation
+
+- **Scope**: `src/tradingagents/guardrails/config.py`, `ledger.py`, `wrap.py`.
+- **Spec alignment**: REQ-FR-001/006/008/009, REQ-INV-001/003 — terminal grading, envelope, provenance, findings, persistence, disabled passthrough, fail-closed propagation.
+- **Architecture alignment**: Guardrails imports only the standard library, `guardrails.*`, and `dataflows.symbols.safe_ticker_component`; no graph/agent/state import. `tools` is accepted but unused, preserving the planned signature.
+- **Code & test quality**: Ledger merges state+result histories with message-identity dedupe and pairs tool calls by `tool_call_id`; status is unknown/ok/partial/missing; persistence uses the sanitized ticker path and is best-effort. `ruff` passes; 16 integration tests pass; full offline 1339 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-011; trace matrix FR-009/INV-001 verified, FR-008/INV-003 implemented.
+- **Security & efficiency**: Path traversal is mitigated with `safe_ticker_component`; checker exceptions currently propagate (runtime policy P-AN-5 fail-open is a follow-up).
+- **Verdict**: APPROVE.
+- **Notes**: Persistence currently requires `GUARDRAILS_PERSIST_DIR`; the `results_dir` fallback/default is the next test-first step. Dedicated `test_guardrails_fail_closed.py`/`test_guardrails_disabled.py` are still pending.
+
+---
+
+## RM-2026-11-05-12 — results_dir persistence fallback test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (autouse isolation fixture + one red test).
+- **Spec alignment**: REQ-FR-008 — when `GUARDRAILS_PERSIST_DIR` is unset, write under `TRADINGAGENTS_RESULTS_DIR`.
+- **Architecture alignment**: Test-only; no production path changed.
+- **Code & test quality**: Autouse fixture prevents accidental writes to the real home results dir; the new test is focused and red for the missing fallback.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-012.
+- **Security & efficiency**: No credentials; test isolation improved.
+- **Verdict**: APPROVE (test; config fallback follows).
+
+---
+
+## RM-2026-11-05-13 — results_dir persistence fallback implementation
+
+- **Scope**: `src/tradingagents/guardrails/config.py`.
+- **Spec alignment**: REQ-FR-008 default persistence — `GUARDRAILS_PERSIST_DIR` -> `TRADINGAGENTS_RESULTS_DIR` -> `~/.tradingagents/logs`.
+- **Architecture alignment**: Environment-only configuration; no `default_config.py` change.
+- **Code & test quality**: `persist_dir()` always returns a non-empty path; the explicit-dir and results-dir tests both pass. `ruff` passes; 17 integration tests pass; full offline 1340 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-013; trace matrix FR-008 marked verified.
+- **Security & efficiency**: Path is sanitized by `safe_ticker_component` at the writer; no credentials.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-14 — analyst factory wrapping tests (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (parametrized factory test + FakeLLM).
+- **Spec alignment**: REQ-FR-006/INV-001 — factory nodes keep the report and emit `analyst_quality`.
+- **Architecture alignment**: Uses the real `create_market_analyst`/`create_news_analyst`/`create_fundamentals_analyst` factories with a fake LLM; no network.
+- **Code & test quality**: FakeLLM is a `RunnableLambda` subclass with `bind_tools`; three parametrizations; `ruff` passes; red because factories do not wrap yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-014.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (tests; factory wrapping follows).
+
+---
+
+## RM-2026-11-05-15 — analyst factory wrapping
+
+- **Scope**: four `src/tradingagents/agents/analysts/*_analyst.py` files (factory return only).
+- **Spec alignment**: REQ-FR-006/INV-001 — the runtime analyst nodes now emit `analyst_quality` while keeping report bytes and exports unchanged.
+- **Architecture alignment**: `agents/analysts -> guardrails.wrap` one-way import; `TOOLS`, `WRAP_UP`, `create_*_analyst(llm)` and `take_turn` signatures unchanged.
+- **Code & test quality**: Existing analyst/graph tests remain green; factory integration tests pass; full offline 1343 passed with the 3 known macOS-only failures (DEBT-001). `ruff` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-015.
+- **Security & efficiency**: No credentials; no graph topology change.
+- **Verdict**: APPROVE.
+- **Notes**: Sentiment still has no prefetch ledger entries; `record_prefetch` is the next step.
+
+---
+
+## RM-2026-11-05-16 — sentiment prefetch ledger test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (one sentiment prefetch test).
+- **Spec alignment**: REQ-FR-001/002/009 — sentiment source prefetches must reach the ledger so D-2/status work for the sentiment analyst.
+- **Architecture alignment**: Test uses the real sentiment factory with monkeypatched fetchers and a MagicMock LLM; no network.
+- **Code & test quality**: Asserts provenance tools, placeholder classification, partial status, and D-2; `ruff` passes; red because prefetch is not recorded.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-016.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (test; prefetch implementation follows).
+
+---
+
+## RM-2026-11-05-17 — sentiment prefetch ledger implementation
+
+- **Scope**: `guardrails/ledger.py`, `wrap.py`, `__init__.py`, `agents/analysts/sentiment_analyst.py`.
+- **Spec alignment**: REQ-FR-001/002/009 — sentiment's pre-fetched news/StockTwits/Reddit sources now reach the ledger, so classification, status and D-2 apply to sentiment.
+- **Architecture alignment**: One-way `sentiment -> guardrails.ledger` import; thread-local staging avoids cross-analyst contamination.
+- **Code & test quality**: Records carry tool/args/outcome/detail/vendor_chain; the wrapper drains them before checks; `reset()` is exported for tests. `ruff` passes; 21 integration tests pass; full offline 1344 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-017.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE.
+- **Notes**: Stale prefetch could remain if the sentiment node raises before the wrapper drains; a cleanup guard is a follow-up.
+
+---
+
+## RM-2026-11-05-18 — disabled and fail-closed tests
+
+- **Scope**: `test/offline/test_guardrails_disabled.py`, `test_guardrails_fail_closed.py` (4 tests).
+- **Spec alignment**: REQ-FR-010 (inert disabled mode) and REQ-INV-003 (exception propagation, no envelope/file).
+- **Architecture alignment**: Tests use only the public wrapper/render functions; tmp_path isolation.
+- **Code & test quality**: Covers wrapper passthrough, no-file, render empty, and exception identity. `ruff` passes; one test is intentionally red because render does not yet honor `GUARDRAILS_ENABLED`.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-018.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (tests; render guard follows).
+
+---
+
+## RM-2026-11-05-19 — render disabled-mode guard
+
+- **Scope**: `src/tradingagents/guardrails/render.py`.
+- **Spec alignment**: REQ-FR-010 — render returns `""` when the layer is disabled, even if quality data is present.
+- **Architecture alignment**: `render -> config` only; no cross-layer import.
+- **Code & test quality**: Guard is inside the existing `try`, so REQ-INV-004 still holds. `ruff` passes; 27 targeted tests pass; full offline 1348 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-019; trace matrix FR-010 and INV-003 marked verified.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-20 — compaction tests (red)
+
+- **Scope**: `test/offline/test_guardrails_compaction.py` (5 tests).
+- **Spec alignment**: REQ-COST-001 — >=50% sent-character reduction on 15x3000-char fixture, latest full, older digest, originals unchanged, disabled no-op.
+- **Architecture alignment**: Targets the planned `guardrails.context.compact_for_send`; no production code yet.
+- **Code & test quality**: Deterministic fixture; `ruff` passes; pytest is intentionally red because `context.py` does not exist.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-020.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-21 — WRAP_UP compaction regression test (red)
+
+- **Scope**: `test/offline/test_guardrails_compaction.py` (one regression test).
+- **Spec alignment**: REQ-COST-001 — the WRAP_UP final-report turn is also an LLM send and must use compacted history.
+- **Architecture alignment**: Test drives the real `take_turn` with a capturing Runnable; no production change.
+- **Code & test quality**: Captures the formatted prompt, asserts a digest marker and the latest full result; `ruff` passes; red because `turn.py` compacts only the non-WRAP_UP path.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-021.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (regression test; fix follows).
+
+---
+
+## RM-2026-11-05-22 — send-time compaction implementation
+
+- **Scope**: `src/tradingagents/guardrails/context.py`, `agents/analysts/turn.py`.
+- **Spec alignment**: REQ-COST-001 — latest tool result full, older over-threshold results digested, >=50% sent-character reduction, originals unchanged, disabled no-op, both normal and WRAP_UP sends.
+- **Architecture alignment**: `turn -> guardrails.context` one-way; `take_turn` signature unchanged; compacts only the send path.
+- **Code & test quality**: `model_copy` preserves message types; digest keeps 400 head/tail and the omitted count; 6 compaction tests pass; full offline 1354 passed with the 3 known macOS-only failures (DEBT-001). `ruff` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-022; trace matrix COST-001 marked verified.
+- **Security & efficiency**: No credentials; reduced tokens/cost.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-23 — CI lint fix (import ordering)
+
+- **Scope**: `test/offline/test_guardrails_currency.py` (one blank line).
+- **Spec alignment**: D7 static-analysis gate; no requirement behaviour changed.
+- **Architecture alignment**: Test-only; no production path.
+- **Code & test quality**: The local cached `ruff check .` masked the I001 that CI's fresh install caught; `ruff check --no-cache .` now passes and the 17 currency tests pass.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-023.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.
+- **Notes**: Use `ruff check --no-cache .` locally before commit to match CI.

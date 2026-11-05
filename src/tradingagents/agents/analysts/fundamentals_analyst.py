@@ -9,6 +9,7 @@ from tradingagents.agents.tools import (
     get_income_statement,
     get_insider_transactions,
 )
+from tradingagents.guardrails.wrap import guard_analyst
 
 # The tools this analyst is offered; its tool node is built from the same tuple.
 TOOLS = (
@@ -61,4 +62,9 @@ def create_fundamentals_analyst(llm):
             "fundamentals_report": report,
         }
 
-    return fundamentals_analyst_node
+    return guard_analyst(
+        analyst="fundamentals",
+        report_key="fundamentals_report",
+        node=fundamentals_analyst_node,
+        tools=TOOLS,
+    )
