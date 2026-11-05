@@ -407,3 +407,22 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> 3 failed, 17 passed (expected red)"
     human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; analyst factory wrapping follows."
+
+  - id: AIU-2026-11-05-015
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Wrapped the four analyst factories with guard_analyst, preserving create_*_analyst signatures and TOOLS exports."
+    changed_paths:
+      - "src/tradingagents/agents/analysts/market_analyst.py"
+      - "src/tradingagents/agents/analysts/news_analyst.py"
+      - "src/tradingagents/agents/analysts/fundamentals_analyst.py"
+      - "src/tradingagents/agents/analysts/sentiment_analyst.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 20 passed"
+      - "pytest test/offline -q -> 1343 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; only factory return values changed, exports and signatures preserved."
+    notes: "Satisfies the runtime integration point; sentiment prefetch recording follows."

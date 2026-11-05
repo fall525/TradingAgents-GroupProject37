@@ -38,6 +38,7 @@ from tradingagents.dataflows.vendors.reddit import (
     subreddits_for,
 )
 from tradingagents.dataflows.vendors.stocktwits import fetch_stocktwits_messages
+from tradingagents.guardrails.wrap import guard_analyst
 
 
 def _seven_days_back(trade_date: str) -> str:
@@ -124,7 +125,9 @@ def create_sentiment_analyst(llm):
             "sentiment_report": report_text,
         }
 
-    return sentiment_analyst_node
+    return guard_analyst(
+        analyst="sentiment", report_key="sentiment_report", node=sentiment_analyst_node
+    )
 
 
 def _build_system_message(

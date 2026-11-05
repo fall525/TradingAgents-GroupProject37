@@ -225,3 +225,28 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-05-013; trace matrix FR-008 marked verified.
 - **Security & efficiency**: Path is sanitized by `safe_ticker_component` at the writer; no credentials.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-14 — analyst factory wrapping tests (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (parametrized factory test + FakeLLM).
+- **Spec alignment**: REQ-FR-006/INV-001 — factory nodes keep the report and emit `analyst_quality`.
+- **Architecture alignment**: Uses the real `create_market_analyst`/`create_news_analyst`/`create_fundamentals_analyst` factories with a fake LLM; no network.
+- **Code & test quality**: FakeLLM is a `RunnableLambda` subclass with `bind_tools`; three parametrizations; `ruff` passes; red because factories do not wrap yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-014.
+- **Security & efficiency**: No credentials; no network.
+- **Verdict**: APPROVE (tests; factory wrapping follows).
+
+---
+
+## RM-2026-11-05-15 — analyst factory wrapping
+
+- **Scope**: four `src/tradingagents/agents/analysts/*_analyst.py` files (factory return only).
+- **Spec alignment**: REQ-FR-006/INV-001 — the runtime analyst nodes now emit `analyst_quality` while keeping report bytes and exports unchanged.
+- **Architecture alignment**: `agents/analysts -> guardrails.wrap` one-way import; `TOOLS`, `WRAP_UP`, `create_*_analyst(llm)` and `take_turn` signatures unchanged.
+- **Code & test quality**: Existing analyst/graph tests remain green; factory integration tests pass; full offline 1343 passed with the 3 known macOS-only failures (DEBT-001). `ruff` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-015.
+- **Security & efficiency**: No credentials; no graph topology change.
+- **Verdict**: APPROVE.
+- **Notes**: Sentiment still has no prefetch ledger entries; `record_prefetch` is the next step.
