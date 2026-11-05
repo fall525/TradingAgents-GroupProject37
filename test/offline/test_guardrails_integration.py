@@ -8,9 +8,12 @@ ARCH-EA-001: the wiring is purely additive in ``agents/state.py`` and
 ``graph/setup.py``.
 """
 
+import json
+
 import pytest
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
+from tradingagents.guardrails.wrap import guard_analyst
 
 from tradingagents.agents.state import AgentState, _merge_analyst_quality
 from tradingagents.graph.analyst_execution import AnalystNodeSpec
@@ -87,3 +90,158 @@ def test_analyst_graph_exports_analyst_quality():
     result = compiled.invoke({"messages": [AIMessage(content="start")]})
     assert result["market_report"] == "the report"
     assert result["analyst_quality"] == {"market": {"status": "ok"}}
+
+
+# ---------------------------------------------------------------------------
+# guard_analyst wrapper: report preservation, envelope, provenance, findings,
+# persistence (REQ-FR-001, REQ-FR-002, REQ-FR-005, REQ-FR-006, REQ-FR-008,
+# REQ-INV-001, REQ-INV-003).
+# ---------------------------------------------------------------------------
+
+REPORT = "The close_50_sma is firm and the price is $100.00."
+
+
+def _tool_round(name="get_news", args=None, result="headline text"):
+    """An AIMessage with a tool call plus the matching ToolMessage."""
+    call_id = f"call-{name}"
+    ai = AIMessage(
+        content="",
+        tool_calls=[{"name": name, "args": args or {"ticker": "NVDA"}, "id": call_id}],
+    )
+    tool = ToolMessage(content=result, tool_call_id=call_id, name=name)
+    return ai, tool
+
+
+def _state(*messages, ticker="NVDA", trade_date="2025-11-20"):
+    return {
+        "company_of_interest": ticker,
+        "trade_date": trade_date,
+        "messages": list(messages) or [AIMessage(content="go")],
+    }
+
+
+@pytest.mark.unit
+def test_wrapper_preserves_report_and_builds_envelope():
+    """REQ-INV-001/REQ-FR-006: report byte-identical; envelope carries the 12 fields."""
+
+    def node(state):
+        return {"news_report": REPORT}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    result = wrapped(_state())
+
+    assert result["news_report"] == REPORT
+    envelope = result["analyst_quality"]["news"]
+    assert envelope["analyst"] == "news"
+    assert envelope["report_md"] == REPORT
+    assert envelope["status"] in {"ok", "partial", "missing", "unknown"}
+    assert envelope["schema_version"] == "1.0"
+
+
+@pytest.mark.unit
+def test_wrapper_tool_round_passthrough():
+    """REQ-FR-006: a tool-calling turn keeps the empty report unchanged."""
+    ai, tool = _tool_round()
+
+    def node(state):
+        return {"news_report": "", "messages": [ai, tool]}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    result = wrapped(_state())
+
+    assert result["news_report"] == ""
+    assert result["messages"] == [ai, tool]
+
+
+@pytest.mark.unit
+def test_wrapper_records_ledger_provenance():
+    """REQ-FR-001: a tool_call + matching ToolMessage produce provenance entries."""
+    ai, tool = _tool_round(name="get_news", args={"ticker": "NVDA"}, result="headline text")
+
+    def node(state):
+        return {"news_report": REPORT, "messages": [ai, tool]}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    envelope = wrapped(_state(ai, tool))["analyst_quality"]["news"]
+
+    provenance = envelope["provenance"]
+    assert provenance, "expected provenance entries from the tool round"
+    entry = provenance[0]
+    assert entry["tool"] == "get_news"
+    assert entry["args"] == {"ticker": "NVDA"}
+    assert entry["outcome"] == "ok"
+
+
+@pytest.mark.unit
+def test_wrapper_emits_d2_for_undeclared_failure():
+    """REQ-FR-002: a failed tool with an undeclared report yields a D-2 error finding."""
+    ai, tool = _tool_round(name="get_news", result="DATA_UNAVAILABLE: optional news down")
+    undeclared = "The tape is firm and the price is $100.00."
+
+    def node(state):
+        return {"news_report": undeclared, "messages": [ai, tool]}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    envelope = wrapped(_state(ai, tool))["analyst_quality"]["news"]
+
+    d2 = [f for f in envelope["findings"] if f["id"] == "D-2"]
+    assert d2, "expected a D-2 finding"
+    assert d2[0]["severity"] == "error"
+
+
+@pytest.mark.unit
+def test_wrapper_emits_id3_for_hk_yen():
+    """REQ-FR-005: a 0700.HK report pricing in yen yields an ID-3 warn finding."""
+
+    def node(state):
+        return {"market_report": "The price is ¥350 per share."}
+
+    wrapped = guard_analyst(analyst="market", report_key="market_report", node=node)
+    envelope = wrapped(_state(ticker="0700.HK"))["analyst_quality"]["market"]
+
+    id3 = [f for f in envelope["findings"] if f["id"] == "ID-3"]
+    assert id3, "expected an ID-3 finding"
+    assert id3[0]["severity"] == "warn"
+
+
+@pytest.mark.unit
+def test_wrapper_persists_quality_file(tmp_path, monkeypatch):
+    """REQ-FR-008: the envelope is written to {persist}/{ticker}/quality/{analyst}.quality.json."""
+    monkeypatch.setenv("GUARDRAILS_PERSIST_DIR", str(tmp_path))
+    monkeypatch.setenv("GUARDRAILS_PERSIST", "true")
+
+    def node(state):
+        return {"news_report": REPORT}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    wrapped(_state(ticker="NVDA"))
+
+    path = tmp_path / "NVDA" / "quality" / "news.quality.json"
+    assert path.exists()
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written["analyst"] == "news"
+    assert written["report_md"] == REPORT
+
+
+@pytest.mark.unit
+def test_wrapper_propagates_node_exception():
+    """REQ-INV-003: the wrapper does not catch the node's exception."""
+
+    def node(state):
+        raise RuntimeError("boom")
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    with pytest.raises(RuntimeError, match="boom"):
+        wrapped(_state())
+
+
+@pytest.mark.unit
+def test_wrapper_bare_state_passes_through():
+    """A bare state without ticker/trade_date passes through without crashing."""
+
+    def node(state):
+        return {"news_report": REPORT}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    result = wrapped({"messages": [AIMessage(content="go")]})
+    assert result["news_report"] == REPORT
