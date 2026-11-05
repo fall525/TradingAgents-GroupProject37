@@ -507,3 +507,18 @@ entries:
       - "pytest test/offline/test_guardrails_compaction.py -q -> ModuleNotFoundError: guardrails.context missing (expected red)"
     human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; context.py and turn.py integration follow."
+
+  - id: AIU-2026-11-05-021
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a regression test for WRAP_UP compaction: the final report turn must also send digested older tool results while keeping the latest full."
+    changed_paths:
+      - "test/offline/test_guardrails_compaction.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_compaction.py -q -> 1 failed, 5 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Derived from code review: compaction was only applied on non-WRAP_UP turns."

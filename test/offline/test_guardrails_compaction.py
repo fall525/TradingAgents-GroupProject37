@@ -8,7 +8,8 @@ original messages (and thus state/checkpoints) are never mutated.
 """
 
 import pytest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
 from tradingagents.guardrails.context import compact_for_send
 
 ROUNDS = 15
@@ -100,3 +101,39 @@ def test_disabled_returns_unchanged_content(monkeypatch):
 
     assert _tool_contents(compacted) == _tool_contents(messages)
     assert all(DIGEST_MARKER not in content for content in _tool_contents(compacted))
+
+
+@pytest.mark.unit
+def test_wrap_up_turn_sends_compacted_history(monkeypatch):
+    """REQ-COST-001: the wrap-up turn (after tool rounds) also sends compacted history."""
+    from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+    from langchain_core.runnables import RunnableLambda
+
+    from tradingagents.agents.analysts.turn import WRAP_UP, take_turn
+
+    monkeypatch.setenv("GUARDRAILS_COMPACT", "true")
+
+    messages = _history()
+    messages.append(HumanMessage(content=WRAP_UP))
+    latest_tool_text = _tool_contents(messages)[-1]
+
+    captured = {}
+
+    def capture(prompt_value):
+        text = prompt_value.to_string() if hasattr(prompt_value, "to_string") else str(prompt_value)
+        captured["text"] = text
+        return AIMessage(content="report")
+
+    prompt = ChatPromptTemplate.from_messages(
+        [
+            ("system", "analyst prompt; tools: {tool_names}"),
+            MessagesPlaceholder(variable_name="messages"),
+        ]
+    ).partial(tool_names="none")
+
+    llm = RunnableLambda(capture)
+    result, report = take_turn(prompt, llm, (), messages)
+
+    assert report == "report"
+    assert "<digest:" in captured["text"]
+    assert latest_tool_text in captured["text"]
