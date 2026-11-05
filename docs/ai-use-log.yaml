@@ -328,3 +328,18 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> ModuleNotFoundError: guardrails.wrap missing (expected red)"
     human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; guard_analyst implementation follows."
+
+  - id: AIU-2026-11-05-010
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a regression test for the real node shape: tool messages are in state while the result carries only the new AIMessage; provenance must still contain the ledger record."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 15 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Derived from code review; the wrapper's current result-first ledger source misses tool rounds in production."

@@ -13,11 +13,11 @@ import json
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
-from tradingagents.guardrails.wrap import guard_analyst
 
 from tradingagents.agents.state import AgentState, _merge_analyst_quality
 from tradingagents.graph.analyst_execution import AnalystNodeSpec
 from tradingagents.graph.setup import _analyst_graph
+from tradingagents.guardrails.wrap import guard_analyst
 
 
 @pytest.mark.unit
@@ -245,3 +245,18 @@ def test_wrapper_bare_state_passes_through():
     wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
     result = wrapped({"messages": [AIMessage(content="go")]})
     assert result["news_report"] == REPORT
+
+
+@pytest.mark.unit
+def test_wrapper_records_ledger_from_state_messages():
+    """REQ-FR-001: provenance is built from state messages when the result omits them."""
+    ai, tool = _tool_round(name="get_news", args={"ticker": "NVDA"}, result="headline text")
+
+    def node(state):
+        return {"news_report": REPORT, "messages": [AIMessage(content="report")]}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    result = wrapped(_state(ai, tool))
+
+    envelope = result["analyst_quality"]["news"]
+    assert envelope["provenance"], "expected provenance from state messages"
