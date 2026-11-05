@@ -538,4 +538,19 @@ entries:
       - "pytest test/offline/test_guardrails_compaction.py -q -> 6 passed"
       - "pytest test/offline -q -> 1354 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; the WRAP_UP gap found in review was fixed and covered by fda59c4."
-    notes: "Satisfies REQ-COST-001; state/checkpoint keep full text because the function returns a new list."
+    notes: "Satisfies REQ-COST-001; state/checkpoint keep full text because the function returns a new list. The local cached ruff run masked a pre-existing I001 in test_guardrails_currency.py, fixed in AIU-2026-11-05-023."
+
+  - id: AIU-2026-11-05-023
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Fixed the GitHub CI lint failure: added the first-party import separation blank line in test/offline/test_guardrails_currency.py."
+    changed_paths:
+      - "test/offline/test_guardrails_currency.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_currency.py -q -> 17 passed"
+    human_review: "Reviewed by supervisor; import-order-only change, no test semantics changed."
+    notes: "Root cause: a cached local ruff run masked the I001 that CI's fresh install caught. Future local verification uses ruff check --no-cache ."

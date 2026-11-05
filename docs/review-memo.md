@@ -335,3 +335,16 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-05-022; trace matrix COST-001 marked verified.
 - **Security & efficiency**: No credentials; reduced tokens/cost.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-05-23 — CI lint fix (import ordering)
+
+- **Scope**: `test/offline/test_guardrails_currency.py` (one blank line).
+- **Spec alignment**: D7 static-analysis gate; no requirement behaviour changed.
+- **Architecture alignment**: Test-only; no production path.
+- **Code & test quality**: The local cached `ruff check .` masked the I001 that CI's fresh install caught; `ruff check --no-cache .` now passes and the 17 currency tests pass.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-023.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.
+- **Notes**: Use `ruff check --no-cache .` locally before commit to match CI.

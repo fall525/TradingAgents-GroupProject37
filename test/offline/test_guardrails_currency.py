@@ -8,6 +8,7 @@ is exempt for non-USD instruments.
 """
 
 import pytest
+
 from tradingagents.guardrails.checks.currency import check_currency
 from tradingagents.guardrails.evidence import resolve_expected_currency
 
