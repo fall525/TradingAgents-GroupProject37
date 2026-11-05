@@ -13,6 +13,7 @@ returns``list[Finding]``. Ledger entries are dicts with ``tool``, ``args`` and
 """
 
 import pytest
+
 from tradingagents.guardrails.checks import run_checks
 
 
@@ -126,3 +127,107 @@ def test_d3_chinese_same_paragraph_is_warn():
     d3 = _by_id(findings, "D-3")
     assert d3, "expected a D-3 finding"
     assert d3[0].severity == "warn"
+
+
+# ---------------------------------------------------------------------------
+# REQ-FR-004: D-4 references to never-fetched data.
+# evidence shape: {"snapshot": {"close": float}, "news": [str]}
+# ---------------------------------------------------------------------------
+
+WHITELIST_INDICATOR = "close_50_sma"
+
+
+def _ledger_with_indicator(indicator: str) -> list[dict]:
+    """A clean ledger that records one get_indicators call for ``indicator``."""
+    return [
+        {
+            "tool": "get_indicators",
+            "args": {"indicator": indicator},
+            "outcome": "ok",
+        }
+    ]
+
+
+@pytest.mark.unit
+def test_d4_uncalled_indicator_is_error():
+    """REQ-FR-004: citing a whitelisted indicator never called -> D-4 error."""
+    report = "The close_50_sma sits well below the last close."
+    evidence = {"snapshot": {"close": 100.0}, "news": []}
+    findings = run_checks("market", report, _ledger_with_indicator("rsi"), evidence)
+    d4 = _by_id(findings, "D-4")
+    assert d4, "expected a D-4 finding for an uncalled indicator"
+    assert d4[0].severity == "error"
+
+
+@pytest.mark.unit
+def test_d4_called_indicator_no_error():
+    """REQ-FR-004: citing an indicator that was actually called -> no D-4."""
+    report = "The close_50_sma sits well below the last close."
+    evidence = {"snapshot": {"close": 100.0}, "news": []}
+    findings = run_checks(
+        "market", report, _ledger_with_indicator(WHITELIST_INDICATOR), evidence
+    )
+    assert "D-4" not in _ids(findings)
+
+
+@pytest.mark.unit
+def test_d4_price_off_by_over_one_percent_is_error():
+    """REQ-FR-004: a reported price more than 1% off the snapshot -> D-4 error."""
+    report = "The stock closed at 105.00 yesterday."
+    evidence = {"snapshot": {"close": 100.0}, "news": []}
+    findings = run_checks("market", report, _ledger(False), evidence)
+    d4 = _by_id(findings, "D-4")
+    assert d4, "expected a D-4 finding for a >1% price mismatch"
+    assert d4[0].severity == "error"
+
+
+@pytest.mark.unit
+def test_d4_matching_price_no_error():
+    """REQ-FR-004: a reported price within 1% of the snapshot -> no D-4."""
+    report = "The stock closed at 100.50 yesterday."
+    evidence = {"snapshot": {"close": 100.0}, "news": []}
+    findings = run_checks("market", report, _ledger(False), evidence)
+    assert "D-4" not in _ids(findings)
+
+
+@pytest.mark.unit
+def test_d4_fabricated_headline_is_error():
+    """REQ-FR-004: a quoted headline with difflib similarity < 0.8 -> D-4 error."""
+    report = 'Headlines claimed "Company unveils revolutionary quantum chip tomorrow".'
+    evidence = {
+        "snapshot": {"close": 100.0},
+        "news": ["Company reports quarterly earnings, beating estimates."],
+    }
+    findings = run_checks("news", report, _ledger(False), evidence)
+    d4 = _by_id(findings, "D-4")
+    assert d4, "expected a D-4 finding for a fabricated headline"
+    assert d4[0].severity == "error"
+
+
+@pytest.mark.unit
+def test_d4_matching_headline_no_error():
+    """REQ-FR-004: a quoted headline that matches fetched news -> no D-4."""
+    report = 'Headlines reported "Company reports quarterly earnings, beating estimates."'
+    evidence = {
+        "snapshot": {"close": 100.0},
+        "news": ["Company reports quarterly earnings, beating estimates."],
+    }
+    findings = run_checks("news", report, _ledger(False), evidence)
+    assert "D-4" not in _ids(findings)
+
+
+@pytest.mark.unit
+def test_d4_clean_combined_no_error():
+    """REQ-FR-004: called indicator, matching price and matching headline -> no D-4."""
+    report = (
+        "The close_50_sma rose and the stock closed at 100.00. "
+        'Headlines read "Company reports quarterly earnings, beating estimates."'
+    )
+    evidence = {
+        "snapshot": {"close": 100.0},
+        "news": ["Company reports quarterly earnings, beating estimates."],
+    }
+    findings = run_checks(
+        "market", report, _ledger_with_indicator(WHITELIST_INDICATOR), evidence
+    )
+    assert "D-4" not in _ids(findings)

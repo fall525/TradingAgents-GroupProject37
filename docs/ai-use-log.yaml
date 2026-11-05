@@ -217,3 +217,35 @@ entries:
       - "pytest test/offline -q -> 1299 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test commit 3104dee precedes this feat commit."
     notes: "Satisfies REQ-FR-002 and REQ-FR-003 for the offline test contract."
+
+  - id: AIU-2026-11-05-003
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added 7 failing tests for REQ-FR-004 (D-4 unsourced data): uncalled indicator, price beyond 1 percent, fabricated headline below 0.8 similarity, and clean/matching cases; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_degradation.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_degradation.py -q -> 3 failed, 13 passed (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; D-4 implementation follows."
+
+  - id: AIU-2026-11-05-004
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented D-4 unsourced-data detection: whitelisted indicators must appear in get_indicators args; price claims must match a verified snapshot number within 1%; quoted headlines must reach difflib similarity 0.8 against fetched news."
+    changed_paths:
+      - "src/tradingagents/guardrails/checks/degradation.py"
+      - "src/tradingagents/guardrails/checks/__init__.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_degradation.py -q -> 16 passed"
+      - "pytest test/offline -q -> 1306 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; D-4 tests were approved and committed before implementation."
+    notes: "Satisfies REQ-FR-004 for the offline test contract; snapshot parsing/wiring follows in evidence.py."
