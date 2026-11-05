@@ -115,3 +115,28 @@
 - **Security & efficiency**: No credentials; bounded regex/similarity work.
 - **Verdict**: APPROVE.
 - **Notes**: Duplicate price findings are possible when both the context regex and the currency-symbol regex match the same number; this is a presentation-level refinement for the evidence integration step.
+
+---
+
+## RM-2026-11-05-05 — REQ-FR-005 ID-3 currency tests (red)
+
+- **Scope**: `test/offline/test_guardrails_currency.py` (7 test functions, including a 10-case suffix parametrization; tests only).
+- **Spec alignment**: REQ-FR-005 — suffix map, profile refinement, explicit currency conflict -> ID-3 warn, bare `$` exempt for non-USD.
+- **Architecture alignment**: Tests target the planned `guardrails.evidence.resolve_expected_currency` and `guardrails.checks.currency.check_currency` interfaces; no cross-layer import.
+- **Code & test quality**: Positive/negative coverage for HKD, JPY, USD, CNY, GBp and profile override; offline. `ruff` passes; pytest is intentionally red because the currency modules do not exist yet.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-005.
+- **Security & efficiency**: No credentials; deterministic currency parsing only.
+- **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-06 — ID-3 currency implementation
+
+- **Scope**: `src/tradingagents/guardrails/evidence.py`, `checks/currency.py`.
+- **Spec alignment**: REQ-FR-005 — suffix map, profile override, explicit symbol/code conflict -> ID-3 warn, bare `$` exempt for non-USD, `¥` accepted for JPY/CNY, `£` accepted for GBp/GBP, `HK$` -> HKD.
+- **Architecture alignment**: `evidence.py` is a pure resolver; `checks/currency.py` imports only `envelope` and `evidence`; no cross-layer import.
+- **Code & test quality**: Token-boundary code matching; ambiguous-symbol resolution; deterministic. `ruff` passes; 17 currency tests pass; full offline 1323 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-006; trace matrix FR-005 marked verified for the check, runtime wiring pending.
+- **Security & efficiency**: No credentials; bounded parsing.
+- **Verdict**: APPROVE.
+- **Notes**: Ambiguous `¥` on a conflicting instrument can produce one finding per possible currency; a presentation-level dedupe can follow with the runtime wiring.

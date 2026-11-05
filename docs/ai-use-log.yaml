@@ -264,3 +264,20 @@ entries:
       - "pytest test/offline/test_guardrails_currency.py -q -> collection error: checks.currency/evidence missing (expected red)"
     human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; currency checks and evidence resolution follow."
+
+  - id: AIU-2026-11-05-006
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented the currency evidence resolver (suffix map + profile override) and the ID-3 currency consistency check (explicit symbol/code conflict -> warn; bare-$ exemption)."
+    changed_paths:
+      - "src/tradingagents/guardrails/evidence.py"
+      - "src/tradingagents/guardrails/checks/currency.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_currency.py -q -> 17 passed"
+      - "pytest test/offline -q -> 1323 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit ab0c0d3 precedes this feat commit."
+    notes: "Satisfies REQ-FR-005 for the offline test contract; runtime wiring follows with guard_analyst."

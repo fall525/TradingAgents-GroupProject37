@@ -10,7 +10,7 @@
 | REQ-FR-002 | Failed dimensions are explicitly declared | `guardrails/checks/degradation.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-2) | verified |
 | REQ-FR-003 | Failed dimensions carry no directional conclusions | `guardrails/checks/degradation.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-3) | verified |
 | REQ-FR-004 | References to never-fetched data are detected | `guardrails/checks/degradation.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-4) | verified (checks; evidence wiring pending) |
-| REQ-FR-005 | Currency consistency (ID-3) | `guardrails/checks/currency.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_currency.py` | `findings` (id=ID-3) | approved |
+| REQ-FR-005 | Currency consistency (ID-3) | `guardrails/checks/currency.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_currency.py` | `findings` (id=ID-3) | verified (check; runtime wiring pending) |
 | REQ-FR-006 | Envelope contract (12 fields) | `guardrails/envelope.py` | `test/offline/test_guardrails_render_envelope.py` | `state["analyst_quality"]` shape | verified |
 | REQ-FR-007 | Summary injection, 5 consumption RULES, configurable threshold (<=300 tokens) | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Whether the block appears in downstream prompts | verified |
 | REQ-FR-008 | Quality data persistence | `guardrails/render.py` (writer) | `test/offline/test_guardrails_integration.py` | `quality/*.json` files | approved |
