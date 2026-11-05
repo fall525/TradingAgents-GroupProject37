@@ -249,3 +249,18 @@ entries:
       - "pytest test/offline -q -> 1306 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; D-4 tests were approved and committed before implementation."
     notes: "Satisfies REQ-FR-004 for the offline test contract; snapshot parsing/wiring follows in evidence.py."
+
+  - id: AIU-2026-11-05-005
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing tests for REQ-FR-005 (ID-3 currency consistency): suffix map, profile refinement, explicit-symbol conflicts, bare-$ exemption; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_currency.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_currency.py -q -> collection error: checks.currency/evidence missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; currency checks and evidence resolution follow."
