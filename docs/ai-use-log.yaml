@@ -426,3 +426,18 @@ entries:
       - "pytest test/offline -q -> 1343 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; only factory return values changed, exports and signatures preserved."
     notes: "Satisfies the runtime integration point; sentiment prefetch recording follows."
+
+  - id: AIU-2026-11-05-016
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a red test for sentiment prefetch ledger recording: provenance must include news/stocktwits/reddit, classify the stocktwits placeholder, set status partial, and emit D-2 for the undeclared source; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 20 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; record_prefetch/consume implementation follows."

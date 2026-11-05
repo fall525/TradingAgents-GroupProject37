@@ -341,3 +341,40 @@ def test_factory_node_reports_and_emits_quality(factory, analyst, report_key):
     assert analyst in result["analyst_quality"]
     envelope = result["analyst_quality"][analyst]
     assert envelope["report_md"] == "Report text"
+
+
+@pytest.mark.unit
+def test_sentiment_prefetch_ledger_and_d2(monkeypatch):
+    """REQ-FR-001/FR-002: sentiment's prefetched sources become provenance; a failed
+    source with an undeclared report yields a D-2 finding and partial status."""
+    from unittest.mock import MagicMock, patch
+
+    from tradingagents.agents.analysts import sentiment_analyst as sentiment_module
+
+    monkeypatch.setattr(sentiment_module, "get_news", MagicMock(func=lambda *a, **k: "news body"))
+    monkeypatch.setattr(
+        sentiment_module, "fetch_stocktwits_messages", lambda *a, **k: "<stocktwits unavailable: HTTPError>"
+    )
+    monkeypatch.setattr(sentiment_module, "fetch_reddit_posts", lambda *a, **k: "reddit body")
+    with patch.object(sentiment_module, "jev_screen", lambda *a, **k: None):
+        llm = MagicMock()
+        llm.with_structured_output.side_effect = NotImplementedError
+        llm.invoke.return_value = AIMessage(content="Sentiment report without declaration")
+
+        node = sentiment_module.create_sentiment_analyst(llm)
+        result = node(
+            {
+                "company_of_interest": "NVDA",
+                "trade_date": "2025-11-20",
+                "asset_type": "stock",
+                "messages": [],
+            }
+        )
+
+    envelope = result["analyst_quality"]["sentiment"]
+    tools = {entry["tool"] for entry in envelope["provenance"]}
+    assert {"news", "stocktwits", "reddit"} <= tools
+    stocktwits = [e for e in envelope["provenance"] if e["tool"] == "stocktwits"]
+    assert stocktwits and stocktwits[0]["outcome"] == "unavailable_placeholder"
+    assert envelope["status"] == "partial"
+    assert any(f["id"] == "D-2" for f in envelope["findings"])
