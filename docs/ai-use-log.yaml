@@ -441,3 +441,38 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 20 passed (expected red)"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; record_prefetch/consume implementation follows."
+
+  - id: AIU-2026-11-05-017
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented thread-local sentiment prefetch staging (record_prefetch/consume_prefetch/reset), recorded news/stocktwits/reddit in the sentiment node, merged prefetch entries into the wrapper ledger, and exported the public helpers."
+    changed_paths:
+      - "src/tradingagents/guardrails/ledger.py"
+      - "src/tradingagents/guardrails/wrap.py"
+      - "src/tradingagents/guardrails/__init__.py"
+      - "src/tradingagents/agents/analysts/sentiment_analyst.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 21 passed"
+      - "pytest test/offline -q -> 1344 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; the prefetch store is thread-local and drained by the wrapper."
+    notes: "Sentiment D-2/status now work from its three pre-fetched sources."
+
+  - id: AIU-2026-11-05-018
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added disabled-mode and fail-closed tests: passthrough/no file/render empty under GUARDRAILS_ENABLED=false; RuntimeError propagation with no quality file."
+    changed_paths:
+      - "test/offline/test_guardrails_disabled.py"
+      - "test/offline/test_guardrails_fail_closed.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test_offline/test_guardrails_disabled.py test_guardrails_fail_closed.py -q -> 1 failed, 3 passed (expected red: render ignores the flag)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; render disabled-mode guard follows."
