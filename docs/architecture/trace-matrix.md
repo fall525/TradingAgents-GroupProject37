@@ -7,8 +7,8 @@
 | Requirement ID | Requirement | Enforcing component | Verification (tests/commands) | Runtime monitoring | Status |
 |---|---|---|---|---|---|
 | REQ-FR-001 | Ledger records data-fetch failures (6 outcome classes) | `guardrails/ledger.py`, `guardrails/wrap.py` | `test/offline/test_guardrails_ledger.py` | `provenance[].outcome` (state + quality JSON) | verified |
-| REQ-FR-002 | Failed dimensions are explicitly declared | `guardrails/checks/degradation.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-2) | approved |
-| REQ-FR-003 | Failed dimensions carry no directional conclusions | `guardrails/checks/degradation.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-3) | approved |
+| REQ-FR-002 | Failed dimensions are explicitly declared | `guardrails/checks/degradation.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-2) | verified |
+| REQ-FR-003 | Failed dimensions carry no directional conclusions | `guardrails/checks/degradation.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-3) | verified |
 | REQ-FR-004 | References to never-fetched data are detected | `guardrails/checks/degradation.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_degradation.py` | `findings` (id=D-4) | approved |
 | REQ-FR-005 | Currency consistency (ID-3) | `guardrails/checks/currency.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_currency.py` | `findings` (id=ID-3) | approved |
 | REQ-FR-006 | Envelope contract (12 fields) | `guardrails/envelope.py` | `test/offline/test_guardrails_render_envelope.py` | `state["analyst_quality"]` shape | verified |

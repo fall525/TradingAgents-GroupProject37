@@ -200,3 +200,20 @@ entries:
       - "pytest test/offline/test_guardrails_degradation.py -q -> collection error: tradingagents.guardrails.checks missing (expected red)"
     human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; checks/degradation implementation follows."
+
+  - id: AIU-2026-11-05-002
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented the checks package and D-2/D-3 degradation rules: failed ledger dimensions without an EN/CN declaration produce D-2 (error); a directional term in the same blank-line paragraph as the failed dimension produces D-3 (warn)."
+    changed_paths:
+      - "src/tradingagents/guardrails/checks/__init__.py"
+      - "src/tradingagents/guardrails/checks/degradation.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_degradation.py -q -> 9 passed"
+      - "pytest test/offline -q -> 1299 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit 3104dee precedes this feat commit."
+    notes: "Satisfies REQ-FR-002 and REQ-FR-003 for the offline test contract."

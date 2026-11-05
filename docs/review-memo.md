@@ -78,3 +78,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-05-001.
 - **Security & efficiency**: No credentials; no runtime impact.
 - **Verdict**: APPROVE (tests; implementation follows).
+
+---
+
+## RM-2026-11-05-02 — D-2/D-3 degradation checks
+
+- **Scope**: `src/tradingagents/guardrails/checks/__init__.py`, `checks/degradation.py`.
+- **Spec alignment**: REQ-FR-002 (failed dimension without EN/CN declaration -> D-2 error) and REQ-FR-003 (directional term in the same blank-line paragraph as the failed dimension -> D-3 warn).
+- **Architecture alignment**: `run_checks` is the single registry entry point; checks import only `guardrails.envelope` and the standard library; no graph/agent/dataflows import.
+- **Code & test quality**: Per-tool dimension keyword map (news/price/technical/fundamental/social); failed outcome = `outcome != "ok"`; declaration patterns and directional terms match the requirement; `confidence=low` does not suppress D-2. `ruff` passes; 9 degradation tests pass; full offline 1299 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-002; trace matrix FR-002/003 moved to `verified`.
+- **Security & efficiency**: No credentials; deterministic string checks only.
+- **Verdict**: APPROVE.
