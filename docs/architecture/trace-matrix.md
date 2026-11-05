@@ -13,7 +13,7 @@
 | REQ-FR-005 | Currency consistency (ID-3) | `guardrails/checks/currency.py`, `guardrails/evidence.py` | `test/offline/test_guardrails_currency.py` | `findings` (id=ID-3) | verified (check; runtime wiring pending) |
 | REQ-FR-006 | Envelope contract (12 fields) | `guardrails/envelope.py` | `test/offline/test_guardrails_render_envelope.py` | `state["analyst_quality"]` shape | verified |
 | REQ-FR-007 | Summary injection, 5 consumption RULES, configurable threshold (<=300 tokens) | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Whether the block appears in downstream prompts | verified |
-| REQ-FR-008 | Quality data persistence | `guardrails/wrap.py` (writer) | `test/offline/test_guardrails_integration.py` | `quality/*.json` files | implemented (explicit persist dir) |
+| REQ-FR-008 | Quality data persistence | `guardrails/wrap.py` (writer) | `test/offline/test_guardrails_integration.py` | `quality/*.json` files | verified |
 | REQ-FR-009 | Ledger records each fetch (tool/args/outcome/vendor chain) | `guardrails/ledger.py` | `test/offline/test_guardrails_ledger.py`, `test_guardrails_integration.py` | `provenance` records | verified |
 | REQ-FR-010 | Guardrails disabled is fully inert | `guardrails/wrap.py`, `guardrails/config.py` | `test/offline/test_guardrails_disabled.py` | No state key, files or findings | approved |
 | REQ-COST-001 | Send-time compaction (15 rounds, >=50% reduction) | `guardrails/context.py`, `agents/analysts/turn.py` | `test/offline/test_guardrails_compaction.py` | Sent message length, digest markers | approved |

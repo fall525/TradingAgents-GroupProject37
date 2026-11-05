@@ -376,3 +376,19 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 16 passed (expected red)"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Fixes the REQ-FR-008 default-persistence gap; config.py fallback follows."
+
+  - id: AIU-2026-11-05-013
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented the results_dir persistence fallback: GUARDRAILS_PERSIST_DIR, then TRADINGAGENTS_RESULTS_DIR, then ~/.tradingagents/logs."
+    changed_paths:
+      - "src/tradingagents/guardrails/config.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 17 passed"
+      - "pytest test/offline -q -> 1340 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit c70c45e precedes this feat commit."
+    notes: "Completes the default REQ-FR-008 persistence path."

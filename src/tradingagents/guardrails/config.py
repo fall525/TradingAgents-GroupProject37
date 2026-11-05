@@ -25,10 +25,17 @@ def persist_enabled() -> bool:
     return _as_bool(os.environ.get("GUARDRAILS_PERSIST"), True)
 
 
-def persist_dir() -> str | None:
-    """Optional root directory for quality files (GUARDRAILS_PERSIST_DIR)."""
-    value = os.environ.get("GUARDRAILS_PERSIST_DIR")
-    return value.strip() if value and value.strip() else None
+def persist_dir() -> str:
+    """Root directory for quality files (never empty).
+
+    Precedence: ``GUARDRAILS_PERSIST_DIR``, then ``TRADINGAGENTS_RESULTS_DIR``,
+    then ``~/.tradingagents/logs`` (REQ-FR-008).
+    """
+    for name in ("GUARDRAILS_PERSIST_DIR", "TRADINGAGENTS_RESULTS_DIR"):
+        value = os.environ.get(name)
+        if value and value.strip():
+            return value.strip()
+    return os.path.join(os.path.expanduser("~"), ".tradingagents", "logs")
 
 
 def min_severity_to_inject() -> str:

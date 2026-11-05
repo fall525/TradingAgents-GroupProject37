@@ -201,3 +201,27 @@
 - **Security & efficiency**: Path traversal is mitigated with `safe_ticker_component`; checker exceptions currently propagate (runtime policy P-AN-5 fail-open is a follow-up).
 - **Verdict**: APPROVE.
 - **Notes**: Persistence currently requires `GUARDRAILS_PERSIST_DIR`; the `results_dir` fallback/default is the next test-first step. Dedicated `test_guardrails_fail_closed.py`/`test_guardrails_disabled.py` are still pending.
+
+---
+
+## RM-2026-11-05-12 — results_dir persistence fallback test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (autouse isolation fixture + one red test).
+- **Spec alignment**: REQ-FR-008 — when `GUARDRAILS_PERSIST_DIR` is unset, write under `TRADINGAGENTS_RESULTS_DIR`.
+- **Architecture alignment**: Test-only; no production path changed.
+- **Code & test quality**: Autouse fixture prevents accidental writes to the real home results dir; the new test is focused and red for the missing fallback.
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-012.
+- **Security & efficiency**: No credentials; test isolation improved.
+- **Verdict**: APPROVE (test; config fallback follows).
+
+---
+
+## RM-2026-11-05-13 — results_dir persistence fallback implementation
+
+- **Scope**: `src/tradingagents/guardrails/config.py`.
+- **Spec alignment**: REQ-FR-008 default persistence — `GUARDRAILS_PERSIST_DIR` -> `TRADINGAGENTS_RESULTS_DIR` -> `~/.tradingagents/logs`.
+- **Architecture alignment**: Environment-only configuration; no `default_config.py` change.
+- **Code & test quality**: `persist_dir()` always returns a non-empty path; the explicit-dir and results-dir tests both pass. `ruff` passes; 17 integration tests pass; full offline 1340 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-05-013; trace matrix FR-008 marked verified.
+- **Security & efficiency**: Path is sanitized by `safe_ticker_component` at the writer; no credentials.
+- **Verdict**: APPROVE.
