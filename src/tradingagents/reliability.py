@@ -7,6 +7,7 @@ by callers are code-owned component/operation/target identifiers, never user dat
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
@@ -188,3 +189,127 @@ def record_fallback(
             "reason_category": reason_category.value,
             "guarantee_degraded": guarantee_degraded,
         }))
+
+
+# Only these existing data reads may initiate application retries. New methods
+# must be explicitly reviewed rather than inheriting permission from the registry.
+IDEMPOTENT_READS = frozenset({
+    "get_stock_data", "get_indicators", "get_fundamentals", "get_balance_sheet",
+    "get_cashflow", "get_income_statement", "get_news", "get_global_news",
+    "get_insider_transactions", "get_macro_indicators", "get_prediction_markets",
+})
+
+
+def validate_retry_limit(value) -> int:
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("app_retry_max_attempts must be a non-negative integer")
+    return value
+
+
+@dataclass(frozen=True)
+class RetryPermit:
+    allowed: bool
+    attempt: int | None
+    reason: str
+
+
+class RecoveryBudget:
+    """One run's extra application calls; grants are consumed before calling."""
+
+    def __init__(self, max_attempts=0):
+        self._max = validate_retry_limit(max_attempts)
+        self._used = 0
+        self._exhausted = False
+        self._lock = threading.Lock()
+
+    def request_retry(self, *, component: str, operation: str, failure: FailureInfo) -> RetryPermit:
+        with self._lock:
+            if component != "data_router" or operation not in IDEMPOTENT_READS:
+                return RetryPermit(False, None, "operation_not_allowed")
+            if not failure.retryable or failure.category not in {
+                ErrorCategory.TIMEOUT, ErrorCategory.RATE_LIMIT, ErrorCategory.PROVIDER_UNAVAILABLE,
+            }:
+                return RetryPermit(False, None, "not_retryable")
+            if self._used >= self._max:
+                self._exhausted = True
+                return RetryPermit(False, None, "attempts_exhausted")
+            self._used += 1
+            return RetryPermit(True, self._used, "allowed")
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return {"max_attempts": self._max, "attempts_used": self._used,
+                    "attempts_exhausted": self._exhausted}
+
+
+@dataclass(frozen=True)
+class _RunReliability:
+    budget: RecoveryBudget
+    observer: Callable[[dict], None] | None
+
+
+@dataclass
+class RouterRead:
+    operation: str
+    internal_retry_owner: bool = False
+
+
+_runtime: ContextVar[_RunReliability | None] = ContextVar("run_reliability", default=None)
+_router_read: ContextVar[RouterRead | None] = ContextVar("router_read", default=None)
+
+
+@contextmanager
+def reliability_scope(budget: RecoveryBudget, observer=None) -> Iterator[None]:
+    token = _runtime.set(_RunReliability(budget, observer))
+    try:
+        yield
+    finally:
+        _runtime.reset(token)
+
+
+@contextmanager
+def router_read_scope(operation: str) -> Iterator[RouterRead]:
+    read = RouterRead(operation)
+    token = _router_read.set(read)
+    try:
+        yield read
+    finally:
+        _router_read.reset(token)
+
+
+def current_recovery_budget() -> RecoveryBudget | None:
+    scope = _runtime.get()
+    return scope.budget if scope is not None else None
+
+
+def record_reliability(kind: str, **facts) -> None:
+    """Internal port: callers pass safe identifiers/counts, never raw payloads."""
+    scope = _runtime.get()
+    if scope is not None and scope.observer is not None:
+        with suppress(Exception):
+            scope.observer({"kind": kind, **facts})
+
+
+def record_failure(failure: FailureInfo) -> None:
+    record_reliability("failure", category=failure.category.value,
+                       component=failure.component, operation=failure.operation,
+                       safe_message=failure.safe_message)
+
+
+def mark_internal_retry_owner() -> None:
+    read = _router_read.get()
+    if read is not None:
+        read.internal_retry_owner = True
+
+
+def request_scoped_retry(failure: FailureInfo) -> RetryPermit | None:
+    """None preserves legacy behavior outside CLI; scope blocks bypass retries."""
+    scope = _runtime.get()
+    if scope is None:
+        return None
+    read = _router_read.get()
+    operation = read.operation if read is not None else "bypass"
+    permit = scope.budget.request_retry(component="data_router", operation=operation, failure=failure)
+    return permit

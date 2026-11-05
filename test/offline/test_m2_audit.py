@@ -1,0 +1,198 @@
+"""M2-T01..T04: audit lifecycle, deterministic outcomes and safe evidence."""
+
+import json
+from unittest.mock import Mock
+
+import pytest
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
+from typer.testing import CliRunner
+
+from cli import audit
+from cli.audit import AuditSession, classify_outcome, render_markdown
+from cli.stats_handler import StatsCallbackHandler
+from tradingagents.reliability import (
+    ErrorCategory,
+    current_recovery_budget,
+    record_fallback,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def _begin(tmp_path, **config):
+    return AuditSession.begin(run_dir=tmp_path / "run", descriptor={
+        "ticker": "AAPL", "trade_date": "2024-03-15"},
+        config={"results_dir": str(tmp_path), "llm_provider": "openai", **config},
+        stats_handler=StatsCallbackHandler())
+
+
+@pytest.mark.parametrize("state,status", [
+    ({"final_trade_decision": "Rating: Buy"}, "success"),
+    ({"final_trade_decision": "Unclear", "final_rating": "REVIEW"}, "review_required"),
+    ({}, "failed"), ({"final_rating": "REVIEW"}, "failed"),
+    ({"final_trade_decision": ""}, "failed"),
+    ({"final_trade_decision": "data", "final_rating": "UNKNOWN"}, "failed"),
+])
+def test_t01_outcome_requires_real_decision(state, status):
+    assert classify_outcome(state) == status
+
+
+def test_t02_running_terminal_same_object_atomic_and_idempotent(tmp_path, monkeypatch):
+    replacements = []
+    real_replace = audit.os.replace
+    def replace(source, target):
+        assert source.parent == target.parent
+        replacements.append(target.name)
+        real_replace(source, target)
+    monkeypatch.setattr(audit.os, "replace", replace)
+    session = _begin(tmp_path)
+    folder = tmp_path / "run/audit"
+    assert json.loads((folder / "run_audit.json").read_text(encoding="utf-8"))["run"]["status"] == "running"
+    record_fallback(component="Trader", operation="test", from_target="structured", to_target="free_text",
+                    reason_category=ErrorCategory.SCHEMA_PARSE, guarantee_degraded=True)
+    final = session.finish(status="success", final_state={"final_trade_decision": "Rating: Buy"})
+    assert session.finish(status="failed") is final
+    assert current_recovery_budget() is None
+    assert json.loads((folder / "run_audit.json").read_text(encoding="utf-8")) == final
+    assert (folder / "run_audit.md").read_text(encoding="utf-8") == render_markdown(final)
+    assert replacements == ["run_audit.json", "run_audit.md", "run_audit.json"]
+    assert final["reliability"]["technical_fallback_count"] == 1
+    assert not list(folder.glob(".audit-*"))
+
+
+@pytest.mark.parametrize("when", ["begin", "finish"])
+def test_t02_audit_io_failure_never_disables_budget_or_changes_result(tmp_path, monkeypatch, when):
+    original = AuditSession._write
+    if when == "begin":
+        monkeypatch.setattr(AuditSession, "_write", Mock(side_effect=OSError("private path")))
+    session = _begin(tmp_path, app_retry_max_attempts=0)
+    assert current_recovery_budget() is session.budget
+    if when == "finish":
+        monkeypatch.setattr(AuditSession, "_write", Mock(side_effect=OSError("private path")))
+    result = session.finish(status="success", final_state={"final_trade_decision": "Rating: Hold"})
+    assert result["run"]["status"] == "success"
+    assert result["run"]["audit_status"] == "incomplete" and session.audit_incomplete
+    assert current_recovery_budget() is None
+    monkeypatch.setattr(AuditSession, "_write", original)
+
+
+def test_t03_sensitive_inputs_do_not_enter_artifacts(tmp_path):
+    session = _begin(tmp_path, api_key="sk-CANARY", backend_url="https://user:CANARY@host",
+                     headers={"Authorization": "Bearer CANARY"}, quick_think_llm="sk-CANARY",
+                     data_vendors={"news_data": "https://CANARY", "fundamental_data": "/home/CANARY/private",
+                                   "macro_data": "wss://CANARY", "prompt": "CANARY"},
+                     tool_vendors={"Authorization": "CANARY"})
+    session.finish(status="failed", final_state={"prompt": "CANARY", "response": "CANARY"},
+                   error=RuntimeError("Authorization: Bearer CANARY raw body"))
+    for path in (tmp_path / "run/audit").iterdir():
+        text = path.read_text(encoding="utf-8")
+        assert "CANARY" not in text and str(tmp_path) not in text and "Authorization" not in text
+
+
+def test_t03_path_escape_is_not_written(tmp_path):
+    outside = tmp_path.parent / (tmp_path.name + "-outside")
+    session = AuditSession.begin(run_dir=outside, descriptor={"ticker": "../x", "trade_date": "2024-03-15"},
+                                 config={"results_dir": str(tmp_path)}, stats_handler=StatsCallbackHandler())
+    session.finish(status="success")
+    assert session.audit_incomplete and not outside.exists()
+
+
+def test_t04_usage_zero_partial_unknown_and_immutable_snapshot():
+    stats = StatsCallbackHandler()
+    assert stats.audit_snapshot()["usage_coverage"] is None
+    stats.on_llm_start({}, ["private"])
+    assert stats.audit_snapshot()["total_tokens"] is None
+    message = AIMessage("", usage_metadata={"input_tokens": 0, "output_tokens": 0, "total_tokens": 0})
+    stats.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]))
+    assert stats.audit_snapshot()["total_tokens"] == 0
+    stats.on_chat_model_start({}, [[]])
+    assert stats.audit_snapshot()["usage_coverage"] == 0.5
+    assert stats.audit_snapshot()["usage_status"] == "partial"
+    assert stats.audit_snapshot()["sdk_attempts"] == "not_available"
+    with pytest.raises(TypeError):
+        stats.audit_snapshot()["llm_calls"] = 999
+    assert stats.get_stats() == {"llm_calls": 2, "tool_calls": 0, "tokens_in": 0, "tokens_out": 0}
+
+
+@pytest.mark.parametrize("case,status,exit_code", [
+    ("success", "success", 0), ("review", "review_required", 0),
+    ("missing", "failed", 1), ("error", "failed", 1),
+    ("construct", "failed", 1), ("interrupt", "interrupted", 130),
+])
+def test_t01_actual_cli_four_states_and_constructor_failure(monkeypatch, tmp_path, case, status, exit_code):
+    import cli.main as main
+    import cli.run as run
+    from test.offline.test_cli_memory_log import _FakeGraph, _run_cli
+
+    class Graph(_FakeGraph):
+        def stream_run(self, *a, **kw):
+            if case == "error":
+                raise TimeoutError("CANARY original failure")
+            if case == "interrupt":
+                raise KeyboardInterrupt()
+            state = {} if case == "missing" else {
+                "final_trade_decision": "Rating: Hold", "final_rating": "REVIEW" if case == "review" else "Hold"}
+            yield [], state
+
+    fake = Graph()
+    # Existing helper wires real run_analysis to fake graph/buffer, and normally
+    # executes immediately. Capture that call only while installing its fakes.
+    actual = run.run_analysis
+    monkeypatch.setattr(run, "run_analysis", lambda: None)
+    _run_cli(monkeypatch, tmp_path, fake)
+    monkeypatch.setattr(run, "run_analysis", actual)
+    monkeypatch.setattr(main, "run_analysis", actual)
+    monkeypatch.setattr(run, "unattended_gaps", lambda flags: [])
+    if case == "construct":
+        monkeypatch.setattr(run, "TradingAgentsGraph", Mock(side_effect=RuntimeError("CANARY constructor")))
+    result = CliRunner().invoke(main.app, [])
+    assert result.exit_code == exit_code, result.output
+    paths = list((tmp_path / "results").rglob("run_audit.json"))
+    assert len(paths) == 1
+    facts = json.loads(paths[0].read_text(encoding="utf-8"))
+    assert facts["run"]["status"] == status
+    assert facts["run"]["audit_status"] == "complete"
+    assert "CANARY" not in result.output and "CANARY" not in str(facts)
+    assert current_recovery_budget() is None
+    if case in {"success", "review"}:
+        assert [call[0] for call in fake.calls] == ["create_run_state", "record_decision", "clear_checkpoint"]
+
+
+def test_t01_repeated_cli_runs_have_distinct_audit_directories(monkeypatch, tmp_path):
+    from test.offline.test_cli_memory_log import _FakeGraph, _run_cli
+    _run_cli(monkeypatch, tmp_path, _FakeGraph())
+    _run_cli(monkeypatch, tmp_path, _FakeGraph())
+    paths = list((tmp_path / "results").rglob("run_audit.json"))
+    assert len(paths) == 2 and paths[0].parent != paths[1].parent
+
+
+def test_t02_audit_finishes_restoring_outer_scope_and_recorder(tmp_path):
+    from tradingagents.reliability import (
+        RecoveryBudget,
+        fallback_recording_scope,
+        reliability_scope,
+    )
+    outer_budget, outer_records = RecoveryBudget(2), []
+    with reliability_scope(outer_budget), fallback_recording_scope(outer_records.append):
+        session = _begin(tmp_path)
+        assert current_recovery_budget() is session.budget
+        session.finish(status="success", final_state={"final_trade_decision": "Rating: Buy"})
+        assert current_recovery_budget() is outer_budget
+        record_fallback(component="Trader", operation="test", from_target="structured", to_target="free_text",
+                        reason_category=ErrorCategory.SCHEMA_PARSE)
+    assert len(outer_records) == 1 and current_recovery_budget() is None
+
+
+def test_t01_cli_audit_write_failure_preserves_business_exception(monkeypatch, tmp_path, capsys):
+    from test.offline.test_cli_memory_log import _FakeGraph, _run_cli
+    error = TimeoutError("business failure")
+    class Graph(_FakeGraph):
+        def stream_run(self, *a, **k):
+            raise error
+            yield
+    monkeypatch.setattr(AuditSession, "_write", Mock(side_effect=OSError("audit failure")))
+    with pytest.raises(TimeoutError) as caught:
+        _run_cli(monkeypatch, tmp_path, Graph())
+    assert caught.value is error and "audit_incomplete" in capsys.readouterr().out
+    assert current_recovery_budget() is None

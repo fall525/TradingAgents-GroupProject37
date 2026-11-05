@@ -6,10 +6,12 @@ import time
 import webbrowser
 from functools import wraps
 from pathlib import Path
+from uuid import uuid4
 
 import typer
 from rich.live import Live
 
+from cli.audit import AuditSession, classify_outcome
 from cli.display import (
     ANALYST_ORDER,
     AnalystWallTimeTracker,
@@ -113,6 +115,54 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
 
     stats_handler = StatsCallbackHandler()
 
+    run_id = uuid4().hex
+    run_dir = _run_directory(config, selections["ticker"], selections["analysis_date"]) / "runs" / run_id
+    session = AuditSession.begin(
+        run_dir=run_dir,
+        descriptor={"run_id": run_id, "ticker": selections["ticker"],
+                    "trade_date": selections["analysis_date"],
+                    "analysts": [a.value for a in selections["analysts"]]},
+        config=config, stats_handler=stats_handler,
+    )
+    status, final_state, error = "failed", None, None
+    try:
+        final_state, graph, analyst_wall_time_tracker = _execute_analysis(
+            selections, config, stats_handler, portfolio)
+        status = classify_outcome(final_state)
+        if status == "failed":
+            raise RuntimeError("No valid final decision was produced")
+    except KeyboardInterrupt as exc:
+        status, error = "interrupted", exc
+        raise
+    except Exception as exc:
+        status, error = "failed", exc
+        raise
+    finally:
+        session.finish(status=status, final_state=final_state, error=error)
+        if session.audit_incomplete:
+            console.print("[yellow]audit_incomplete: 运行审计未能完整写入。[/yellow]")
+        else:
+            console.print(f"[dim]Audit: {selections['ticker']}/{selections['analysis_date']}/runs/{run_id}/audit[/dim]")
+
+    # Post-analysis prompts (outside Live context for clean interaction)
+    console.print("\n[bold cyan]Analysis Complete![/bold cyan]\n")
+
+    # A decision nobody can read is not a position. Say so here rather than
+    # leaving the run to look like a normal result.
+    if is_review(run_rating(final_state)):
+        console.print(
+            "[yellow]No rating could be read from the final decision, so this run "
+            "is recorded for review rather than as a position. Re-run, or read the "
+            "decision text below and judge it yourself.[/yellow]\n"
+        )
+    console.print(f"[dim]{analyst_wall_time_tracker.format_summary()}[/dim]")
+
+    _offer_reports(final_state, graph, selections["ticker"],
+                   save=flags.get("save"), show=flags.get("show"), html=flags.get("html"))
+
+
+def _execute_analysis(selections, config, stats_handler, portfolio):
+    """Existing graph/checkpoint path; the caller owns audit and presentation."""
     # Normalize analyst selection to predefined order (selection is a 'set', order is fixed)
     selected_set = {analyst.value for analyst in selections["analysts"]}
     selected_analyst_keys = [a for a in ANALYST_ORDER if a in selected_set]
@@ -371,21 +421,7 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
 
         update_display(layout, stats_handler=stats_handler, start_time=start_time)
 
-    # Post-analysis prompts (outside Live context for clean interaction)
-    console.print("\n[bold cyan]Analysis Complete![/bold cyan]\n")
-
-    # A decision nobody can read is not a position. Say so here rather than
-    # leaving the run to look like a normal result.
-    if is_review(run_rating(final_state)):
-        console.print(
-            "[yellow]No rating could be read from the final decision, so this run "
-            "is recorded for review rather than as a position. Re-run, or read the "
-            "decision text below and judge it yourself.[/yellow]\n"
-        )
-    console.print(f"[dim]{analyst_wall_time_tracker.format_summary()}[/dim]")
-
-    _offer_reports(final_state, graph, selections["ticker"],
-                   save=flags.get("save"), show=flags.get("show"), html=flags.get("html"))
+    return final_state, graph, analyst_wall_time_tracker
 
 
 def _yes(question: str) -> bool:

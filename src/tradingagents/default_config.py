@@ -1,6 +1,8 @@
 import math
 import os
 
+from tradingagents.reliability import validate_retry_limit
+
 DEFAULT_LLM_TIMEOUT_SECONDS = 180.0
 
 _TRADINGAGENTS_HOME = os.path.join(os.path.expanduser("~"), ".tradingagents")
@@ -26,6 +28,7 @@ _ENV_OVERRIDES = {
     "TRADINGAGENTS_CHECKPOINT_ENABLED":   "checkpoint_enabled",
     "TRADINGAGENTS_BENCHMARK_TICKER":     "benchmark_ticker",
     "TRADINGAGENTS_TEMPERATURE":          "temperature",
+    "TRADINGAGENTS_APP_RETRY_MAX_ATTEMPTS": "app_retry_max_attempts",
     "TRADINGAGENTS_LLM_TIMEOUT_SECONDS":  "llm_timeout_seconds",
     "TRADINGAGENTS_LLM_MAX_RETRIES":      "llm_max_retries",
     "TRADINGAGENTS_MAX_TOKENS":           "max_tokens",
@@ -86,8 +89,12 @@ def _apply_env_overrides(config: dict) -> dict:
         if raw is None or raw == "":
             continue
         try:
-            config[key] = (validate_llm_timeout_seconds(raw) if key == "llm_timeout_seconds"
-                           else _coerce(raw, config.get(key)))
+            if key == "llm_timeout_seconds":
+                config[key] = validate_llm_timeout_seconds(raw)
+            elif key == "app_retry_max_attempts":
+                config[key] = validate_retry_limit(raw)
+            else:
+                config[key] = _coerce(raw, config.get(key))
         except ValueError as exc:
             raise ValueError(f"Invalid value for {env_var}: {exc}") from exc
     return config
@@ -137,6 +144,7 @@ def build_default_config() -> dict:
         # provider/SDK at its own default (usually 2). Raise it to ride out bursty
         # 429 throttling on rate-limited deployments instead of aborting a run (#1091).
         "llm_max_retries": None,
+        "app_retry_max_attempts": 0,
         # Per-request timeout, not a Graph deadline or an application retry.
         "llm_timeout_seconds": DEFAULT_LLM_TIMEOUT_SECONDS,
         # Cap on output tokens forwarded to every provider chat client. None leaves

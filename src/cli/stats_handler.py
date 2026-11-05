@@ -1,4 +1,5 @@
 import threading
+from types import MappingProxyType
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -16,6 +17,7 @@ class StatsCallbackHandler(BaseCallbackHandler):
         self.tool_calls = 0
         self.tokens_in = 0
         self.tokens_out = 0
+        self.usage_known_calls = 0
 
     def on_llm_start(
         self,
@@ -50,10 +52,15 @@ class StatsCallbackHandler(BaseCallbackHandler):
             if isinstance(message, AIMessage) and hasattr(message, "usage_metadata"):
                 usage_metadata = message.usage_metadata
 
-        if usage_metadata:
-            with self._lock:
-                self.tokens_in += usage_metadata.get("input_tokens", 0)
-                self.tokens_out += usage_metadata.get("output_tokens", 0)
+        if usage_metadata is not None:
+            input_tokens = usage_metadata.get("input_tokens")
+            output_tokens = usage_metadata.get("output_tokens")
+            if all(isinstance(n, int) and not isinstance(n, bool) and n >= 0
+                   for n in (input_tokens, output_tokens)):
+                with self._lock:
+                    self.tokens_in += input_tokens
+                    self.tokens_out += output_tokens
+                    self.usage_known_calls += 1
 
     def on_tool_start(
         self,
@@ -74,3 +81,20 @@ class StatsCallbackHandler(BaseCallbackHandler):
                 "tokens_in": self.tokens_in,
                 "tokens_out": self.tokens_out,
             }
+
+
+    def audit_snapshot(self):
+        """Detached immutable aggregate; unknown usage never masquerades as zero."""
+        with self._lock:
+            known = self.usage_known_calls
+            return MappingProxyType({
+                "llm_calls": self.llm_calls, "tool_calls": self.tool_calls,
+                "input_tokens": self.tokens_in if known else None,
+                "output_tokens": self.tokens_out if known else None,
+                "total_tokens": self.tokens_in + self.tokens_out if known else None,
+                "usage_known_calls": known,
+                "usage_coverage": known / self.llm_calls if self.llm_calls else None,
+                "usage_status": ("complete" if known == self.llm_calls and known else
+                                 "partial" if known else "unknown"),
+                "sdk_attempts": "not_available",
+            })
