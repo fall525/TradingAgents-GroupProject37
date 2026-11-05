@@ -492,3 +492,18 @@ entries:
       - "pytest test/offline -q -> 1348 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test commit 4f7c762 precedes this feat commit."
     notes: "Completes REQ-FR-010 for rendering; wrapper passthrough was already covered."
+
+  - id: AIU-2026-11-05-020
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing compaction tests (REQ-COST-001): 15 rounds of 3000-char tool results must drop sent chars by >=50%, keep the latest result full, digest older results, leave originals unchanged, and no-op when disabled."
+    changed_paths:
+      - "test/offline/test_guardrails_compaction.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_compaction.py -q -> ModuleNotFoundError: guardrails.context missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; context.py and turn.py integration follow."
