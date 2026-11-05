@@ -283,3 +283,61 @@ def test_wrapper_persists_to_results_dir_when_no_guardrails_dir(tmp_path, monkey
     wrapped(_state(ticker="NVDA"))
 
     assert (tmp_path / "NVDA" / "quality" / "news.quality.json").exists()
+
+
+# ---------------------------------------------------------------------------
+# Factory integration: the analysts' create_*_analyst nodes are wrapped
+# (REQ-FR-006, REQ-INV-001). The analyst files themselves are not modified here;
+# these tests define the expected end-state once the factories are wired.
+# ---------------------------------------------------------------------------
+
+from langchain_core.runnables import RunnableLambda  # noqa: E402
+
+from tradingagents.agents.analysts.fundamentals_analyst import (  # noqa: E402
+    create_fundamentals_analyst,
+)
+from tradingagents.agents.analysts.market_analyst import create_market_analyst  # noqa: E402
+from tradingagents.agents.analysts.news_analyst import create_news_analyst  # noqa: E402
+
+
+class FakeLLM(RunnableLambda):
+    """A minimal chat model: bind_tools returns self; invoke returns a report."""
+
+    def __init__(self):
+        super().__init__(self._respond)
+
+    @staticmethod
+    def _respond(_input):
+        return AIMessage(content="Report text")
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+def _factory_state():
+    return {
+        "company_of_interest": "NVDA",
+        "trade_date": "2025-11-20",
+        "asset_type": "stock",
+        "messages": [],
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("factory", "analyst", "report_key"),
+    [
+        (create_market_analyst, "market", "market_report"),
+        (create_news_analyst, "news", "news_report"),
+        (create_fundamentals_analyst, "fundamentals", "fundamentals_report"),
+    ],
+)
+def test_factory_node_reports_and_emits_quality(factory, analyst, report_key):
+    """REQ-FR-006/INV-001: a factory node keeps its report and yields an envelope."""
+    node = factory(FakeLLM())
+    result = node(_factory_state())
+
+    assert result[report_key] == "Report text"
+    assert analyst in result["analyst_quality"]
+    envelope = result["analyst_quality"][analyst]
+    assert envelope["report_md"] == "Report text"

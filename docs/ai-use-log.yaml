@@ -392,3 +392,18 @@ entries:
       - "pytest test/offline -q -> 1340 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test commit c70c45e precedes this feat commit."
     notes: "Completes the default REQ-FR-008 persistence path."
+
+  - id: AIU-2026-11-05-014
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added red factory integration tests for market/news/fundamentals: the factory node must keep its report and add analyst_quality with the matching envelope; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 3 failed, 17 passed (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; analyst factory wrapping follows."
