@@ -281,3 +281,18 @@ entries:
       - "pytest test/offline -q -> 1323 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test commit ab0c0d3 precedes this feat commit."
     notes: "Satisfies REQ-FR-005 for the offline test contract; runtime wiring follows with guard_analyst."
+
+  - id: AIU-2026-11-05-007
+    date: "2026-11-05"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added failing tests for the analyst_quality state channel and subgraph export: reducer metadata, None-safe merge, two-writer merge, and _analyst_graph output whitelist; tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> ImportError: _merge_analyst_quality missing (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; additive wiring in agents/state.py and graph/setup.py follows."
