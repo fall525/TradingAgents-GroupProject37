@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from datetime import UTC
 
 from tradingagents.dataflows.symbols import safe_ticker_component
-from tradingagents.guardrails import config
+from tradingagents.guardrails import config, policy
 from tradingagents.guardrails.checks import run_checks
 from tradingagents.guardrails.checks.currency import check_currency
 from tradingagents.guardrails.envelope import AnalystReportEnvelope
@@ -122,8 +122,11 @@ def guard_analyst(*, analyst, report_key, node, tools=()):
         prefetch = consume_prefetch(quality_key)
         if prefetch:
             ledger = [*prefetch, *ledger]
-        findings = run_checks(quality_key, report, ledger)
-        findings.extend(check_currency(report, str(ticker)))
+        try:
+            findings = run_checks(quality_key, report, ledger)
+            findings.extend(check_currency(report, str(ticker)))
+        except Exception as exc:  # noqa: BLE001 - P-AN-5: a crashing checker is fail-open
+            findings = [policy.checker_crash_finding(exc)]
 
         envelope = AnalystReportEnvelope(
             analyst=quality_key,

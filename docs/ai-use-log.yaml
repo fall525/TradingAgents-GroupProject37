@@ -584,3 +584,20 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 24 passed (expected red)"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; policy/checker crash handling follows."
+
+  - id: AIU-2026-11-06-003
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Implemented P-AN-5: policy.checker_crash_finding and a wrapper try/except around run_checks + check_currency, preserving the report/envelope/persistence and recording an info CHECK-ERROR finding."
+    changed_paths:
+      - "src/tradingagents/guardrails/policy.py"
+      - "src/tradingagents/guardrails/wrap.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 25 passed"
+      - "pytest test/offline -q -> 1355 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit edf9716 precedes this feat commit."
+    notes: "Checker crashes are fail-open; analyst node exceptions remain fail-closed."

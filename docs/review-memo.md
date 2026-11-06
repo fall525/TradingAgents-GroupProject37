@@ -360,3 +360,27 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-001; trace matrix INV-005 marked verified.
 - **Security & efficiency**: No credentials; no runtime cost.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-06-02 — checker crash fail-open test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (one test).
+- **Spec alignment**: Runtime policy P-AN-5 — a checker crash must not fail the analyst; report/envelope preserved and an info finding recorded.
+- **Architecture alignment**: Monkeypatches the wrapper's `run_checks`; no production change.
+- **Code & test quality**: Asserts report preservation, envelope presence, CHECK-ERROR info finding; `ruff --no-cache` passes; red because the wrapper does not catch checker exceptions.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-002.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (test; implementation follows).
+
+---
+
+## RM-2026-11-06-03 — checker crash fail-open implementation
+
+- **Scope**: `src/tradingagents/guardrails/policy.py`, `wrap.py`.
+- **Spec alignment**: Runtime policy P-AN-5 — checker crashes are fail-open with an info finding; analyst node exceptions remain fail-closed.
+- **Architecture alignment**: `wrap -> policy`; policy imports only the envelope model; no cross-layer import.
+- **Code & test quality**: A single CHECK-ERROR info finding replaces crashed-check findings; the envelope is still built and persisted; report bytes unchanged. `ruff --no-cache` passes; 25 integration tests pass; full offline 1355 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-003; trace matrix INV-002 and ARCH-EA-002 marked verified.
+- **Security & efficiency**: No credentials; no behaviour change for healthy checkers.
+- **Verdict**: APPROVE.

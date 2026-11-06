@@ -19,7 +19,7 @@
 | REQ-COST-001 | Send-time compaction (15 rounds, >=50% reduction) | `guardrails/context.py`, `agents/analysts/turn.py` | `test/offline/test_guardrails_compaction.py` | Sent message length, digest markers | verified |
 | REQ-COST-002 | Report length budget (<=900/1200 words) | Three analyst prompts | Semantic evaluation record | Prompt version files | proposed |
 | REQ-INV-001 | Report text unchanged | `guardrails/wrap.py` | `test/offline/test_guardrails_integration.py` + existing tests | Byte comparison | verified |
-| REQ-INV-002 | Export surface preserved | Analyst files, `turn.py` | `test_analyst_execution.py`, `test_structured_agents.py`, `test_post_screen.py`, `test_graph_end_to_end.py` | Import checks | approved |
+| REQ-INV-002 | Export surface preserved | Analyst files, `turn.py` | `test_analyst_execution.py`, `test_structured_agents.py`, `test_post_screen.py`, `test_graph_end_to_end.py` | Import checks | verified |
 | REQ-INV-003 | Fail-closed exceptions | `guardrails/wrap.py` | `test/offline/test_guardrails_fail_closed.py`, `test_guardrails_integration.py` | Exception type propagation | verified |
 | REQ-INV-004 | render never raises | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Return type and empty-string behaviour | verified |
 | REQ-INV-005 | Quality keys stable and read-only | `guardrails/envelope.py`, `guardrails/render.py` | `test/offline/test_guardrails_integration.py` | State key set | verified |
@@ -27,7 +27,7 @@
 | REQ-INV-007 | Missing data is not presented as healthy | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | UNKNOWN/RULES in the summary block | verified |
 | REQ-INV-008 | Rendered summary faithfully reflects the envelope | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Status/flags match the envelope | verified |
 | ARCH-EA-001 | Wiring additive and limited to two files | ADR-002 | Code review + `git diff` | Change scope | verified |
-| ARCH-EA-002 | Platform boundary (router / structured helper) frozen | Process | Code review + `git diff` | No files outside the writable set | approved |
+| ARCH-EA-002 | Platform boundary (router / structured helper) frozen | Process | Code review + `git diff` | No files outside the writable set | verified |
 | REQ-GOV-001 | Test Approval Gate | Process | Human review checklist + git history | Commit ordering | approved |
 | REQ-GOV-002 | AI-use log Gate | Process | `docs/ai-use-log.yaml` + review checklist | Commit batch | approved |
 | REQ-GOV-003 | Prompt-change Gate | Process | `docs/architecture/evaluation-logbook.md`, `prompts/prompt_v*.yaml` | Version records | approved |
