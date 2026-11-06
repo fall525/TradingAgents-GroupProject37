@@ -23,7 +23,7 @@
 
 ## 3. Run-Scoped Staging (not in state)
 
-- `guardrails/ledger.py` stages sentiment prefetch records per `(ticker, trade_date)` for the wrapper to read on the terminal round; in-process, thread-safe, with `reset()` for tests.
+- `guardrails/ledger.py` stages sentiment prefetch records in thread-local storage keyed by analyst for the wrapper to read on the terminal round; each analyst subgraph runs on its own worker thread, so parallel analysts never see each other's staging. `reset()` clears the current thread's store for tests.
 - Tool traces are not separately stored in state: the wrapper parses the subgraph's private message history (`AIMessage.tool_calls` paired with `ToolMessage` by `tool_call_id`).
 - Rationale: tool traces belong to the subgraph's private history; keeping them out of the parent state avoids polluting it and inflating checkpoints.
 

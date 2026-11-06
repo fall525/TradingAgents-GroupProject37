@@ -59,11 +59,11 @@ Observability: CLI audit / Baseline               <- Stage 5
 
 ## 7. Verification Strategy
 
-- Structural: `ruff check .` and module-boundary review.
+- Structural: `ruff check --no-cache .` and module-boundary review.
 - Regression: `python -m pytest test/offline` with zero regression.
 - Behavioural: `test/offline/test_guardrails_*.py` with seeded-fault positive cases and clean negative cases.
 - Semantic: prompt changes go through the human semantic evaluation gate.
-- CI: `.github/workflows/ci.yml` runs ruff, offline tests, and a CLI check on pushes/PRs to `master`.
+- CI: `.github/workflows/ci.yml` implements the six D7 blocking gates (test approval, static/contract/permission, requirements schema, semantic evaluation, regression, AI-use log) on pushes/PRs to `master`.
 
 ## 8. Observability
 

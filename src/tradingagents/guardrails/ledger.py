@@ -99,14 +99,15 @@ def _prefetch_store() -> dict:
     return store
 
 
-def record_prefetch(analyst: str, source: str, block: str) -> None:
+def record_prefetch(analyst: str, source: str, block: str, *, window=()) -> None:
     """Record one pre-fetched source for ``analyst`` (REQ-FR-001)."""
     text = block if isinstance(block, str) else str(block)
+    args = {"window": list(window)} if window else {}
     store = _prefetch_store()
     store.setdefault(analyst, []).append(
         {
             "tool": source,
-            "args": {},
+            "args": args,
             "outcome": classify(text),
             "detail": text[:500],
             "vendor_chain": [],

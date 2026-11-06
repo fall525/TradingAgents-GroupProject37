@@ -168,19 +168,30 @@ def _to_float(raw: str) -> float | None:
         return None
 
 
+def _collect_numbers(value, numbers: list[float]) -> None:
+    """Recursively collect numbers from nested dicts/lists."""
+    if isinstance(value, bool):
+        return
+    if isinstance(value, (int, float)):
+        numbers.append(float(value))
+    elif isinstance(value, Mapping):
+        for item in value.values():
+            _collect_numbers(item, numbers)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _collect_numbers(item, numbers)
+
+
 def _snapshot_numbers(evidence) -> list[float]:
-    """Every numeric value in the snapshot evidence (evidence['snapshot'])."""
+    """Every numeric value in the snapshot evidence (evidence['snapshot']), recursively."""
     if not isinstance(evidence, Mapping):
         return []
     snapshot = evidence.get("snapshot")
     if not isinstance(snapshot, Mapping):
         return []
-    numbers = []
+    numbers: list[float] = []
     for value in snapshot.values():
-        if isinstance(value, bool):
-            continue
-        if isinstance(value, (int, float)):
-            numbers.append(float(value))
+        _collect_numbers(value, numbers)
     return numbers
 
 
