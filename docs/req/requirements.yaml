@@ -72,13 +72,14 @@ requirements:
     title: "Detection of references to never-fetched data (D-4)"
     type: functional
     statement: "The report shall not cite data that was never fetched. (1) Indicator names must belong to the 12-item whitelist (close_50_sma, close_200_sma, close_10_ema, macd, macds, macdh, rsi, boll, boll_ub, boll_lb, atr, vwma) and must appear in the arguments of an actual `get_indicators` call; (2) reported prices must match `build_verified_market_snapshot()` within 1% relative error; (3) news headlines must match the `get_news` output with difflib similarity >= 0.8. A failure of any check produces finding id=D-4, severity=error."
-    fit_criterion: "Metric: correct D-4 decisions / 4 fixed samples (uncalled indicator, price off by >1%, fabricated headline with similarity <0.8, clean); Threshold: 4/4 (100%); Verification: test/offline/test_guardrails_degradation.py asserts presence/absence of the error finding."
+    fit_criterion: "Metric: correct D-4 decisions / 4 fixed samples (uncalled indicator, price off by >1%, fabricated headline with similarity <0.8, clean); Threshold: 4/4 (100%); Verification: test/offline/test_guardrails_degradation.py asserts presence/absence of the error finding; test_guardrails_integration.py verifies runtime evidence parsing."
     priority: should
     status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-1 D-4; existing-system: dataflows/vendors/yahoo/snapshot.py:66 (verified snapshot)"
     verification:
       - "test/offline/test_guardrails_degradation.py"
+      - "test/offline/test_guardrails_integration.py"
     depends_on:
       - "REQ-FR-001"
     tradeoff: "1% and 0.8 are initial thresholds: stricter values increase false positives, looser values increase misses; both are configurable."
@@ -95,6 +96,7 @@ requirements:
     source: "design: FR-4 ID-3; existing-system: dataflows/vendors/yahoo/fundamentals.py (company profile)"
     verification:
       - "test/offline/test_guardrails_currency.py"
+      - "test/offline/test_guardrails_integration.py"
     depends_on:
       - "REQ-FR-001"
     tradeoff: "The suffix map covers major markets; uncovered markets fail open (profile currency only) to avoid blocking analysis."
@@ -111,6 +113,7 @@ requirements:
     source: "design: FR-6 E-1; existing-system: agents/state.py (AgentState)"
     verification:
       - "test/offline/test_guardrails_render_envelope.py"
+      - "test/offline/test_guardrails_integration.py"
     depends_on: []
     tradeoff: "Increases state/checkpoint size (a few KB per analyst) in exchange for traceable, downstream-readable quality verdicts."
     notes: "Appendix M classification: data contract / behaviour -> Functional. Design alias E-1."
@@ -153,13 +156,14 @@ requirements:
     title: "Ledger records each data fetch (D-1 recording)"
     type: functional
     statement: "The ledger shall record each data-fetch call with the tool name, normalized arguments, outcome class, and the configured vendor chain; the record is available to the current run's envelope provenance."
-    fit_criterion: "Metric: records produced / tool calls in a 3-call synthetic trace; Threshold: 3/3 records each containing tool, args, outcome and vendor_chain; Verification: test/offline/test_guardrails_ledger.py (recording assertions added with the wrapper integration step)."
+    fit_criterion: "Metric: records produced / tool calls in a 3-call synthetic trace; Threshold: 3/3 records each containing tool, args, outcome and vendor_chain; Verification: test/offline/test_guardrails_ledger.py and test_guardrails_integration.py assert the recorded provenance."
     priority: must
     status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-1 D-1; existing-system: dataflows/router.py (configured vendor chain)"
     verification:
       - "test/offline/test_guardrails_ledger.py"
+      - "test/offline/test_guardrails_integration.py"
     depends_on:
       - "REQ-FR-001"
     tradeoff: "In-memory only; provenance grows with tool rounds in exchange for auditable data sources. No persistent ledger beyond the envelope."
@@ -261,6 +265,7 @@ requirements:
     source: "design: §1 fail-closed policy"
     verification:
       - "test/offline/test_guardrails_fail_closed.py"
+      - "test/offline/test_guardrails_integration.py"
     depends_on: []
     tradeoff: "Fail-closed makes provider/configuration failures fail the run in exchange for never disguising them as success (consistent with Stage 5)."
     notes: "Appendix M classification: zero-tolerance rule -> Invariant."
@@ -393,6 +398,7 @@ requirements:
     source: "CS5351 Project Requirement Sheet D7 blocking gate 1"
     verification:
       - "Human review checklist (docs/review-memo.md)"
+      - "scripts/check_test_approval.py"
     depends_on: []
     tradeoff: "Extra upfront time in exchange for regression safety and D7 gate compliance."
     notes: "Appendix M classification: specifies who approves -> Governance."
@@ -408,6 +414,7 @@ requirements:
     source: "CS5351 Project Requirement Sheet D7 blocking gate 6"
     verification:
       - "Human review checklist (docs/review-memo.md)"
+      - "scripts/check_ai_use_log.py"
     depends_on: []
     tradeoff: "Maintenance cost in exchange for an auditable record of AI use."
     notes: "Appendix M classification: specifies what is recorded -> Governance."
@@ -424,6 +431,7 @@ requirements:
     verification:
       - "docs/architecture/evaluation-logbook.md"
       - "prompts/prompt_v*.yaml"
+      - "scripts/check_semantic_gate.py"
     depends_on: []
     tradeoff: "Semantic evaluation cost in exchange for controlled prompt behaviour changes."
     notes: "Appendix M classification: specifies versioning and approval -> Governance."
