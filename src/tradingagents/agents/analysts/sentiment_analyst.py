@@ -78,9 +78,10 @@ def create_sentiment_analyst(llm):
         )
 
         # Stage the pre-fetched sources for the quality ledger (REQ-FR-001).
-        record_prefetch("sentiment", "news", news_block)
-        record_prefetch("sentiment", "stocktwits", stocktwits_block)
-        record_prefetch("sentiment", "reddit", reddit_block)
+        window = (start_date, end_date)
+        record_prefetch("sentiment", "news", news_block, window=window)
+        record_prefetch("sentiment", "stocktwits", stocktwits_block, window=window)
+        record_prefetch("sentiment", "reddit", reddit_block, window=window)
 
         system_message = _build_system_message(
             ticker=ticker,

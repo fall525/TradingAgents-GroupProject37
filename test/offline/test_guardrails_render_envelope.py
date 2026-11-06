@@ -319,3 +319,18 @@ def test_render_accepts_direct_quality_mapping():
     block = render_quality_summary({"market": _env("market", findings=[_finding(severity="warn")])})
     assert block != ""
     assert "market" in _table_rows(block)
+
+
+@pytest.mark.unit
+def test_render_title_is_contract_title():
+    """REQ-FR-007: a triggered block starts with the contract title."""
+    state = _state(_env("market", findings=[_finding(severity="warn")]))
+    assert render_quality_summary(state).startswith("## Data Quality Summary")
+
+
+@pytest.mark.unit
+def test_render_flags_include_message():
+    """REQ-FR-007: a warn finding's message text appears in the rendered block."""
+    finding = _finding(severity="warn", message="stocktwits unavailable")
+    state = _state(_env("sentiment", findings=[finding]))
+    assert "stocktwits unavailable" in render_quality_summary(state)

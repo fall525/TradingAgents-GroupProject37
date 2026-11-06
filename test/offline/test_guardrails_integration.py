@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from tradingagents.agents.state import AgentState, _merge_analyst_quality
 from tradingagents.graph.analyst_execution import AnalystNodeSpec
 from tradingagents.graph.setup import _analyst_graph
+from tradingagents.guardrails.render import render_quality_summary
 from tradingagents.guardrails.wrap import guard_analyst
 
 
@@ -376,5 +377,218 @@ def test_sentiment_prefetch_ledger_and_d2(monkeypatch):
     assert {"news", "stocktwits", "reddit"} <= tools
     stocktwits = [e for e in envelope["provenance"] if e["tool"] == "stocktwits"]
     assert stocktwits and stocktwits[0]["outcome"] == "unavailable_placeholder"
+    assert envelope["coverage"]["sources"]["stocktwits"] == "unavailable_placeholder"
     assert envelope["status"] == "partial"
     assert any(f["id"] == "D-2" for f in envelope["findings"])
+
+
+# ---------------------------------------------------------------------------
+# REQ-INV-005 (stable, read-only keys) and REQ-INV-006 (parallel merge).
+# ---------------------------------------------------------------------------
+
+ALLOWED_KEYS = {"market", "sentiment", "news", "fundamentals"}
+
+
+@pytest.mark.unit
+def test_quality_keys_are_stable_and_read_only():
+    """REQ-INV-005: social maps to sentiment; keys are allowed; render does not mutate."""
+
+    def node(state):
+        return {"sentiment_report": REPORT}
+
+    wrapped = guard_analyst(analyst="social", report_key="sentiment_report", node=node)
+    result = wrapped(_state())
+
+    quality = result["analyst_quality"]
+    assert "sentiment" in quality
+    assert set(quality) <= ALLOWED_KEYS
+
+    import copy
+
+    frozen = copy.deepcopy(quality)
+    render_quality_summary(result)
+    assert result["analyst_quality"] == frozen
+
+
+@pytest.mark.unit
+def test_four_analyst_writes_keep_all_keys():
+    """REQ-INV-006: four parallel-style writes all survive the reducer."""
+
+    def writer(key):
+        def node(state):
+            return {"analyst_quality": {key: {"status": "ok"}}}
+
+        return node
+
+    graph = StateGraph(AgentState)
+    for key in ("market", "sentiment", "news", "fundamentals"):
+        graph.add_node(key, writer(key))
+        graph.add_edge(START, key)
+        graph.add_edge(key, END)
+    compiled = graph.compile()
+
+    result = compiled.invoke({"messages": [AIMessage(content="go")]})
+    assert set(result["analyst_quality"]) == ALLOWED_KEYS
+
+
+@pytest.mark.unit
+def test_render_does_not_mutate_quality():
+    """REQ-INV-005: render reads but never mutates the analyst_quality mapping."""
+
+    import copy
+
+    state = {
+        "analyst_quality": {
+            "market": {
+                "analyst": "market",
+                "status": "ok",
+                "findings": [{"id": "D-2", "severity": "warn", "message": "m", "evidence": "e"}],
+            },
+            "news": {"analyst": "news", "status": "missing", "findings": []},
+        }
+    }
+    frozen = copy.deepcopy(state["analyst_quality"])
+    render_quality_summary(state)
+    assert state["analyst_quality"] == frozen
+
+
+@pytest.mark.unit
+def test_checker_crash_is_fail_open(monkeypatch):
+    """P-AN-5: a crashing checker is caught and recorded as an info CHECK-ERROR finding."""
+    import tradingagents.guardrails.wrap as wrap_module
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("checker bug")
+
+    monkeypatch.setattr(wrap_module, "run_checks", boom)
+
+    def node(state):
+        return {"news_report": REPORT}
+
+    wrapped = wrap_module.guard_analyst(
+        analyst="news", report_key="news_report", node=node
+    )
+    result = wrapped(_state())
+
+    assert result["news_report"] == REPORT
+    assert "analyst_quality" in result
+    findings = result["analyst_quality"]["news"]["findings"]
+    check_errors = [f for f in findings if f["id"] == "CHECK-ERROR"]
+    assert check_errors, "expected a CHECK-ERROR finding"
+    assert check_errors[0]["severity"] == "info"
+
+
+# ---------------------------------------------------------------------------
+# Interface alignment: envelope metadata, evidence builder, D-4 via snapshot/news,
+# public helpers, prefetch windows.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_wrapper_populates_envelope_metadata():
+    """REQ-FR-006: claims/coverage/metrics describe the analysis inputs."""
+    ai, tool = _tool_round(name="get_news", args={"ticker": "NVDA"})
+
+    def node(state):
+        return {"news_report": REPORT, "messages": [ai, tool]}
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    envelope = wrapped(_state(ai, tool))["analyst_quality"]["news"]
+
+    assert envelope["claims"]["analyzed_symbol"] == "NVDA"
+    assert envelope["coverage"]["dimensions"]["get_news"] == "ok"
+    assert envelope["metrics"]["tool_calls"] == 1
+
+
+@pytest.mark.unit
+def test_evidence_builds_snapshot_and_news():
+    """REQ-FR-004: build_evidence parses snapshot and news tool messages."""
+    from tradingagents.guardrails.evidence import build_evidence
+
+    snapshot = ToolMessage(
+        content="| Field | Value |\n| Close | 100.5 |\n| 2026-01-08 | 99.5 |",
+        tool_call_id="call-1",
+        name="get_verified_market_snapshot",
+    )
+    news = ToolMessage(
+        content="### Real headline (source: X)\nSummary.",
+        tool_call_id="call-2",
+        name="get_news",
+    )
+    evidence = build_evidence([snapshot, news])
+
+    assert evidence["snapshot"]["close"] == 100.5
+    assert any("Real headline" in item for item in evidence["news"])
+
+
+@pytest.mark.unit
+def test_wrapper_d4_price_uses_snapshot():
+    """REQ-FR-004: a price claim far from the snapshot is flagged (D-4)."""
+    ai = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "get_verified_market_snapshot",
+                "args": {"symbol": "NVDA"},
+                "id": "call-snap",
+            }
+        ],
+    )
+    tool = ToolMessage(content="| Close | 100.0 |", tool_call_id="call-snap", name="get_verified_market_snapshot")
+
+    def node(state):
+        return {"market_report": "The stock closed at 105.00.", "messages": [ai, tool]}
+
+    wrapped = guard_analyst(analyst="market", report_key="market_report", node=node)
+    envelope = wrapped(_state(ai, tool))["analyst_quality"]["market"]
+
+    assert any(f["id"] == "D-4" for f in envelope["findings"])
+
+
+@pytest.mark.unit
+def test_wrapper_d4_headline_uses_news():
+    """REQ-FR-004: a quoted headline absent from fetched news is flagged (D-4)."""
+    ai = AIMessage(
+        content="",
+        tool_calls=[{"name": "get_news", "args": {"ticker": "NVDA"}, "id": "call-news"}],
+    )
+    tool = ToolMessage(
+        content="### Real headline (source: X)", tool_call_id="call-news", name="get_news"
+    )
+
+    def node(state):
+        return {
+            "news_report": 'Headlines claimed "Fabricated different headline".',
+            "messages": [ai, tool],
+        }
+
+    wrapped = guard_analyst(analyst="news", report_key="news_report", node=node)
+    envelope = wrapped(_state(ai, tool))["analyst_quality"]["news"]
+
+    assert any(f["id"] == "D-4" for f in envelope["findings"])
+
+
+@pytest.mark.unit
+def test_public_quality_helpers(tmp_path):
+    """REQ-FR-007: public get_quality / write_quality_summary helpers."""
+    from tradingagents.guardrails import get_quality, write_quality_summary
+
+    quality = {"market": {"status": "warn"}}
+    assert get_quality({"analyst_quality": quality}) == quality
+
+    path = write_quality_summary(quality, tmp_path / "summary.md")
+    assert "Analyst" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+def test_record_prefetch_window():
+    """REQ-FR-001: prefetch args carry the analysis window."""
+    from tradingagents.guardrails import record_prefetch, reset
+    from tradingagents.guardrails.ledger import consume_prefetch
+
+    reset()
+    record_prefetch("sentiment", "news", "ok", window=("2025-11-13", "2025-11-20"))
+    entries = consume_prefetch("sentiment")
+
+    assert entries
+    assert entries[0]["args"]["window"] == ["2025-11-13", "2025-11-20"]

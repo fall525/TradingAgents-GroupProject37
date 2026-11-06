@@ -12,10 +12,11 @@ from collections.abc import Mapping
 from datetime import UTC
 
 from tradingagents.dataflows.symbols import safe_ticker_component
-from tradingagents.guardrails import config
+from tradingagents.guardrails import config, policy
 from tradingagents.guardrails.checks import run_checks
 from tradingagents.guardrails.checks.currency import check_currency
 from tradingagents.guardrails.envelope import AnalystReportEnvelope
+from tradingagents.guardrails.evidence import build_evidence
 from tradingagents.guardrails.ledger import build_ledger, consume_prefetch
 
 _CANONICAL = {
@@ -118,12 +119,23 @@ def guard_analyst(*, analyst, report_key, node, tools=()):
         if not ticker or not trade_date:
             return result
 
-        ledger = build_ledger(_merge_messages(state.get("messages"), result.get("messages")))
+        merged_messages = _merge_messages(state.get("messages"), result.get("messages"))
+        ledger = build_ledger(merged_messages)
+        evidence = build_evidence(merged_messages)
         prefetch = consume_prefetch(quality_key)
         if prefetch:
             ledger = [*prefetch, *ledger]
-        findings = run_checks(quality_key, report, ledger)
-        findings.extend(check_currency(report, str(ticker)))
+        try:
+            findings = run_checks(quality_key, report, ledger, evidence)
+            findings.extend(check_currency(report, str(ticker)))
+        except Exception as exc:  # noqa: BLE001 - P-AN-5: a crashing checker is fail-open
+            findings = [policy.checker_crash_finding(exc)]
+
+        dimension_outcomes = {entry["tool"]: entry["outcome"] for entry in ledger}
+        if quality_key == "sentiment":
+            coverage = {"sources": dimension_outcomes}
+        else:
+            coverage = {"dimensions": dimension_outcomes}
 
         envelope = AnalystReportEnvelope(
             analyst=quality_key,
@@ -131,8 +143,11 @@ def guard_analyst(*, analyst, report_key, node, tools=()):
             trade_date=str(trade_date),
             status=_status(ledger),
             report_md=report,
+            claims={"analyzed_symbol": str(ticker)},
+            coverage=coverage,
             provenance=ledger,
             findings=findings,
+            metrics={"tool_calls": len(ledger)},
             generated_at=_generated_at(),
         ).to_dict()
 

@@ -50,3 +50,35 @@ from tradingagents.guardrails.ledger import classify
 def test_classify_outcome(text, expected):
     """REQ-FR-001: each fixed sample maps to its exact outcome class (6/6)."""
     assert classify(text) == expected
+
+
+@pytest.mark.unit
+def test_build_ledger_records_three_calls():
+    """REQ-FR-001/FR-009: each of three tool calls becomes a full provenance entry."""
+    from langchain_core.messages import AIMessage, ToolMessage
+
+    from tradingagents.guardrails.ledger import build_ledger
+
+    calls = [
+        ("get_stock_data", {"symbol": "NVDA"}, "date,close\n2025-11-20,182.36"),
+        ("get_indicators", {"indicator": "rsi"}, "rsi rows"),
+        ("get_news", {"ticker": "NVDA"}, "DATA_UNAVAILABLE: down"),
+    ]
+    messages = []
+    for index, (name, args, result) in enumerate(calls):
+        message = AIMessage(
+            content="",
+            tool_calls=[{"name": name, "args": args, "id": f"call-{index}"}],
+        )
+        messages.append(message)
+        messages.append(ToolMessage(content=result, tool_call_id=f"call-{index}", name=name))
+
+    ledger = build_ledger(messages)
+
+    assert len(ledger) == 3
+    for entry in ledger:
+        assert "tool" in entry
+        assert "args" in entry
+        assert "outcome" in entry
+        assert "vendor_chain" in entry
+    assert [entry["outcome"] for entry in ledger] == ["ok", "ok", "unavailable_sentinel"]

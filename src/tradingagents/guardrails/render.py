@@ -58,14 +58,17 @@ def _envelope_view(envelope):
 
 
 def _flags(findings, floor: int) -> list[str]:
-    """Findings at or above the injection floor, as compact flag ids."""
+    """Findings at or above the injection floor, as '<id>: <message>' flags."""
     seen = []
     for finding in findings:
         if _SEVERITY_ORDER[finding["severity"]] < floor:
             continue
         rule_id = str(finding.get("id", "")).strip() or "issue"
-        if rule_id not in seen:
-            seen.append(rule_id)
+        message = str(finding.get("message", "")).strip()
+        flag = f"{rule_id}: {message}" if message else rule_id
+        flag = flag[:80]
+        if flag not in seen:
+            seen.append(flag)
     return seen
 
 
@@ -104,7 +107,7 @@ def render_quality_summary(state=None) -> str:
             return ""
 
         lines = [
-            "Quality summary (advisory; program-computed):",
+            "## Data Quality Summary (deterministic, auto-generated)",
             "",
             "| Analyst | Status | Flags |",
             "|---|---|---|",
@@ -115,3 +118,28 @@ def render_quality_summary(state=None) -> str:
         return "\n".join(lines)
     except Exception:  # noqa: BLE001 - REQ-INV-004: render must never raise
         return ""
+
+
+def get_quality(state) -> dict:
+    """The analyst_quality mapping from a state, or the state if it is the mapping (REQ-FR-007)."""
+    if not isinstance(state, Mapping):
+        return {}
+    quality = state.get("analyst_quality")
+    if isinstance(quality, Mapping):
+        return dict(quality)
+    return dict(state)
+
+
+def write_quality_summary(quality, path=None):
+    """Write the rendered summary to a path, returning the Path (REQ-FR-008).
+
+    Defaults to ``<persist_dir>/quality/summary.md``.
+    """
+    from pathlib import Path
+
+    path = (
+        Path(config.persist_dir()) / "quality" / "summary.md" if path is None else Path(path)
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_quality_summary(quality), encoding="utf-8")
+    return path
