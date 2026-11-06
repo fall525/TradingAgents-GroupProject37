@@ -20,7 +20,7 @@
 
 ## 3. Code Baseline and Environment
 
-- Code baseline: the current `master` commit (at the time of writing: `cc8963d`). Where documentation and code disagree, **the code is authoritative**; report the discrepancy in the delivery note.
+- Code baseline: the current `master` commit (at the time of writing: `70fdc92`). Where documentation and code disagree, **the code is authoritative**; report the discrepancy in the delivery note.
 - Python: CI uses 3.13; local development uses conda environment **`tradingagents37`** (Python 3.13). Activate with `conda activate tradingagents37`; install with `python -m pip install -e ".[dev]"`.
 - Offline tests run with `python -m pytest test/offline` (no API keys). `test/live/` requires real credentials and is not run by default.
 
@@ -56,12 +56,12 @@ src/tradingagents/guardrails/
 ├── config.py        # GUARDRAILS_* environment configuration (do not modify default_config.py)
 ├── ledger.py        # Tool-call trace parsing, outcome classification, thread-safe prefetch staging
 ├── envelope.py      # AnalystReportEnvelope (pydantic) + status verdict + to_dict()
-├── evidence.py      # Snapshot re-computation / currency resolution / indicator whitelist
+├── evidence.py      # Snapshot/news evidence parsing + currency resolution
 ├── context.py       # compact_for_send(): send-time compaction (REQ-COST-001)
 ├── wrap.py          # guard_analyst(): terminal-round grading (does not catch inner exceptions; fail-closed)
 ├── checks/
 │   ├── __init__.py  # run_checks(...) -> Finding[]
-│   ├── degradation.py   # REQ-FR-001 .. REQ-FR-004
+│   ├── degradation.py   # REQ-FR-002 .. REQ-FR-004 (D-1 classification lives in ledger.py)
 │   └── currency.py      # REQ-FR-005
 ├── render.py        # render_quality_summary() / write_quality_summary()
 └── policy.py        # severity -> disposition (annotate only in this version)
@@ -80,7 +80,7 @@ Import direction: `guardrails` may depend only on the standard library and `trad
 
 ## 7. Verification Requirements (Every Round)
 
-1. `ruff check .` reports no errors;
+1. `ruff check --no-cache .` reports no errors (no-cache matches CI);
 2. `python -m pytest test/offline` passes with **zero regression** against existing tests;
 3. Each new requirement has tests in `test/offline/test_guardrails_*.py`, and the tests are **submitted and approved before implementation** (course Test Approval Gate);
 4. Every requirement/invariant has a test mapping in `docs/architecture/trace-matrix.md`;

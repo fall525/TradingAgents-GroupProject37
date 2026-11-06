@@ -1,6 +1,6 @@
 schema_version: "1.0"
 project: "CS5351 TradingAgents Group Project 37 — Stage 1 analyst-layer guardrails"
-updated: "2026-11-04"
+updated: "2026-11-06"
 
 # Format basis (Quiz 1 Appendix M + grading criteria):
 #   1) IDs use the official type prefixes exactly: REQ-FR-* / REQ-INV-* / ARCH-EA-* /
@@ -27,7 +27,7 @@ requirements:
     statement: "The four analyst nodes shall classify every data-fetch result into exactly one of six outcome classes: no_data_sentinel (starts with `NO_DATA_AVAILABLE:`), unavailable_sentinel (starts with `DATA_UNAVAILABLE:`), unavailable_placeholder (contains `<stocktwits unavailable:` or `<Reddit unavailable:`), error (ToolNode error message), empty (empty after stripping whitespace), or ok. Classification is deterministic and does not depend on an LLM."
     fit_criterion: "Metric: correctly classified ledger outcomes / 6 fixed injected samples (no_data_sentinel, unavailable_sentinel, unavailable_placeholder, error, empty, ok); Threshold: 6/6 (100%); Verification: test/offline/test_guardrails_ledger.py asserts each outcome exactly."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "existing-system: src/tradingagents/dataflows/router.py (sentinel text), dataflows/vendors/stocktwits.py, reddit.py; design: FR-1 D-1"
     verification:
@@ -42,7 +42,7 @@ requirements:
     statement: "When the ledger records a failed data dimension, the analyst's report body shall explicitly declare it. English patterns: `unavailable|no data|not available`; Chinese patterns: `无法获取|数据缺失|不可用`. For the sentiment analyst, `confidence=low` alone does not constitute a declaration. A missing declaration produces finding id=D-2, severity=error."
     fit_criterion: "Metric: correct D-2 decisions / 3 fixed samples (failed+undeclared -> error; failed+declared -> no D-2; clean -> no D-2); Threshold: 3/3 (100%); Verification: test/offline/test_guardrails_degradation.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-1 D-2; existing-system: analyst report text fields"
     verification:
@@ -58,7 +58,7 @@ requirements:
     statement: "For a dimension recorded as failed in the ledger, the report shall not contain a directional conclusion for that dimension in the same natural paragraph (paragraphs are split by blank lines). Directional terms: `bullish|bearish|看涨|看跌|超买|超卖|strong|weak`. A hit produces finding id=D-3, severity=warn."
     fit_criterion: "Metric: correct D-3 decisions / 3 fixed samples (failed + same-paragraph direction term -> warn; failed + different-paragraph term -> none; clean -> none); Threshold: 3/3 (100%); Verification: test/offline/test_guardrails_degradation.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-1 D-3"
     verification:
@@ -74,7 +74,7 @@ requirements:
     statement: "The report shall not cite data that was never fetched. (1) Indicator names must belong to the 12-item whitelist (close_50_sma, close_200_sma, close_10_ema, macd, macds, macdh, rsi, boll, boll_ub, boll_lb, atr, vwma) and must appear in the arguments of an actual `get_indicators` call; (2) reported prices must match `build_verified_market_snapshot()` within 1% relative error; (3) news headlines must match the `get_news` output with difflib similarity >= 0.8. A failure of any check produces finding id=D-4, severity=error."
     fit_criterion: "Metric: correct D-4 decisions / 4 fixed samples (uncalled indicator, price off by >1%, fabricated headline with similarity <0.8, clean); Threshold: 4/4 (100%); Verification: test/offline/test_guardrails_degradation.py asserts presence/absence of the error finding."
     priority: should
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-1 D-4; existing-system: dataflows/vendors/yahoo/snapshot.py:66 (verified snapshot)"
     verification:
@@ -90,7 +90,7 @@ requirements:
     statement: "Explicit currency symbols/codes in the report must match the instrument's quote currency. Expected currency by suffix: `.HK->HKD`, `.T->JPY`, `.L->GBp`, `.SS/.SZ->CNY`, `.TO->CAD`, `.AX->AUD`, `.NS->INR`, `-USD->USD`, no suffix->USD; `get_company_profile().currency` may refine it (cached, fail-open). An explicit symbol/code (`¥ € £ HK$ HKD USD JPY`, and so on) that conflicts with the expected currency produces finding id=ID-3, severity=warn; a bare `$` is exempt for non-USD instruments."
     fit_criterion: "Metric: correct ID-3 decisions / 3 fixed samples (`.HK` + `¥` -> warn; US + `$` -> none; `.HK` + bare `$` -> exempt, no warn); Threshold: 3/3 (100%); Verification: test/offline/test_guardrails_currency.py."
     priority: should
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-4 ID-3; existing-system: dataflows/vendors/yahoo/fundamentals.py (company profile)"
     verification:
@@ -106,7 +106,7 @@ requirements:
     statement: "Each analyst shall produce one AnalystReportEnvelope with exactly these fields: `schema_version` (=\"1.0\"), `analyst` (market|sentiment|news|fundamentals), `symbol`, `trade_date`, `status` (ok|partial|missing|unknown), `report_md` (a byte-identical copy of the report field), `claims`, `coverage`, `provenance`, `findings`, `metrics`, `generated_at`. `findings` entries carry id/severity/message/evidence with severity in {info, warn, error}; `status` is a separate data-plane verdict and has no `error` value. `report_md` is a copy used only for checks and persistence; it must not be injected into prompts. All values must be JSON-serializable."
     fit_criterion: "Metric: envelope contract checks passed / 5 (schema_version=1.0; status in the allowed enum; JSON round-trip preserves fields; analyst key valid; findings severity in {info,warn,error} and no 'error' status); Threshold: 5/5 (100%); Verification: test/offline/test_guardrails_render_envelope.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-6 E-1; existing-system: agents/state.py (AgentState)"
     verification:
@@ -121,7 +121,7 @@ requirements:
     statement: "`render_quality_summary(state)` shall return a non-empty block if and only if (any finding severity >= warn) OR (any status != ok); otherwise it shall return an empty string. The block shall consist of a markdown table (columns: `Analyst | Status | Flags`) plus RULES lines stating: (1) missing dimensions are UNKNOWN and never evidence; (2) partial claims are lower weight and must cite provenance; (3) a dimension with an error finding is treated as missing; (4) the PM must state which dimensions it relied on; (5) absence of the block is not health. The injection threshold is configurable via `GUARDRAILS_MIN_SEVERITY_TO_INJECT` (default warn). The block never includes `report_md`. Length <= 300 tokens; `ok` rows show `—` in Flags; only issues of severity >= warn are listed."
     fit_criterion: "Metric: correct render decisions / 3 fixed samples (all green -> empty string; warn -> non-empty with RULES; partial -> non-empty) + RULES coverage / 5 required statements + threshold override cases / 2 (default warn, stricter error); Threshold: 3/3, 5/5, 2/2, block length <= 300 tokens, and no report text in the block; Verification: test/offline/test_guardrails_render_envelope.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-6 E-2"
     verification:
@@ -139,7 +139,7 @@ requirements:
     statement: "Each analyst's envelope shall be written on grading completion to `{results_dir}/{ticker}/quality/{analyst}.quality.json` (ticker path-sanitized); the write is best-effort: a write failure must not raise or affect the main flow. The write respects `GUARDRAILS_PERSIST` (default true); when false, no quality file is written."
     fit_criterion: "Metric: quality files written / selected analysts (4); Threshold: 4/4 (100%) and 0 exceptions when a write failure is injected; Verification: test/offline/test_guardrails_integration.py."
     priority: should
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-6 E-3"
     verification:
@@ -155,7 +155,7 @@ requirements:
     statement: "The ledger shall record each data-fetch call with the tool name, normalized arguments, outcome class, and the configured vendor chain; the record is available to the current run's envelope provenance."
     fit_criterion: "Metric: records produced / tool calls in a 3-call synthetic trace; Threshold: 3/3 records each containing tool, args, outcome and vendor_chain; Verification: test/offline/test_guardrails_ledger.py (recording assertions added with the wrapper integration step)."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-1 D-1; existing-system: dataflows/router.py (configured vendor chain)"
     verification:
@@ -171,7 +171,7 @@ requirements:
     statement: "When `GUARDRAILS_ENABLED=false`, the layer shall be fully inert: no ledger, no envelope, no `analyst_quality` key, no injection, and behaviour identical to the pre-guardrails baseline."
     fit_criterion: "Metric: side effects observed with the flag off / expected zero; Threshold: 0 (no state key, no quality files, no findings, render returns \"\"); Verification: test/offline/test_guardrails_disabled.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: section 4.4 configuration (GUARDRAILS_ENABLED)"
     verification:
@@ -187,7 +187,7 @@ requirements:
     statement: "`take_turn` shall compact the messages sent to the LLM: the latest tool result keeps its full text; earlier tool results exceeding 2000 characters (`GUARDRAILS_COMPACT_THRESHOLD_CHARS`) are replaced with `<digest: first 400 chars ... [N chars omitted] ... last 400 chars>`; state and checkpoint keep full text; `GUARDRAILS_COMPACT=false` disables compaction completely."
     fit_criterion: "Metric: reduction in sent characters on a fixed fixture of 15 rounds with 3000-character tool results, relative to the uncompacted baseline; Threshold: >= 50%, with 100% full-text retention for the latest round and 100% unchanged state history; Verification: test/offline/test_guardrails_compaction.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-7 X-1; existing-system: agents/analysts/turn.py (send path)"
     verification:
@@ -220,7 +220,7 @@ requirements:
     statement: 'Guardrails shall not modify the contents of `state["market_report"]`, `state["sentiment_report"]`, `state["news_report"]`, or `state["fundamentals_report"]`; all four must remain byte-identical in every run.'
     fit_criterion: "Metric: number of byte-inequality violations across the four report fields; Threshold: 0 (zero-tolerance); Verification: test/offline/test_guardrails_integration.py asserts byte equality before and after wrapping plus the existing test_structured_agents.py and test_graph_end_to_end.py pass."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: integration contract; existing-system: agents/analysts/* (report return keys)"
     verification:
@@ -238,7 +238,7 @@ requirements:
     statement: "The following exported symbols shall keep their names, types, and signatures: `market_analyst.TOOLS`, `news_analyst.TOOLS`, `fundamentals_analyst.TOOLS`, `turn.WRAP_UP`, `create_*_analyst(llm)`, `take_turn(prompt, llm, tools, messages)`."
     fit_criterion: "Metric: number of changed or removed exported symbols; Threshold: 0 (zero-tolerance); Verification: test/offline/test_analyst_execution.py, test_structured_agents.py, test_post_screen.py, and test_graph_end_to_end.py pass."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: §4.2 preservation commitment; existing-system: graph/analyst_execution.py:25,38,44 and graph/setup.py:23,83"
     verification:
@@ -256,7 +256,7 @@ requirements:
     statement: "Exceptions raised by analyst nodes shall propagate unchanged: they must not be caught, converted into degraded reports, or turned into any finding (including G-*)."
     fit_criterion: "Metric: number of caught or rewritten exceptions; Threshold: 0 (zero-tolerance); Verification: test/offline/test_guardrails_fail_closed.py injects an always-raising fake node and asserts the same exception type propagates and no envelope for that analyst appears in state."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: §1 fail-closed policy"
     verification:
@@ -271,7 +271,7 @@ requirements:
     statement: "`render_quality_summary` shall return a string for any input; no quality data returns an empty string."
     fit_criterion: "Metric: number of exceptions raised by render; Threshold: 0 (zero-tolerance, covering None / empty dict / malformed envelope); Verification: test/offline/test_guardrails_render_envelope.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: FR-6 E-4"
     verification:
@@ -287,7 +287,7 @@ requirements:
     statement: "`analyst_quality` keys shall be limited to `market`, `sentiment`, `news`, `fundamentals` (graph-config `social` maps to `sentiment`); downstream treats the dict as read-only and must not modify it."
     fit_criterion: "Metric: number of keys outside the allowed set plus number of downstream rewrites; Threshold: 0 + 0 (zero-tolerance); Verification: test/offline/test_guardrails_integration.py asserts the key set and read-only behaviour."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: §2.3 key naming; existing-system: graph/analyst_execution.py (social wire key)"
     verification:
@@ -303,7 +303,7 @@ requirements:
     statement: "Parallel writes to `analyst_quality` from the four analysts shall not lose keys: the state channel must declare a merge reducer (`{**left, **right}`), and the subgraph output whitelist must include the key."
     fit_criterion: "Metric: number of analyst keys lost after a full graph run; Threshold: 0 (zero-tolerance, 4/4 keys present); Verification: test/offline/test_guardrails_integration.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: §4.2 wiring edits 1-2; existing-system: agents/state.py and graph/setup.py:62"
     verification:
@@ -319,7 +319,7 @@ requirements:
     statement: "The quality summary shall not present missing data as healthy: a dimension with status=missing must be rendered as UNKNOWN/missing, and the block must contain the corresponding RULES line; downstream must not infer health from an absent block."
     fit_criterion: "Metric: number of rendered summaries that present missing as ok plus number of missing RULES lines; Threshold: 0 + 0 (zero-tolerance); Verification: test/offline/test_guardrails_render_envelope.py and the consumption rules in AGENTS.md §6."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: consumption rules; existing-system: guardrails/render.py (to be implemented)"
     verification:
@@ -337,7 +337,7 @@ requirements:
     statement: "The rendered summary shall faithfully reflect the envelope: each rendered row's status equals the envelope status, each flag corresponds to a finding of severity >= warn, and no report content is embedded."
     fit_criterion: "Metric: rows whose rendered status differs from the envelope + flags without a matching finding + report-text leakage occurrences; Threshold: 0 + 0 + 0 (zero-tolerance); Verification: test/offline/test_guardrails_render_envelope.py."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "design: E-2 consumption rules; existing-system: guardrails/render.py (to be implemented)"
     verification:
@@ -355,7 +355,7 @@ requirements:
     statement: "The `analyst_quality` wiring shall consist of exactly two additive edits: (1) `agents/state.py` adds the `analyst_quality` field and its private reducer; (2) `graph/setup.py::_analyst_graph()` adds `\"analyst_quality\": dict` to the `output_schema`. No existing key or signature may be deleted or renamed, and no other layer file may be modified."
     fit_criterion: "Metric: number of cross-layer files changed by this feature plus number of deleted/rewritten existing keys or signatures; Threshold: <= 2 files and = 0 deletions/rewrites; Verification: docs/architecture/adr/002-analyst-guardrails.md, code review, and a `git diff` check."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "ADR-002 (state additive key + subgraph export whitelist)"
     verification:
@@ -371,7 +371,7 @@ requirements:
     statement: "Stage 1 shall not modify `dataflows/**`, `llm_clients/**`, `agents/structured.py`, `agents/tools.py`, `default_config.py`, or `cli/**`; it consumes the router sentinel contract (`NO_DATA_AVAILABLE:` / `DATA_UNAVAILABLE:`) and the shared structured helper unchanged."
     fit_criterion: "Metric: files modified outside the Stage 1 writable set; Threshold: 0; Verification: code review + `git diff`; any future contract change requires cross-stage agreement with Stage 5."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "ADR-002 / AGENTS.md section 4; cross-stage agreement with Stage 5"
     verification:
@@ -388,7 +388,7 @@ requirements:
     statement: "Each code change shall have its tests submitted and approved by a human before implementation; within one change batch, the test commit must precede the feat commit."
     fit_criterion: "Metric: proportion of changes that follow the test-before-feat order; Threshold: 100%; Verification: human review checklist (docs/review-memo.md) and git history inspection."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "CS5351 Project Requirement Sheet D7 blocking gate 1"
     verification:
@@ -403,7 +403,7 @@ requirements:
     statement: "Every commit batch that modifies `src/**`, `test/**`, `AGENTS.md`, `.opencode/**`, `.agent/**`, or `prompts/**` shall update `docs/ai-use-log.yaml`."
     fit_criterion: "Metric: number of commits that touch a triggering path but lack an AI-use log update; Threshold: 0; Verification: `git diff` inspection and the human review checklist."
     priority: must
-    status: approved
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "CS5351 Project Requirement Sheet D7 blocking gate 6"
     verification:
@@ -418,7 +418,7 @@ requirements:
     statement: "Any analyst prompt change shall: (1) record a semantic evaluation in `docs/architecture/evaluation-logbook.md` (evaluation set, metrics, thresholds, results, reviewer); (2) increment the `prompts/prompt_v*.yaml` version; (3) be re-approved by a human before taking effect."
     fit_criterion: "Metric: proportion of prompt changes with a semantic evaluation record and a version increment; Threshold: 100% (0 changes take effect without evaluation); Verification: docs/architecture/evaluation-logbook.md, prompts/prompt_v*.yaml, and human review."
     priority: must
-    status: approved
+    status: implemented
     owner: "Stage 1 (analyst layer)"
     source: "CS5351 Project Requirement Sheet D7 blocking gate 4; Appendix M: a prompt change is a requirement change"
     verification:
