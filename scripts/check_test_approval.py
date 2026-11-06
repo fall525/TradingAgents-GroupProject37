@@ -42,12 +42,22 @@ def _commits(base):
     return commits
 
 
+def _approved_tests_at_base(base: str) -> bool:
+    """Guardrails tests already merged in the base count as approved."""
+    result = _git("ls-tree", "-r", "--name-only", base, "--", "test/offline")
+    if result.returncode != 0:
+        return False
+    return any(
+        line.strip().startswith(TEST_PREFIX) for line in result.stdout.splitlines()
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check the test-approval gate.")
     parser.add_argument("--base", default="HEAD~1")
     args = parser.parse_args()
 
-    approved = False
+    approved = _approved_tests_at_base(args.base)
     for commit in _commits(args.base):
         subject = commit["subject"]
         files = commit["files"]

@@ -493,3 +493,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-012.
 - **Security & efficiency**: No credentials.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-06-13 — test-approval gate base handling
+
+- **Scope**: `scripts/check_test_approval.py`.
+- **Spec alignment**: REQ-GOV-001/D7 gate 1 — an already-merged guardrails test batch is an approval; a new PR's feat commit should not fail merely because the test commit is before the PR base.
+- **Architecture alignment**: CI tooling only; no runtime change.
+- **Code & test quality**: The gate now seeds `approved` from `git ls-tree` at the base ref; passes with both `HEAD~12` and the PR base `70fdc92`; `ruff --no-cache` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-013.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.

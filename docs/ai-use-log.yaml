@@ -769,3 +769,19 @@ entries:
       - "pytest test/offline/test_guardrails_ledger.py -q -> 9 passed"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Closes the REQ-FR-009 fit-criterion coverage gap without production changes."
+
+  - id: AIU-2026-11-06-013
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Fixed the test-approval gate false positive: guardrails tests already merged in the base ref now count as approved before evaluating new feat commits."
+    changed_paths:
+      - "scripts/check_test_approval.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "check_test_approval.py --base HEAD~12 -> PASS"
+      - "check_test_approval.py --base 70fdc92 -> PASS"
+    human_review: "Reviewed by supervisor; gate-only change, no runtime behaviour."
+    notes: "Prevents a false failure when a PR contains a feat commit whose approved tests were merged in an earlier PR."
