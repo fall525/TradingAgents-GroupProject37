@@ -384,3 +384,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-003; trace matrix INV-002 and ARCH-EA-002 marked verified.
 - **Security & efficiency**: No credentials; no behaviour change for healthy checkers.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-06-04 — full-graph guardrails end-to-end test
+
+- **Scope**: `test/offline/test_guardrails_end_to_end.py` (one test).
+- **Spec alignment**: REQ-FR-006/FR-008 and REQ-INV-006 — a full offline run yields four envelopes, byte-identical reports, and four persisted quality files.
+- **Architecture alignment**: Reuses the existing scripted model and offline vendor fixture; no production change.
+- **Code & test quality**: Asserts the four canonical keys, report byte equality, and exactly four JSON files; `ruff --no-cache` passes; full offline 1359 passed with the 3 known macOS-only failures (DEBT-001).
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-004.
+- **Security & efficiency**: No credentials; offline only.
+- **Verdict**: APPROVE.

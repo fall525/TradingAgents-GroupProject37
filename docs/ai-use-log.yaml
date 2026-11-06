@@ -601,3 +601,19 @@ entries:
       - "pytest test/offline -q -> 1355 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test commit edf9716 precedes this feat commit."
     notes: "Checker crashes are fail-open; analyst node exceptions remain fail-closed."
+
+  - id: AIU-2026-11-06-004
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a full offline end-to-end test: four parallel analysts produce four analyst_quality envelopes, report_md matches the state reports byte-for-byte, and four quality files are persisted."
+    changed_paths:
+      - "test/offline/test_guardrails_end_to_end.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_end_to_end.py -q -> 1 passed"
+      - "pytest test/offline -q -> 1359 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Reuses the scripted model/offline fixture from test_graph_end_to_end; no production change."
