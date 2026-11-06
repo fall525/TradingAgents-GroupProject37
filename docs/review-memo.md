@@ -409,3 +409,15 @@
 - **Security & efficiency**: No credentials; `pip check` and `compileall` added to static analysis.
 - **Verdict**: APPROVE.
 - **Notes**: Branch protection (require passing CI, dismiss stale approvals, safety-path review) must be enabled in GitHub repository settings; the workflow only provides the checks.
+
+---
+
+## RM-2026-11-06-06 — README and MCP tool manifest
+
+- **Scope**: `README.md`, `docs/code-governance/mcp-tool-manifest.md`.
+- **Spec alignment**: D3 (tool manifest) and D7/Section 4 README requirements — purpose/architecture, file organization, offline/live/full test commands, GitHub repo, blocking-gate design.
+- **Architecture alignment**: Documentation only; no runtime change.
+- **Code & test quality**: README now reflects the current repository and the six CI gates; the manifest covers roles, built-in tools, MCP status and enforcement.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-006.
+- **Security & efficiency**: No credentials; documents default-deny and no-network rules.
+- **Verdict**: APPROVE.

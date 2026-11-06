@@ -643,3 +643,19 @@ entries:
       - "python scripts/check_permissions.py --base HEAD~10 -> PASS"
     human_review: "Reviewed by supervisor; the workflow now implements the six D7 gates as blocking steps."
     notes: "Branch protection itself is a GitHub repository setting and must be enabled in the UI."
+
+  - id: AIU-2026-11-06-006
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Rewrote the repository README in English for the course structure and filled the MCP/coding-agent tool manifest (D3/D7)."
+    changed_paths:
+      - "README.md"
+      - "docs/code-governance/mcp-tool-manifest.md"
+    verification:
+      - "README covers purpose/architecture, repository layout, offline/live/full test commands, GitHub repo, the six D7 gates and branch protection"
+      - "MCP manifest lists roles, built-in tools, allowed/denied actions and enforcement"
+    human_review: "Reviewed by supervisor; no runtime code changed."
+    notes: "Documentation-only change supporting D3/D7."
