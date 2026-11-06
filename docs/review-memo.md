@@ -457,3 +457,27 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-009.
 - **Security & efficiency**: No credentials; offline.
 - **Verdict**: APPROVE (tests; interface alignment follows).
+
+---
+
+## RM-2026-11-06-10 — interface alignment implementation
+
+- **Scope**: `guardrails/evidence.py`, `checks/degradation.py`, `wrap.py`, `render.py`, `ledger.py`, `__init__.py`, `sentiment_analyst.py`.
+- **Spec alignment**: Envelope claims/coverage/metrics now match the design schema; D-4 price/headline checks receive evidence parsed from `get_verified_market_snapshot` and `get_news`; `get_quality`/`write_quality_summary` exist; render uses the contract title and `id: message` flags; prefetch records carry the analysis window.
+- **Architecture alignment**: Guardrails still imports only standard library, `guardrails.*` and `dataflows.symbols`; no graph/agent-state import.
+- **Code & test quality**: 9 new/updated tests; 56 integration/render tests pass; full offline 1367 passed with the 3 known macOS-only failures (DEBT-001); `ruff --no-cache` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-010.
+- **Security & efficiency**: No credentials; evidence parsing is bounded and offline.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-06-11 — requirement/interface documentation audit
+
+- **Scope**: `docs/req/requirements.yaml`, `docs/architecture/trace-matrix.md`, `memory-design.md`, `AGENTS.md`, `architecture-blueprint.md`, `README.md`, `Report.md`, transcript annotation, design report (outside repo).
+- **Spec alignment**: requirement statuses now reflect evidence (23 verified, GOV-003 implemented as a CI gate, COST-002 proposed); trace matrix, AGENTS interface/module notes, design-report status/coverage/run_checks/evidence clarifications, prefetch semantics and stale test counts are consistent with the code.
+- **Architecture alignment**: no runtime change; documentation corrected to the implemented architecture.
+- **Code & test quality**: requirements schema gate passes (25 valid); ruff passes; full offline remains 1367 passed with the 3 known macOS-only failures.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-011.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.
