@@ -433,3 +433,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-007.
 - **Security & efficiency**: No credentials; local paths normalized; transcript intentionally retains prompts and tool results.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-06-08 — D6 report draft
+
+- **Scope**: `Report.md` (draft).
+- **Spec alignment**: D6 — project summary, team contributions, process quality evidence, AI-use and reflection placeholders.
+- **Architecture alignment**: Documentation only; no runtime change.
+- **Code & test quality**: Requirement counts, verification snapshot and defect evidence match the repository; team-only data is explicitly marked TODO.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-008.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE (draft; team must fill names/IDs/weights/reflections and reach the required length).

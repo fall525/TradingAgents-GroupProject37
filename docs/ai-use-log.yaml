@@ -676,3 +676,18 @@ entries:
       - "Annotation maps each intervention to transcript message indices and rationale"
     human_review: "Reviewed by supervisor; no runtime code changed."
     notes: "D5 artifact; raw prompts/tool results retained, only the local home path normalized."
+
+  - id: AIU-2026-11-06-008
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Drafted the D6 team report with the Stage 1 process, verification evidence, defect trends, AI-use/transcript references and TODO placeholders for team names, IDs, contribution weights, reflections and page-length expansion."
+    changed_paths:
+      - "Report.md"
+    verification:
+      - "No runtime code changed; requirement counts and verification snapshot match the repository"
+      - "Placeholders explicitly mark the team-only data still required"
+    human_review: "Reviewed by supervisor; team data and reflections remain TODO before submission."
+    notes: "D6 draft; the full report must reach the course length after the team adds its sections."
