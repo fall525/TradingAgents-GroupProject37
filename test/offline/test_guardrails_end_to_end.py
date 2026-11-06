@@ -6,7 +6,12 @@ test so the run needs no network or API key.
 
 import pytest
 
-from test.offline.test_graph_end_to_end import TRADE_DATE, ScriptedModel, _graph, offline  # noqa: F401
+from test.offline.test_graph_end_to_end import (  # noqa: F401
+    TRADE_DATE,
+    ScriptedModel,
+    _graph,
+    offline,
+)
 
 REPORT_KEYS = {
     "market": "market_report",
