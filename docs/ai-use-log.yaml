@@ -754,3 +754,18 @@ entries:
       - "ruff check --no-cache . -> All checks passed"
     human_review: "Reviewed by supervisor; documentation-only corrections aligned to the implemented code."
     notes: "Audit found and fixed the documented-but-missing interfaces and stale statuses; no runtime behaviour changed in this documentation batch."
+
+  - id: AIU-2026-11-06-012
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added the missing 3-call ledger recording test required by the REQ-FR-009 fit criterion (tool/args/outcome/vendor_chain for get_stock_data, get_indicators and get_news); tests only."
+    changed_paths:
+      - "test/offline/test_guardrails_ledger.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_ledger.py -q -> 9 passed"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Closes the REQ-FR-009 fit-criterion coverage gap without production changes."

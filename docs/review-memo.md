@@ -481,3 +481,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-011.
 - **Security & efficiency**: No credentials.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-06-12 — REQ-FR-009 three-call ledger test
+
+- **Scope**: `test/offline/test_guardrails_ledger.py` (one test).
+- **Spec alignment**: REQ-FR-009 fit criterion — 3/3 records with tool/args/outcome/vendor_chain on a 3-call synthetic trace.
+- **Architecture alignment**: Test-only; exercises the existing `build_ledger`.
+- **Code & test quality**: Three distinct tools, two ok and one unavailable sentinel; asserts all required record keys; 9 ledger tests pass; `ruff --no-cache` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-012.
+- **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.
