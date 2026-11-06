@@ -28,11 +28,22 @@
 
 ```bash
 conda activate tradingagents37
-ruff check .
+ruff check --no-cache .   # no-cache matches CI's fresh install
 python -m pytest test/offline
 ```
 
-CI (`.github/workflows/ci.yml`, on pushes/PRs to `master`) runs the equivalent ruff, `pytest test/offline`, and `tradingagents --help`.
+CI (`.github/workflows/ci.yml`, on pushes/PRs to `master`) implements the D7 blocking gates:
+
+| Gate | Workflow step | Command |
+|---|---|---|
+| 1. Test approval | Test approval gate | `python scripts/check_test_approval.py --base "$BASE_REF"` |
+| 2. Static / contract / permission | Static analysis; Export-surface contract; Permission and frozen-path gate | `ruff check .`, `pip check`, `compileall`, `scripts/check_exports.py`, `scripts/check_permissions.py` |
+| 3. Requirements schema | Requirements schema gate | `python scripts/validate_requirements.py` |
+| 4. Semantic evaluation | Prompt semantic-evaluation gate | `python scripts/check_semantic_gate.py --base "$BASE_REF"` |
+| 5. Regression | Run offline tests | `python -m pytest test/offline` |
+| 6. AI-use log | AI-use log gate | `python scripts/check_ai_use_log.py --base "$BASE_REF"` |
+
+Branch protection must additionally require the `checks` job and human review for safety-critical paths; that is a GitHub repository setting, not a workflow file.
 
 ## 5. Known Baseline Exemptions (not regressions)
 

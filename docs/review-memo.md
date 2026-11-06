@@ -396,3 +396,16 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-004.
 - **Security & efficiency**: No credentials; offline only.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-06-05 — D7 CI blocking gates
+
+- **Scope**: `scripts/*.py`, `.github/workflows/ci.yml`.
+- **Spec alignment**: D7 gates 1–6 — test approval, static analysis/contract/permissions, requirements schema, semantic evaluation, regression, AI-use log.
+- **Architecture alignment**: Gate scripts are supervisor tooling; they enforce the existing requirements and permission model rather than adding runtime behaviour.
+- **Code & test quality**: `check_test_approval` walks the commit range in order; `validate_requirements` checks schema, duplicate IDs and dangling dependencies; `check_exports` pins the analyst export surface; `check_ai_use_log` verifies the fixed opencode identity and log-update rule; `check_semantic_gate` blocks prompt changes without an evaluation-log change; `check_permissions` checks default-deny and the frozen-path/ADR rule. Local run: all gates PASS; 25 requirements valid; 38 log entries valid.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-005.
+- **Security & efficiency**: No credentials; `pip check` and `compileall` added to static analysis.
+- **Verdict**: APPROVE.
+- **Notes**: Branch protection (require passing CI, dismiss stale approvals, safety-path review) must be enabled in GitHub repository settings; the workflow only provides the checks.
