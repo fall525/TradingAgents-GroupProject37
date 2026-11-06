@@ -445,3 +445,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-008.
 - **Security & efficiency**: No credentials.
 - **Verdict**: APPROVE (draft; team must fill names/IDs/weights/reflections and reach the required length).
+
+---
+
+## RM-2026-11-06-09 — interface-alignment tests (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py`, `test_guardrails_render_envelope.py` (9 new/updated tests).
+- **Spec alignment**: Envelope claims/coverage/metrics, REQ-FR-004 runtime evidence, public `get_quality`/`write_quality_summary`, REQ-FR-007 render title/flag messages, prefetch window args.
+- **Architecture alignment**: Tests exercise the documented public API and the documented envelope schema; no production change yet.
+- **Code & test quality**: Fault assertions are explicit; `ruff --no-cache` passes; 9 tests are red for the documented-but-missing interfaces.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-009.
+- **Security & efficiency**: No credentials; offline.
+- **Verdict**: APPROVE (tests; interface alignment follows).

@@ -691,3 +691,19 @@ entries:
       - "Placeholders explicitly mark the team-only data still required"
     human_review: "Reviewed by supervisor; team data and reflections remain TODO before submission."
     notes: "D6 draft; the full report must reach the course length after the team adds its sections."
+
+  - id: AIU-2026-11-06-009
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added interface-alignment tests for envelope claims/coverage/metrics, runtime evidence parsing (snapshot/news -> D-4), public get_quality/write_quality_summary, prefetch window args, render contract title and flag messages."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+      - "test/offline/test_guardrails_render_envelope.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest integration + render tests -q -> 9 failed, 47 passed (expected red)"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; interface alignment implementation follows."
