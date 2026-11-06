@@ -659,3 +659,20 @@ entries:
       - "MCP manifest lists roles, built-in tools, allowed/denied actions and enforcement"
     human_review: "Reviewed by supervisor; no runtime code changed."
     notes: "Documentation-only change supporting D3/D7."
+
+  - id: AIU-2026-11-06-007
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Exported the full opencode session and wrote the annotated D5 transcript, marking the plan rejections/approvals, weak-test rejection, ledger-defect regression, WRAP_UP compaction gap, CI lint fix and D7 gate work."
+    changed_paths:
+      - "transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json"
+      - "transcripts/60249509-qiutian.md"
+    verification:
+      - "Exported JSON parses and contains 269 messages"
+      - "Local home paths normalized to $HOME; no API-key/bearer/cloud-key patterns found"
+      - "Annotation maps each intervention to transcript message indices and rationale"
+    human_review: "Reviewed by supervisor; no runtime code changed."
+    notes: "D5 artifact; raw prompts/tool results retained, only the local home path normalized."
