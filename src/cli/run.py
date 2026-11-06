@@ -157,8 +157,12 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
         )
     console.print(f"[dim]{analyst_wall_time_tracker.format_summary()}[/dim]")
 
-    _offer_reports(final_state, graph, selections["ticker"],
-                   save=flags.get("save"), show=flags.get("show"), html=flags.get("html"))
+    saved_reports = _offer_reports(final_state, graph, selections["ticker"],
+                                   save=flags.get("save"), show=flags.get("show"), html=flags.get("html"))
+    if saved_reports:
+        session.record_saved_reports(saved_reports)
+        if session.audit_incomplete:
+            console.print("[yellow]audit_incomplete: 运行审计未能完整写入。[/yellow]")
 
 
 def _execute_analysis(selections, config, stats_handler, portfolio):
@@ -465,6 +469,7 @@ def _offer_reports(final_state, graph, ticker, save=None, show=None, html=None):
     answering the save question at the prompt is also asked about the page and
     offered to open it; a run whose flags answer the save question asks neither.
     """
+    saved_reports = []
     asked = save is None
     if asked:
         save = typer.prompt("Save report?", default="Y").strip().upper() in ("Y", "YES", "")
@@ -483,6 +488,9 @@ def _offer_reports(final_state, graph, ticker, save=None, show=None, html=None):
         try:
             report_file = graph.save_reports(final_state, ticker, save_path, html=html)
             saved = True
+            saved_reports = [report_file]
+            if html:
+                saved_reports.append(report_file.with_suffix(".html"))
             console.print(f"\n[green]✓ Report saved to:[/green] {save_path.resolve()}")
             console.print(f"  [dim]Complete report:[/dim] {report_file.name}")
         except Exception as e:
@@ -497,3 +505,4 @@ def _offer_reports(final_state, graph, ticker, save=None, show=None, html=None):
         show = typer.prompt("\nDisplay full report on screen?", default="Y").strip().upper() in ("Y", "YES", "")
     if show:
         display_complete_report(final_state)
+    return saved_reports

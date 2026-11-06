@@ -53,11 +53,11 @@ def test_rate_limit_detected(monkeypatch):
 @pytest.mark.unit
 def test_invalid_key_not_mislabeled_as_rate_limit(monkeypatch):
     # AV's invalid-key notice mentions "API key"; it must NOT be treated as a
-    # (transient) rate limit, but surface as a real configuration error (#991).
+    # (transient) rate limit, but surface as a remote authentication error (#991).
     body = ('{"Information": "the parameter apikey is invalid or missing. '
             'Please claim your free API key on (https://www.alphavantage.co/support/#api-key)."}')
     monkeypatch.setattr(net.requests, "get", _patched_get(body))
-    with pytest.raises(av.AlphaVantageNotConfiguredError):
+    with pytest.raises(av.AlphaVantageAuthenticationError):
         av._make_api_request("TIME_SERIES_DAILY", {"symbol": "AAPL"})
     with pytest.raises(av.AlphaVantageRateLimitError):  # sanity: rate-limit path still distinct
         monkeypatch.setattr(net.requests, "get", _patched_get('{"Note": "API call frequency is 5 calls per minute."}'))
@@ -232,3 +232,44 @@ def test_ticker_news_asks_for_only_as_many_articles_as_configured(monkeypatch):
     alpha_vantage_news.get_news("AAPL", "2026-03-10", "2026-03-14")
 
     assert seen["limit"] == "8"
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_pr3_remote_authentication_is_not_a_local_configuration_skip(monkeypatch, caplog, configured):
+    from unittest.mock import Mock
+
+    from tradingagents.dataflows import router
+    from tradingagents.dataflows.config import run_config
+    from tradingagents.reliability import (
+        ErrorCategory,
+        RecoveryBudget,
+        classify_error,
+        fallback_recording_scope,
+        reliability_scope,
+    )
+
+    if configured:
+        monkeypatch.setenv("ALPHA_VANTAGE_API_KEY", "CANARY-key")
+    else:
+        monkeypatch.delenv("ALPHA_VANTAGE_API_KEY", raising=False)
+    request = Mock(return_value=_FakeResponse('{"Information": "The API key CANARY-key is invalid. private-body"}'))
+    monkeypatch.setattr(net.requests, "get", request)
+    backup = Mock(return_value="backup data")
+    monkeypatch.setitem(router.VENDOR_METHODS, "get_stock_data", {
+        "alpha_vantage": lambda: av._make_api_request("TIME_SERIES_DAILY", {}), "yfinance": backup,
+    })
+    budget, records, events = RecoveryBudget(3), [], []
+    with run_config({"tool_vendors": {"get_stock_data": "alpha_vantage,yfinance"}}), \
+            reliability_scope(budget, events.append), fallback_recording_scope(records.append):
+        if configured:
+            with pytest.raises(av.AlphaVantageAuthenticationError) as caught:
+                router.route_to_vendor("get_stock_data")
+            assert not isinstance(caught.value, av.AlphaVantageNotConfiguredError)
+            assert classify_error(caught.value, component="test", operation="read").category is ErrorCategory.AUTHENTICATION
+            assert "CANARY" not in str(caught.value) and "private-body" not in str(caught.value)
+            assert request.call_count == 1 and backup.call_count == 0 and records == []
+        else:
+            assert router.route_to_vendor("get_stock_data") == "backup data"
+            assert request.call_count == 0 and backup.call_count == 1 and len(records) == 1
+    assert budget.snapshot()["attempts_used"] == 0
+    assert "CANARY" not in caplog.text + str(events) and "private-body" not in str(events)

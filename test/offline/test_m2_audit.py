@@ -196,3 +196,67 @@ def test_t01_cli_audit_write_failure_preserves_business_exception(monkeypatch, t
         _run_cli(monkeypatch, tmp_path, Graph())
     assert caught.value is error and "audit_incomplete" in capsys.readouterr().out
     assert current_recovery_budget() is None
+
+
+@pytest.mark.parametrize("mode", ["saved", "html", "declined", "failed", "outside"])
+def test_pr3_actual_saved_report_is_linked_after_finish_without_history(monkeypatch, tmp_path, mode):
+    import cli.run as run
+    from test.offline.test_cli_memory_log import _FakeGraph, _run_cli
+    from tradingagents.graph.trading_graph import TradingAgentsGraph
+
+    results = tmp_path / "results"
+    stale = results / "NVDA/2026-01-10/reports/stale.md"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("old report", encoding="utf-8")
+
+    class Graph(_FakeGraph):
+        config = {"results_dir": str(results)}
+        default_report_path = TradingAgentsGraph.default_report_path
+
+        def run_settings(self):
+            return {}
+
+        def save_reports(self, state, ticker, save_path, html=True):
+            if mode == "failed":
+                raise OSError("CANARY save failed")
+            if mode == "outside":
+                save_path = tmp_path / "CANARY-untrusted"
+            return TradingAgentsGraph.save_reports(self, state, ticker, save_path, html=html)
+
+    graph = Graph()
+    actual = run.run_analysis
+    monkeypatch.setattr(run, "run_analysis", lambda: None)
+    _run_cli(monkeypatch, tmp_path, graph)
+    monkeypatch.setattr(run, "run_analysis", actual)
+    actual(flags={"save": mode != "declined", "show": False, "html": mode == "html"})
+    audit_file = next(results.rglob("run_audit.json"))
+    facts = json.loads(audit_file.read_text(encoding="utf-8"))
+    paths = facts["artifacts"]["paths"]
+    assert facts["run"]["status"] == "success" and facts["run"]["audit_status"] == "complete"
+    assert stale.relative_to(results).as_posix() not in paths
+    assert "CANARY" not in str(facts) and str(tmp_path) not in str(facts)
+    if mode in {"saved", "html"}:
+        report = next((results / "reports").rglob("complete_report.md"))
+        expected = {report.relative_to(results).as_posix()}
+        if mode == "html":
+            expected.add(report.with_suffix(".html").relative_to(results).as_posix())
+        assert set(paths) == expected
+    else:
+        assert paths == []
+    assert audit_file.with_suffix(".md").read_text(encoding="utf-8") == render_markdown(facts)
+    assert current_recovery_budget() is None
+
+
+def test_pr3_artifact_update_io_failure_preserves_terminal_facts(tmp_path, monkeypatch):
+    session = _begin(tmp_path)
+    final = session.finish(status="success", final_state={"final_trade_decision": "Rating: Buy"})
+    ended = final["run"]["ended_at"]
+    report = tmp_path / "reports/complete_report.md"
+    report.parent.mkdir()
+    report.write_text("private report body", encoding="utf-8")
+    monkeypatch.setattr(session, "_write", Mock(side_effect=OSError("CANARY audit failure")))
+    session.record_saved_reports([report])
+    assert session.final["run"]["status"] == "success" and session.final["run"]["ended_at"] == ended
+    assert session.audit_incomplete and session.final["run"]["audit_status"] == "incomplete"
+    assert "CANARY" not in str(session.final) and "private report body" not in str(session.final)
+    assert current_recovery_budget() is None

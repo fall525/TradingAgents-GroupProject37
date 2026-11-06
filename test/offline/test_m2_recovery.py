@@ -228,3 +228,78 @@ def test_t06_repeated_vendor_name_is_not_a_fallback_or_free_retry(monkeypatch):
             reliability_scope(RecoveryBudget(0)), fallback_recording_scope(records.append):
         assert router.route_to_vendor("get_stock_data").startswith("DATA_UNAVAILABLE:")
     assert primary.call_count == 1 and records == []
+
+
+@pytest.mark.parametrize("kind,category", [("Timeout", "timeout"), ("ConnectionError", "provider_unavailable")])
+@pytest.mark.parametrize("limit", [0, 2])
+def test_pr3_real_curl_types_preserve_category_and_configured_fallback(monkeypatch, kind, category, limit):
+    from curl_cffi.requests import exceptions
+
+    error = getattr(exceptions, kind)("CANARY transport body")
+    assert classify_error(error, component="test", operation="read").category.value == category
+    fetch, backup, records, events = Mock(side_effect=error), Mock(return_value="backup"), [], []
+    budget = RecoveryBudget(limit)
+    with _route(monkeypatch, {"yfinance": lambda: common.yf_retry(fetch), "alpha_vantage": backup}), \
+            reliability_scope(budget, events.append), fallback_recording_scope(records.append):
+        assert router.route_to_vendor("get_stock_data") == "backup"
+    assert fetch.call_count == 1 and backup.call_count == 1
+    assert budget.snapshot()["attempts_used"] == 0
+    assert len(records) == 1 and records[0]["reason_category"] == category
+    assert [event["category"] for event in events if event["kind"] == "failure"] == [category]
+    assert "CANARY" not in str(events)
+
+
+def test_pr3_unknown_curl_request_error_remains_fail_closed(monkeypatch):
+    from curl_cffi.requests.exceptions import RequestException
+
+    error = RequestException("CANARY unknown transport")
+    fetch, backup, records = Mock(side_effect=error), Mock(), []
+    budget = RecoveryBudget(3)
+    with _route(monkeypatch, {"yfinance": lambda: common.yf_retry(fetch), "alpha_vantage": backup}), \
+            reliability_scope(budget), fallback_recording_scope(records.append), pytest.raises(RequestException) as caught:
+        router.route_to_vendor("get_stock_data")
+    assert caught.value is error and classify_error(error, component="test", operation="read").category.value == "unknown"
+    assert fetch.call_count == 1 and backup.call_count == 0 and records == []
+    assert budget.snapshot()["attempts_used"] == 0
+
+
+@pytest.mark.parametrize("provider", ["yfinance", "alpha_vantage"])
+@pytest.mark.parametrize("limit", [0, 2])
+def test_pr3_real_rate_limits_keep_audit_category_and_bounded_single_fallback(monkeypatch, tmp_path, provider, limit):
+    from cli.audit import AuditSession
+    from cli.stats_handler import StatsCallbackHandler
+    from tradingagents.dataflows.vendors.alpha_vantage import common as alpha
+
+    monkeypatch.setattr(common.time, "sleep", lambda _: None)
+    if provider == "yfinance":
+        fetch = Mock(side_effect=YFRateLimitError())
+        def primary():
+            return common.yf_retry(fetch)
+        other = "alpha_vantage"
+    else:
+        monkeypatch.setattr(alpha, "get_api_key", lambda: "CANARY-key")
+        fetch = Mock(return_value=Mock(text='{"Information": "CANARY-key API rate limit exceeded. private-body"}'))
+        monkeypatch.setattr(alpha, "get_scrubbed", fetch)
+        def primary():
+            return alpha._make_api_request("TIME_SERIES_DAILY", {})
+        other = "yfinance"
+    backup = Mock(return_value="backup")
+    with _route(monkeypatch, {provider: primary, other: backup}):
+        session = AuditSession.begin(run_dir=tmp_path / "run", descriptor={"ticker": "AAPL", "trade_date": "2024-03-15"},
+                                     config={"results_dir": str(tmp_path), "app_retry_max_attempts": limit},
+                                     stats_handler=StatsCallbackHandler())
+        try:
+            assert router.route_to_vendor("get_stock_data") == "backup"
+        finally:
+            facts = session.finish(status="success", final_state={"final_trade_decision": "Rating: Buy"})
+    assert fetch.call_count == limit + 1 and backup.call_count == 1
+    reliability = facts["reliability"]
+    assert reliability["application_retry"]["attempts_used"] == limit
+    assert reliability["technical_fallback_count"] == 1
+    assert reliability["fallbacks"][0]["reason_category"] == "rate_limit"
+    expected = [{"category": "rate_limit", "component": "data_router", "operation": "get_stock_data",
+                 "count": 1 if provider == "yfinance" else limit + 1}]
+    if provider == "yfinance" and limit:
+        expected.append({"category": "rate_limit", "component": "data_router", "operation": "yahoo_read", "count": limit})
+    assert reliability["errors"] == expected
+    assert "CANARY" not in str(facts) and "private-body" not in str(facts)

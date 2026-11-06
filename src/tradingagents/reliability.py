@@ -44,6 +44,10 @@ class FailureInfo:
 # Qualified MRO identities avoid optional SDK imports and message-based guesses.
 # Subclasses of these known exceptions keep their parent's semantics.
 _KNOWN_TYPES = {
+    ("tradingagents.dataflows.vendors.alpha_vantage.common", "AlphaVantageAuthenticationError"): ErrorCategory.AUTHENTICATION,
+    ("tradingagents.dataflows.vendors.alpha_vantage.common", "AlphaVantageRateLimitError"): ErrorCategory.RATE_LIMIT,
+    ("tradingagents.dataflows.vendors.yahoo.common", "YahooRateLimitError"): ErrorCategory.RATE_LIMIT,
+    ("yfinance.exceptions", "YFRateLimitError"): ErrorCategory.RATE_LIMIT,
     ("tradingagents.dataflows.errors", "NoMarketDataError"): ErrorCategory.NO_DATA,
     ("tradingagents.dataflows.errors", "VendorUnavailableError"): ErrorCategory.PROVIDER_UNAVAILABLE,
     ("tradingagents.dataflows.errors", "VendorNotConfiguredError"): ErrorCategory.INVALID_INPUT,
@@ -65,6 +69,8 @@ for _module in ("openai", "anthropic"):
     }.items():
         _KNOWN_TYPES[(_module, _name)] = _category
 for _module, _names, _category in (
+    ("curl_cffi.requests.exceptions", ("Timeout",), ErrorCategory.TIMEOUT),
+    ("curl_cffi.requests.exceptions", ("ConnectionError",), ErrorCategory.PROVIDER_UNAVAILABLE),
     ("httpx", ("TimeoutException",), ErrorCategory.TIMEOUT),
     ("httpx", ("NetworkError", "RemoteProtocolError"), ErrorCategory.PROVIDER_UNAVAILABLE),
     ("requests.exceptions", ("Timeout",), ErrorCategory.TIMEOUT),

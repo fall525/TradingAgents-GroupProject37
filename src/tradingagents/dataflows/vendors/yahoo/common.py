@@ -54,6 +54,10 @@ def _answered_empty(exc: Exception) -> bool:
     return getattr(getattr(exc, "response", None), "status_code", None) == 404
 
 
+class YahooRateLimitError(VendorUnavailableError):
+    """Exhausted Yahoo rate limit, retaining legacy unavailable catch compatibility."""
+
+
 def yf_retry(func, max_retries=3, base_delay=2.0):
     """Execute a yfinance call with exponential backoff on rate limits.
 
@@ -71,7 +75,7 @@ def yf_retry(func, max_retries=3, base_delay=2.0):
         try:
             return func()
         except YFRateLimitError as exc:
-            failure = classify_error(VendorUnavailableError(), component="data_router", operation="yahoo_read")
+            failure = classify_error(exc, component="data_router", operation="yahoo_read")
             permit = request_scoped_retry(failure) if attempt < max_retries else None
             if permit is not None and permit.allowed:
                 record_failure(failure)
@@ -80,14 +84,16 @@ def yf_retry(func, max_retries=3, base_delay=2.0):
                 logger.warning(f"Yahoo Finance rate limited, retrying in {delay:.0f}s (attempt {attempt + 1}/{max_retries})")
                 time.sleep(delay)
             else:
-                raise VendorUnavailableError(
-                    f"Yahoo Finance rate limited after {attempt} retries: {exc}"
+                raise YahooRateLimitError(
+                    f"Yahoo Finance rate limited after {attempt} retries."
                 ) from exc
         except Exception as exc:
             if current_recovery_budget() is not None:
                 failure = classify_error(exc, component="data_router", operation="yahoo_read")
                 if failure.category in {ErrorCategory.UNKNOWN, ErrorCategory.SECURITY,
-                                        ErrorCategory.AUTHENTICATION, ErrorCategory.INVALID_INPUT}:
+                                        ErrorCategory.AUTHENTICATION, ErrorCategory.INVALID_INPUT,
+                                        ErrorCategory.TIMEOUT, ErrorCategory.RATE_LIMIT,
+                                        ErrorCategory.PROVIDER_UNAVAILABLE}:
                     # Real absence errors retain their established empty result.
                     if _answered_empty(exc):
                         return None

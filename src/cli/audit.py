@@ -147,17 +147,9 @@ class AuditSession:
                  else {"llm_calls": None, "total_tokens": None, "usage_status": "unknown",
                        "sdk_attempts": "not_available"})
         artifacts = []
-        base = Path(self.config.get("results_dir", self.run_dir.parent)).resolve()
-        candidates = [self.config.get("memory_log_path")]
-        candidates += list((self.run_dir.parent.parent / "reports").glob("*.md"))
-        for candidate in candidates:
-            if candidate is None:
-                continue
-            path = Path(candidate).resolve()
-            if path.is_file() and path.is_relative_to(base):
-                relative = path.relative_to(base).as_posix()
-                if public_label(relative) != "not_available":
-                    artifacts.append(relative)
+        relative = self._artifact_path(self.config.get("memory_log_path"))
+        if relative is not None:
+            artifacts.append(relative)
         state = final_state if isinstance(final_state, dict) else {}
         rating = run_rating(state) if state.get("final_trade_decision") else None
         return {
@@ -176,6 +168,38 @@ class AuditSession:
                        "has_final_decision": bool(state.get("final_trade_decision"))},
             "artifacts": {"base": "results_dir", "paths": sorted(set(artifacts))},
         }
+
+    def _artifact_path(self, candidate):
+        if candidate is None:
+            return None
+        base = Path(self.config.get("results_dir", self.run_dir.parent)).resolve()
+        path = Path(candidate).resolve()
+        if path.is_file() and path.is_relative_to(base):
+            relative = path.relative_to(base).as_posix()
+            if public_label(relative) != "not_available":
+                return relative
+        return None
+
+    def record_saved_reports(self, paths):
+        """Link explicit successful save results after finish; never scan old reports."""
+        if not self._finished or self.final is None:
+            return
+        try:
+            safe_paths = {relative for path in paths
+                          if (relative := self._artifact_path(path)) is not None}
+            if not safe_paths:
+                return
+            self.final["artifacts"]["paths"] = sorted(set(self.final["artifacts"]["paths"]) | safe_paths)
+            self._write("run_audit.md", render_markdown(self.final))
+            self._write("run_audit.json", self._json(self.final))
+        except Exception:
+            self.audit_incomplete = True
+            self.final["run"]["audit_status"] = "incomplete"
+            try:
+                self._write("run_audit.md", render_markdown(self.final))
+                self._write("run_audit.json", self._json(self.final))
+            except Exception:
+                pass
 
     @staticmethod
     def _json(facts):
