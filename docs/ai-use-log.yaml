@@ -554,3 +554,18 @@ entries:
       - "pytest test/offline/test_guardrails_currency.py -q -> 17 passed"
     human_review: "Reviewed by supervisor; import-order-only change, no test semantics changed."
     notes: "Root cause: a cached local ruff run masked the I001 that CI's fresh install caught. Future local verification uses ruff check --no-cache ."
+
+  - id: AIU-2026-11-06-001
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added invariant tests: social-to-sentiment key mapping and read-only keys, four-writer reducer keeps all keys, and render does not mutate the quality mapping."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 24 passed"
+    human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Verifies REQ-INV-005 and strengthens REQ-INV-006; no production change needed."

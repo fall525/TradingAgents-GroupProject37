@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from tradingagents.agents.state import AgentState, _merge_analyst_quality
 from tradingagents.graph.analyst_execution import AnalystNodeSpec
 from tradingagents.graph.setup import _analyst_graph
+from tradingagents.guardrails.render import render_quality_summary
 from tradingagents.guardrails.wrap import guard_analyst
 
 
@@ -378,3 +379,73 @@ def test_sentiment_prefetch_ledger_and_d2(monkeypatch):
     assert stocktwits and stocktwits[0]["outcome"] == "unavailable_placeholder"
     assert envelope["status"] == "partial"
     assert any(f["id"] == "D-2" for f in envelope["findings"])
+
+
+# ---------------------------------------------------------------------------
+# REQ-INV-005 (stable, read-only keys) and REQ-INV-006 (parallel merge).
+# ---------------------------------------------------------------------------
+
+ALLOWED_KEYS = {"market", "sentiment", "news", "fundamentals"}
+
+
+@pytest.mark.unit
+def test_quality_keys_are_stable_and_read_only():
+    """REQ-INV-005: social maps to sentiment; keys are allowed; render does not mutate."""
+
+    def node(state):
+        return {"sentiment_report": REPORT}
+
+    wrapped = guard_analyst(analyst="social", report_key="sentiment_report", node=node)
+    result = wrapped(_state())
+
+    quality = result["analyst_quality"]
+    assert "sentiment" in quality
+    assert set(quality) <= ALLOWED_KEYS
+
+    import copy
+
+    frozen = copy.deepcopy(quality)
+    render_quality_summary(result)
+    assert result["analyst_quality"] == frozen
+
+
+@pytest.mark.unit
+def test_four_analyst_writes_keep_all_keys():
+    """REQ-INV-006: four parallel-style writes all survive the reducer."""
+
+    def writer(key):
+        def node(state):
+            return {"analyst_quality": {key: {"status": "ok"}}}
+
+        return node
+
+    graph = StateGraph(AgentState)
+    for key in ("market", "sentiment", "news", "fundamentals"):
+        graph.add_node(key, writer(key))
+        graph.add_edge(START, key)
+        graph.add_edge(key, END)
+    compiled = graph.compile()
+
+    result = compiled.invoke({"messages": [AIMessage(content="go")]})
+    assert set(result["analyst_quality"]) == ALLOWED_KEYS
+
+
+@pytest.mark.unit
+def test_render_does_not_mutate_quality():
+    """REQ-INV-005: render reads but never mutates the analyst_quality mapping."""
+
+    import copy
+
+    state = {
+        "analyst_quality": {
+            "market": {
+                "analyst": "market",
+                "status": "ok",
+                "findings": [{"id": "D-2", "severity": "warn", "message": "m", "evidence": "e"}],
+            },
+            "news": {"analyst": "news", "status": "missing", "findings": []},
+        }
+    }
+    frozen = copy.deepcopy(state["analyst_quality"])
+    render_quality_summary(state)
+    assert state["analyst_quality"] == frozen

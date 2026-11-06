@@ -348,3 +348,15 @@
 - **Security & efficiency**: No credentials.
 - **Verdict**: APPROVE.
 - **Notes**: Use `ruff check --no-cache .` locally before commit to match CI.
+
+---
+
+## RM-2026-11-06-01 — INV-005/INV-006 integration tests
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (3 invariant tests).
+- **Spec alignment**: REQ-INV-005 (canonical keys, read-only render) and REQ-INV-006 (four writers keep all keys).
+- **Architecture alignment**: Uses the real `StateGraph(AgentState)` and wrapper; no production change.
+- **Code & test quality**: Social maps to sentiment; keys constrained to the allowed set; four-node reducer check; render mutation check. `ruff --no-cache` passes; 24 integration tests pass.
+- **Operational metadata**: AI-use log entry AIU-2026-11-06-001; trace matrix INV-005 marked verified.
+- **Security & efficiency**: No credentials; no runtime cost.
+- **Verdict**: APPROVE.

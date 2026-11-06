@@ -22,7 +22,7 @@
 | REQ-INV-002 | Export surface preserved | Analyst files, `turn.py` | `test_analyst_execution.py`, `test_structured_agents.py`, `test_post_screen.py`, `test_graph_end_to_end.py` | Import checks | approved |
 | REQ-INV-003 | Fail-closed exceptions | `guardrails/wrap.py` | `test/offline/test_guardrails_fail_closed.py`, `test_guardrails_integration.py` | Exception type propagation | verified |
 | REQ-INV-004 | render never raises | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Return type and empty-string behaviour | verified |
-| REQ-INV-005 | Quality keys stable and read-only | `guardrails/envelope.py` | `test/offline/test_guardrails_integration.py` | State key set | approved |
+| REQ-INV-005 | Quality keys stable and read-only | `guardrails/envelope.py`, `guardrails/render.py` | `test/offline/test_guardrails_integration.py` | State key set | verified |
 | REQ-INV-006 | Parallel merge | `agents/state.py`, `graph/setup.py` | `test/offline/test_guardrails_integration.py` | All four keys present | verified |
 | REQ-INV-007 | Missing data is not presented as healthy | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | UNKNOWN/RULES in the summary block | verified |
 | REQ-INV-008 | Rendered summary faithfully reflects the envelope | `guardrails/render.py` | `test/offline/test_guardrails_render_envelope.py` | Status/flags match the envelope | verified |
