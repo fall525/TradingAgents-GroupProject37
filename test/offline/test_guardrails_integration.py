@@ -449,3 +449,29 @@ def test_render_does_not_mutate_quality():
     frozen = copy.deepcopy(state["analyst_quality"])
     render_quality_summary(state)
     assert state["analyst_quality"] == frozen
+
+
+@pytest.mark.unit
+def test_checker_crash_is_fail_open(monkeypatch):
+    """P-AN-5: a crashing checker is caught and recorded as an info CHECK-ERROR finding."""
+    import tradingagents.guardrails.wrap as wrap_module
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("checker bug")
+
+    monkeypatch.setattr(wrap_module, "run_checks", boom)
+
+    def node(state):
+        return {"news_report": REPORT}
+
+    wrapped = wrap_module.guard_analyst(
+        analyst="news", report_key="news_report", node=node
+    )
+    result = wrapped(_state())
+
+    assert result["news_report"] == REPORT
+    assert "analyst_quality" in result
+    findings = result["analyst_quality"]["news"]["findings"]
+    check_errors = [f for f in findings if f["id"] == "CHECK-ERROR"]
+    assert check_errors, "expected a CHECK-ERROR finding"
+    assert check_errors[0]["severity"] == "info"

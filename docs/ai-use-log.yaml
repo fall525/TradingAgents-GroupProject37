@@ -569,3 +569,18 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> 24 passed"
     human_review: "Tests reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Verifies REQ-INV-005 and strengthens REQ-INV-006; no production change needed."
+
+  - id: AIU-2026-11-06-002
+    date: "2026-11-06"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a red test for P-AN-5: a crashing checker must be caught, the report and envelope preserved, and an info CHECK-ERROR finding recorded."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 24 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; policy/checker crash handling follows."
