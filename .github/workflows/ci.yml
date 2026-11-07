@@ -71,7 +71,14 @@ jobs:
 
       # D7 gate 2 (permission/security boundary) and the ADR rule for frozen paths.
       - name: Permission and frozen-path gate
-        run: python scripts/check_permissions.py --base "${BASE_REF:-HEAD^}"
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # Compare only this PR's contribution to the checked-out merge result.
+            permission_base_ref="$(git rev-parse HEAD^1)"
+          else
+            permission_base_ref="${BASE_REF:-HEAD^}"
+          fi
+          python scripts/check_permissions.py --base "$permission_base_ref"
 
       # D7 gate 5: regression suite.
       - name: Run offline tests

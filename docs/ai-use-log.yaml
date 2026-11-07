@@ -785,6 +785,7 @@ entries:
       - "check_test_approval.py --base 70fdc92 -> PASS"
     human_review: "Reviewed by supervisor; gate-only change, no runtime behaviour."
     notes: "Prevents a false failure when a PR contains a feat commit whose approved tests were merged in an earlier PR."
+
   - id: AIU-2026-11-07-001
     date: "2026-11-07"
     agent: "opencode"
@@ -805,3 +806,105 @@ entries:
       - "ruff check --no-cache src/tradingagents/portfolio_review test/offline/test_pm_approval.py -> All checks passed in OpenCode"
     human_review: "Supervisor requested the Stage 4 minimum implementation; OpenCode school-model review completed in the recorded session; final GitHub review is pending."
     notes: "This is the 11/9 minimum slice. Real Stage 3 handoff, account persistence, future review, memory feedback, and Portfolio Manager wiring remain scheduled follow-up work."
+
+
+  - id: AIU-2026-11-07-CI-001
+    date: '2026-11-07'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Fix the PR Permission Gate comparison base and allow distinct non-empty AI-use session references.
+    changed_paths:
+    - .github/workflows/ci.yml
+    - scripts/check_ai_use_log.py
+    - docs/ai-use-log.yaml
+    verification:
+    - 'Permission-base patch: 40 directed offline checks passed, including the real PR #3 false-positive reproduction and the no-ADR negative case.'
+    - 'Delivery validation: targeted AI-use log positive/negative cases, Permission Gate cases, YAML/Bash syntax, Python lint and git diff --check.'
+    human_review: 'Supervisor accepted the permission-base patch (Patch Review: PASS) and authorized this delivery; final PR merge remains pending human review.'
+  - id: AIU-2026-11-05-S5-001
+    date: '2026-11-05'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Implemented the Stage 5 M1 reliability foundation, timeout and fallback interfaces, and the targeted JSONDecodeError P0 fix following independent review.
+    changed_paths:
+    - src/tradingagents/reliability.py
+    - src/tradingagents/agents/structured.py
+    - src/tradingagents/default_config.py
+    - src/tradingagents/llm_clients/factory.py
+    - test/offline/test_m1_reliability.py
+    - test/offline/test_structured_agents.py
+    verification:
+    - 'Historical M1 P0 final targeted tests: 109 passed.'
+    - 'Historical M1 P0 full offline regression: 1326 passed, 3 skipped, 21 warnings, 99 subtests passed.'
+    - Historical Ruff and git diff --check passed. The supervisor approved M1-T01 through M1-T11 before implementation.
+    human_review: The supervisor confirmed independent review PASS and accepted the completed work; no new review was performed in this documentation update.
+  - id: AIU-2026-11-05-S5-002
+    date: '2026-11-05'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Implemented Stage 5 M2 CLI audit, four terminal outcomes, the shared recovery budget, and coordination of existing Yahoo and Reddit retries.
+    changed_paths:
+    - src/cli/audit.py
+    - src/cli/run.py
+    - src/cli/main.py
+    - src/cli/stats_handler.py
+    - src/tradingagents/reliability.py
+    - src/tradingagents/default_config.py
+    - src/tradingagents/dataflows/router.py
+    - src/tradingagents/dataflows/vendors/yahoo/common.py
+    - src/tradingagents/dataflows/vendors/reddit.py
+    - test/offline/test_m2_audit.py
+    - test/offline/test_m2_recovery.py
+    - test/offline/test_vendor_routing.py
+    - test/offline/test_cli_display.py
+    - test/offline/test_cli_no_console.py
+    verification:
+    - 'Historical M2 targeted tests: 47 passed.'
+    - 'Historical M2 full offline regression: 1373 passed, 3 skipped, 21 warnings, 99 subtests passed. Ruff and diff checks passed.'
+    - Independent review executed 206 tests, all passing. The supervisor approved M2-T01 through M2-T09 before implementation.
+    - After synchronization with the then-current master on 2026-11-06, the full offline regression reported 1468 passed, 3 skipped, and 99 subtests passed.
+    human_review: The supervisor confirmed independent review PASS and accepted the completed work; no new review was performed in this documentation update.
+  - id: AIU-2026-11-06-S5-001
+    date: '2026-11-06'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: 'Fixed PR #3 defects in Alpha Vantage authentication, curl_cffi transport classification, rate-limit classification, and saved-report audit linkage.'
+    changed_paths:
+    - src/cli/audit.py
+    - src/cli/run.py
+    - src/tradingagents/dataflows/vendors/alpha_vantage/common.py
+    - src/tradingagents/dataflows/vendors/yahoo/common.py
+    - src/tradingagents/reliability.py
+    - test/offline/test_alpha_vantage_hardening.py
+    - test/offline/test_m2_audit.py
+    - test/offline/test_m2_recovery.py
+    verification:
+    - Before the fixes, the added regression cases reported 15 failed and 2 passed; the original output was retained.
+    - 'Historical post-fix targeted and affected tests: 288 passed. Full offline regression: 1485 passed, 3 skipped, 21 warnings, 99 subtests passed.'
+    - Historical Ruff, git diff --check, and forward/reverse incremental patch checks passed. Independent review passed.
+    human_review: The supervisor confirmed independent review PASS and accepted the completed work; no new review was performed in this documentation update.
+  - id: AIU-2026-11-07-S5-001
+    date: '2026-11-07'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: 'Prepared PR #3 M1/M2 AI-use records, validated compatibility with the latest master and CI PR #5, and corrected one existing integration-test import-formatting error.'
+    changed_paths:
+    - docs/ai-use-log.yaml
+    - test/offline/test_guardrails_end_to_end.py
+    verification:
+    - 'Final local integration-snapshot offline regression: 1499 passed, 3 skipped, 21 warnings, 99 subtests passed.'
+    - Ruff passed for the integration snapshot and current workspace. Dependency, Python compilation, export-surface, requirements-schema, and CLI help checks passed. Schema validation used an existing Python environment with jsonschema already installed.
+    - The local AI-use log snapshot precheck passed with 52 entries; omitting this PR log change correctly failed the negative precheck. Permission, prompt, and test-approval snapshot prechecks passed.
+    - Only import layout was changed for an existing master integration-test Ruff I001 error; its AST was unchanged. Git diff checks passed. These are local pre-commit snapshot results, not a successful GitHub CI run.
+    human_review: The supervisor authorized documentation preparation and local validation. Commit, push, and merge remain pending explicit authorization.
+

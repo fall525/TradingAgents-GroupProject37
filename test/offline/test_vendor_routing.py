@@ -15,7 +15,7 @@ import tradingagents.dataflows.config as config_module
 import tradingagents.default_config as default_config
 from tradingagents.dataflows import router
 from tradingagents.dataflows.config import set_config
-from tradingagents.dataflows.errors import NoMarketDataError
+from tradingagents.dataflows.errors import NoMarketDataError, VendorUnavailableError
 
 
 def _reset_config():
@@ -76,12 +76,13 @@ class VendorRoutingTests(unittest.TestCase):
         # never said whether it has the symbol, so the answer is unavailable,
         # and the failure is in the logs.
         set_config({"data_vendors": {"core_stock_apis": "yfinance,alpha_vantage"}})
-        with self._route({"yfinance": _raises(ValueError("boom")), "alpha_vantage": _no_data}), \
+        with self._route({"yfinance": _raises(VendorUnavailableError("boom")), "alpha_vantage": _no_data}), \
                 self.assertLogs("tradingagents.dataflows.router", level="WARNING") as cm:
             result = router.route_to_vendor("get_stock_data", "AAPL", "2026-01-01", "2026-01-10")
         self.assertTrue(result.startswith("DATA_UNAVAILABLE"), result)
         joined = "\n".join(cm.output)
-        self.assertIn("boom", joined)            # the real error surfaced in logs
+        self.assertIn("could not serve", joined)  # safe error summary remains visible
+        self.assertNotIn("boom", joined)         # raw provider text is not logged
         self.assertIn("yfinance", joined)
 
     def test_unknown_configured_vendor_raises(self):
@@ -101,15 +102,15 @@ class VendorRoutingTests(unittest.TestCase):
         return mock.patch.dict(router.VENDOR_METHODS, {method: vendors}, clear=False)
 
     def test_optional_category_degrades_instead_of_raising(self):
-        # An optional enrichment vendor (FRED macro) that raises must NOT abort
-        # the run — the router returns a sentinel so the analysis proceeds.
+        # Explicit vendor unavailability still returns a data sentinel;
+        # invalid input and unknown runtime failures now propagate. The run — the router returns a sentinel so the analysis proceeds.
         set_config({"data_vendors": {"macro_data": "fred"}})
         with self._route_method(
-            "get_macro_indicators", {"fred": _raises(ValueError("FRED 400: bad series"))}
+            "get_macro_indicators", {"fred": _raises(VendorUnavailableError("FRED unavailable"))}
         ):
             result = router.route_to_vendor("get_macro_indicators", "cpi", "2026-01-01")
         self.assertIn("DATA_UNAVAILABLE", result)
-        self.assertIn("macro_data", result)
+        self.assertIn("get_macro_indicators", result)
 
     def test_core_category_still_raises_on_error(self):
         # A core category (single configured vendor) propagates the error so a
