@@ -789,7 +789,7 @@ entries:
   - id: AIU-2026-11-07-001
     date: "2026-11-07"
     agent: "opencode"
-    model: "cityucs/CS5351/DeepSeek-V4-Flash"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
     session: "ses_e4ca7ed1bffeJyAHMM1eiN4S9u"
     supervisor: "shizhongqi"
     task: "Added the Stage 4 11/9 minimum approval path on the dev/shizhongqi branch. The implementation records fixed account and price inputs, computes Rule-based Reference Q_ref, applies deterministic approval limits, and returns APPROVED, REVIEW_REQUIRED, or BLOCKED results."
