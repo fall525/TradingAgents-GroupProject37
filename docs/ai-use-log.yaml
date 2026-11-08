@@ -897,7 +897,7 @@ entries:
     model: cityu/CS5351/DeepSeek-V4-Flash
     session: ses_e6d33c50affesSjrDTepP1U84N
     supervisor: guoleilei
-    task: Implemented the read-only BAS-001 baseline aggregator, candidate comparison, deterministic artifacts, six-case manifest template, and offline CLI.
+    task: Implemented the read-only BAS-001 aggregator and comparison CLI, corrected unknown usage coverage, and added seed preflight to reject pre-existing case keys before collection.
     changed_paths:
     - src/tradingagents/baseline.py
     - src/cli/main.py
@@ -914,6 +914,9 @@ entries:
     - '2026-11-08 M3-D2: Added a read-only seed preflight for each batch and the baseline --check-seed CLI option.'
     - The real memory log API reproduced duplicate suppression after settlement. All eight preflight tests were written first and passed after implementation, including overlap rejection, clean input, malformed input, and CLI exit behavior.
     - 'M3-D2 local verification: 163 focused and related tests passed. Full offline regression: 1521 passed, 3 skipped, 21 warnings, 99 subtests passed. Ruff, Git diff checks, and a CLI smoke test using the development checkout passed.'
+    - The reviewed source was frozen locally before collection. The seed preflight verified the initial log, manifest checksum, and imports from the frozen checkout without contacting providers.
+    - The supervisor ran the live collection. Subsequent assistance inspected local evidence and produced the offline aggregation from the existing run records.
+    - 'PR preparation on the frozen development checkout: 1521 offline tests passed, 3 skipped, 99 subtests passed. Ruff passed.'
     human_review: The supervisor approved M3-T01 through M3-T10 before implementation on 2026-11-07 and confirmed that M3-C, M3-D1, and M3-D2 passed independent acceptance before authorizing the local source freeze.
 
   - id: AIU-2026-11-07-S5-001
