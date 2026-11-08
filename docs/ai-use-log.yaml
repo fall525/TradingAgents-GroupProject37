@@ -891,6 +891,31 @@ entries:
     - 'Historical post-fix targeted and affected tests: 288 passed. Full offline regression: 1485 passed, 3 skipped, 21 warnings, 99 subtests passed.'
     - Historical Ruff, git diff --check, and forward/reverse incremental patch checks passed. Independent review passed.
     human_review: The supervisor confirmed independent review PASS and accepted the completed work; no new review was performed in this documentation update.
+  - id: AIU-2026-11-07-S5-002
+    date: '2026-11-07'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Implemented the read-only BAS-001 baseline aggregator, candidate comparison, deterministic artifacts, six-case manifest template, and offline CLI.
+    changed_paths:
+    - src/tradingagents/baseline.py
+    - src/cli/main.py
+    - test/offline/test_baseline.py
+    - examples/baseline_manifest.json
+    - docs/ai-use-log.yaml
+    verification:
+    - The approved M3-T01 through M3-T10 tests were written first. Collection failed before the baseline module existed.
+    - 'M3-T01 through M3-T10: 10 passed. Full offline regression: 1509 passed, 3 skipped, 21 warnings, 99 subtests passed.'
+    - Ruff passed. The installed baseline CLI produced all three artifacts in both aggregation and comparison modes using synthetic inputs.
+    - '2026-11-08 M3-D1: Distinguished unknown LLM call counts from observed zero in batch usage coverage while preserving known call and token subtotals.'
+    - A terminal M2 audit without a stats snapshot reproduced 100% coverage before the fix. All four focused cases passed after the fix, including known zero, full and partial coverage. CSV and Markdown comparison checks passed.
+    - 'M3-D1 local verification: 76 focused and related tests passed. Full offline regression: 1513 passed, 3 skipped, 21 warnings, 99 subtests passed. Ruff and Git diff checks passed.'
+    - '2026-11-08 M3-D2: Added a read-only seed preflight for each batch and the baseline --check-seed CLI option.'
+    - The real memory log API reproduced duplicate suppression after settlement. All eight preflight tests were written first and passed after implementation, including overlap rejection, clean input, malformed input, and CLI exit behavior.
+    - 'M3-D2 local verification: 163 focused and related tests passed. Full offline regression: 1521 passed, 3 skipped, 21 warnings, 99 subtests passed. Ruff, Git diff checks, and a CLI smoke test using the development checkout passed.'
+    human_review: The supervisor approved M3-T01 through M3-T10 before implementation on 2026-11-07 and confirmed that M3-C, M3-D1, and M3-D2 passed independent acceptance before authorizing the local source freeze.
+
   - id: AIU-2026-11-07-S5-001
     date: '2026-11-07'
     agent: opencode

@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "batch_id": "baseline-template",
+  "git_commit": null,
+  "config": {
+    "asset_type": "stock",
+    "analysts": [
+      "market",
+      "social",
+      "news",
+      "fundamentals"
+    ],
+    "research_rounds": 1,
+    "risk_rounds": 1,
+    "holding_period_trading_days": 5,
+    "benchmark": "SPY",
+    "provider": null,
+    "model": null,
+    "vendor": null,
+    "language": null,
+    "llm_max_retries": null,
+    "llm_timeout_seconds": null,
+    "checkpoint_policy": null,
+    "decision_log_seed": null
+  },
+  "decision_log": "decision_log.md",
+  "cases": [
+    {
+      "case_id": "AAPL_2024-03-15",
+      "ticker": "AAPL",
+      "trade_date": "2024-03-15",
+      "audit_path": null,
+      "run_id": null
+    },
+    {
+      "case_id": "AAPL_2024-09-16",
+      "ticker": "AAPL",
+      "trade_date": "2024-09-16",
+      "audit_path": null,
+      "run_id": null
+    },
+    {
+      "case_id": "GOOGL_2024-03-15",
+      "ticker": "GOOGL",
+      "trade_date": "2024-03-15",
+      "audit_path": null,
+      "run_id": null
+    },
+    {
+      "case_id": "GOOGL_2024-09-16",
+      "ticker": "GOOGL",
+      "trade_date": "2024-09-16",
+      "audit_path": null,
+      "run_id": null
+    },
+    {
+      "case_id": "AMZN_2024-03-15",
+      "ticker": "AMZN",
+      "trade_date": "2024-03-15",
+      "audit_path": null,
+      "run_id": null
+    },
+    {
+      "case_id": "AMZN_2024-09-16",
+      "ticker": "AMZN",
+      "trade_date": "2024-09-16",
+      "audit_path": null,
+      "run_id": null
+    }
+  ]
+}
