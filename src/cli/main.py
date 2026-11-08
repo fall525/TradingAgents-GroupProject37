@@ -1,4 +1,6 @@
 import sys
+from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -164,6 +166,49 @@ def backtest(
         console.print(f"[yellow]failed:[/yellow] {ticker} {date}: {reason}")
     for ticker, reason in result.settlement_failures:
         console.print(f"[yellow]unsettled:[/yellow] {ticker}: {reason}")
+
+
+
+@app.command()
+def baseline(
+    manifest: Annotated[Path, typer.Argument(help="Frozen experiment manifest JSON")],
+    candidate: Annotated[Path | None, typer.Option("--candidate", help="Candidate manifest JSON")] = None,
+    output_dir: Annotated[Path | None, typer.Option("--output-dir", help="Artifact directory")] = None,
+    check_seed: Annotated[bool, typer.Option(
+        "--check-seed", help="Check the initial decision log once before collecting the batch",
+    )] = False,
+):
+    """Check a batch seed, or aggregate and compare recorded runs offline."""
+    from tradingagents.baseline import (
+        OUTPUT_NAMES,
+        aggregate_baseline,
+        check_baseline_seed,
+        compare_baselines,
+    )
+
+    destination = output_dir if output_dir is not None else manifest.parent / (
+        "baseline_comparison" if candidate is not None else "baseline_output"
+    )
+    try:
+        if check_seed:
+            if candidate is not None or output_dir is not None:
+                raise ValueError("Use --check-seed on one manifest at a time, without --candidate or --output-dir.")
+            check_baseline_seed(manifest)
+            typer.echo("Seed preflight passed.")
+            return
+        if candidate is None:
+            aggregate_baseline(manifest, output_dir=destination)
+        else:
+            compare_baselines(manifest, candidate, output_dir=destination)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from None
+    except OSError:
+        typer.echo("Cannot read or write baseline artifacts.", err=True)
+        raise typer.Exit(code=1) from None
+
+    for name in OUTPUT_NAMES:
+        typer.echo(str(destination / name))
 
 
 if __name__ == "__main__":
