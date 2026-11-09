@@ -17,7 +17,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from pydantic import ValidationError
+from langchain_core.exceptions import OutputParserException
 
 from tradingagents.agents.managers.research_manager import (
     ResearchPlanValidationError,
@@ -25,6 +25,7 @@ from tradingagents.agents.managers.research_manager import (
 )
 from tradingagents.agents.schemas import PortfolioRating, ResearchPlan
 from tradingagents.dataflows.config import run_config
+from tradingagents.reliability import fallback_recording_scope
 
 ANALYST_REPORTS = {
     "market_report": (
@@ -138,24 +139,25 @@ def test_blank_structured_field_is_rejected_at_the_boundary(field):
 
 
 @pytest.mark.unit
-def test_rating_outside_the_five_tiers_is_rejected_at_the_boundary():
-    """An invalid rating never parses; the boundary surfaces it instead of defaulting to Hold."""
+def test_rating_outside_the_five_tiers_is_a_parse_miss_then_switches_to_text():
+    """An invalid rating fails the schema (a known parse miss); the second call is text,
+    and the text rating is what decides — never a substituted Hold."""
     unknown = MagicMock()
 
     def raise_validation_error(_prompt):
-        try:
-            ResearchPlan(recommendation="Strong Buy", rationale="r", strategic_actions="a")
-        except ValidationError as exc:
-            raise exc
+        ResearchPlan(recommendation="Strong Buy", rationale="r", strategic_actions="a")
 
     unknown.invoke.side_effect = raise_validation_error
     llm = MagicMock()
     llm.with_structured_output.return_value = unknown
+    llm.invoke.return_value = MagicMock(content=VALID_TEXT)
 
-    with run_config({"research_enabled": True}), pytest.raises(ValidationError):
-        create_research_manager(llm)(_state())
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
 
-    llm.invoke.assert_not_called()
+    assert "**Recommendation**: Overweight" in result["investment_plan"]
+    assert unknown.invoke.call_count == 1
+    llm.invoke.assert_called_once()
 
 
 @pytest.mark.unit
@@ -355,3 +357,125 @@ def test_timeout_during_repair_propagates_unchanged():
 
     assert caught.value is timeout
     assert llm.with_structured_output.return_value.invoke.call_count == 2
+
+
+# ---------------------------------------------------------------------------
+# Known structured parse miss: one switch to text within the two-call budget
+# ---------------------------------------------------------------------------
+
+
+def _parse_miss_model(*, text: str) -> MagicMock:
+    """Structured call raises a known parse failure; the plain-text call answers."""
+    structured = MagicMock()
+    structured.invoke.side_effect = OutputParserException("could not parse structured output")
+    llm = MagicMock()
+    llm.with_structured_output.return_value = structured
+    llm.invoke.return_value = MagicMock(content=text)
+    return llm
+
+
+@pytest.mark.unit
+def test_structured_parse_failure_then_valid_text_switches_once():
+    """A parse miss uses the second call on text, records one switch, and yields a plan."""
+    llm = _parse_miss_model(text=VALID_TEXT)
+    records = []
+
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append):
+        result = create_research_manager(llm)(_state())
+
+    assert "**Recommendation**: Overweight" in result["investment_plan"]
+    assert llm.with_structured_output.return_value.invoke.call_count == 1
+    assert llm.invoke.call_count == 1
+    assert len(records) == 1
+    assert records[0]["from_target"] == "structured"
+    assert records[0]["to_target"] == "free_text"
+    assert records[0]["reason_category"] == "schema_parse"
+
+
+@pytest.mark.unit
+def test_structured_parse_failure_then_invalid_text_is_not_repaired_again():
+    """After the switch, bad text fails without a third call (no repair after a text call)."""
+    invalid = "**Recommendation**: Overweight\n\n**Strategic Actions**: go\n"  # no Rationale
+    llm = _parse_miss_model(text=invalid)
+    records = []
+
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append), \
+            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
+        create_research_manager(llm)(_state())
+
+    assert llm.with_structured_output.return_value.invoke.call_count == 1
+    assert llm.invoke.call_count == 1
+    assert len(records) == 1
+
+
+@pytest.mark.unit
+def test_structured_timeout_does_not_switch_to_text():
+    """A timeout is a runtime failure, not a parse miss: it propagates, no text call."""
+    timeout = TimeoutError("structured timed out")
+    structured = MagicMock()
+    structured.invoke.side_effect = timeout
+    llm = MagicMock()
+    llm.with_structured_output.return_value = structured
+    records = []
+
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append), \
+            pytest.raises(TimeoutError) as caught:
+        create_research_manager(llm)(_state())
+
+    assert caught.value is timeout
+    assert structured.invoke.call_count == 1
+    llm.invoke.assert_not_called()
+    assert records == []
+
+
+# ---------------------------------------------------------------------------
+# Remaining two-call-budget edge cases
+# ---------------------------------------------------------------------------
+
+
+def _text_sequence_model(*texts: str) -> MagicMock:
+    """A provider lacking structured output that answers in text from ``texts`` in order."""
+    llm = MagicMock()
+    llm.with_structured_output.side_effect = NotImplementedError("provider unsupported")
+    llm.invoke.side_effect = [MagicMock(content=t) for t in texts]
+    return llm
+
+
+@pytest.mark.unit
+def test_first_text_reply_invalid_then_valid_repair_records_switch_once():
+    """Without structured support, bad first text gets one text repair; switch recorded once."""
+    invalid = "**Recommendation**: Overweight\n\n**Strategic Actions**: go\n"  # no Rationale
+    llm = _text_sequence_model(invalid, VALID_TEXT)
+    records = []
+
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append):
+        result = create_research_manager(llm)(_state())
+
+    assert "**Recommendation**: Overweight" in result["investment_plan"]
+    assert llm.invoke.call_count == 2
+    assert len(records) == 1
+    assert records[0]["reason_category"] == "structured_unsupported"
+    assert records[0]["from_target"] == "structured"
+    assert records[0]["to_target"] == "free_text"
+
+
+@pytest.mark.unit
+def test_blank_structured_reply_then_structured_parse_failure_raises_before_render():
+    """A content failure repaired into a parse miss spends the budget and raises, no text switch."""
+    broken = _cacheable_plan().model_copy(update={"rationale": "   "})
+    structured = MagicMock()
+    structured.invoke.side_effect = [
+        broken,
+        OutputParserException("could not parse structured output"),
+    ]
+    llm = MagicMock()
+    llm.with_structured_output.return_value = structured
+    records = []
+
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append), \
+            pytest.raises(ResearchPlanValidationError, match="budget is exhausted"):
+        create_research_manager(llm)(_state())
+
+    assert structured.invoke.call_count == 2
+    llm.invoke.assert_not_called()
+    assert records == []
