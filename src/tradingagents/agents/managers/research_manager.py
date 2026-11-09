@@ -81,6 +81,34 @@ def _parse_research_text(text: str) -> ResearchPlan:
     return plan
 
 
+def _invoke_plan(structured_llm, llm, prompt: str) -> ResearchPlan:
+    """Produce and content-validate one plan on the selected output route.
+
+    A native structured reply is used when the provider supports it; otherwise
+    the plain-text reply is parsed and its section contract enforced. Content
+    failures raise ``ResearchPlanValidationError``; runtime errors (e.g. a
+    provider timeout) propagate unchanged.
+    """
+    if structured_llm is not None:
+        plan = structured_llm.invoke(prompt)
+    else:
+        plan = _parse_research_text(llm.invoke(prompt).content)
+    _validate_research_plan(plan)
+    return plan
+
+
+def _repair_prompt(prompt: str, problem: str) -> str:
+    """The original research prompt plus the specific validation failure to fix."""
+    return f"""{prompt}
+
+---
+
+**Your previous reply failed validation:** {problem}
+
+Rewrite the complete investment plan. Keep the same research evidence and the
+required section order, and correct the problem above."""
+
+
 def create_research_manager(llm):
     structured_llm = bind_structured(llm, ResearchPlan, "Research Manager")
 
@@ -124,14 +152,15 @@ Write these sections, in this order, starting with the recommendation on its own
             # Opt-in path: prefer the model's native structured reply and validate
             # its content at this boundary. When the provider explicitly lacks
             # structured support, fall back to plain text on this same first call
-            # and validate the text's section contract instead. There is
-            # deliberately no second request and no substituted rating; a
-            # provider timeout or other runtime error propagates unchanged.
-            if structured_llm is not None:
-                plan = structured_llm.invoke(prompt)
-            else:
-                plan = _parse_research_text(llm.invoke(prompt).content)
-            _validate_research_plan(plan)
+            # and validate the text's section contract instead. A reply that
+            # fails content validation earns exactly one repair request on the
+            # same route; there is no third call and no substituted rating. A
+            # provider timeout or other runtime error from either call
+            # propagates unchanged.
+            try:
+                plan = _invoke_plan(structured_llm, llm, prompt)
+            except ResearchPlanValidationError as failure:
+                plan = _invoke_plan(structured_llm, llm, _repair_prompt(prompt, str(failure)))
             investment_plan = render_research_plan(plan)
         else:
             investment_plan = invoke_structured_or_freetext(

@@ -288,3 +288,70 @@ def test_blank_text_body_is_rejected(field):
     with run_config({"research_enabled": True}), \
             pytest.raises(ResearchPlanValidationError, match=field.replace("_", " ")):
         create_research_manager(llm)(_state())
+
+
+# ---------------------------------------------------------------------------
+# One repair request when a reply fails content validation
+# ---------------------------------------------------------------------------
+
+
+def _sequence_model(*replies) -> MagicMock:
+    """A structured-capable model that answers with ``replies`` in order."""
+    structured = MagicMock()
+    structured.invoke.side_effect = list(replies)
+    llm = MagicMock()
+    llm.with_structured_output.return_value = structured
+    return llm
+
+
+@pytest.mark.unit
+def test_a_missing_rationale_is_repaired_in_exactly_two_calls():
+    """A blank Rationale earns one repair on the same route; the second reply is valid."""
+    broken = _cacheable_plan().model_copy(update={"rationale": "   "})
+    valid = _cacheable_plan()
+    llm = _sequence_model(broken, valid)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    assert result["investment_plan"] == (
+        "**Recommendation**: Overweight\n"
+        "\n"
+        "**Rationale**: Bull case is stronger: demand and margin expansion dominate.\n"
+        "\n"
+        "**Strategic Actions**: Scale in over two weeks to a standard allocation; "
+        "reassess on capex news."
+    )
+    structured = llm.with_structured_output.return_value
+    assert structured.invoke.call_count == 2
+    # The repair keeps the original research input and names the specific problem.
+    repair_prompt = structured.invoke.call_args_list[1].args[0]
+    assert "Debate History" in repair_prompt
+    assert "rationale is blank" in repair_prompt
+
+
+@pytest.mark.unit
+def test_timeout_on_the_first_call_propagates_without_a_repair():
+    """A runtime error on the first call is not a content failure: it surfaces unchanged."""
+    timeout = TimeoutError("request timed out")
+    llm = _sequence_model(timeout)
+
+    with run_config({"research_enabled": True}), pytest.raises(TimeoutError) as caught:
+        create_research_manager(llm)(_state())
+
+    assert caught.value is timeout
+    assert llm.with_structured_output.return_value.invoke.call_count == 1
+
+
+@pytest.mark.unit
+def test_timeout_during_repair_propagates_unchanged():
+    """A runtime error on the repair call also surfaces unchanged; no third call."""
+    broken = _cacheable_plan().model_copy(update={"rationale": "   "})
+    timeout = TimeoutError("repair timed out")
+    llm = _sequence_model(broken, timeout)
+
+    with run_config({"research_enabled": True}), pytest.raises(TimeoutError) as caught:
+        create_research_manager(llm)(_state())
+
+    assert caught.value is timeout
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
