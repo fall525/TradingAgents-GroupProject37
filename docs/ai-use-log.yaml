@@ -936,3 +936,21 @@ entries:
     - Only import layout was changed for an existing master integration-test Ruff I001 error; its AST was unchanged. Git diff checks passed. These are local pre-commit snapshot results, not a successful GitHub CI run.
     human_review: The supervisor authorized documentation preparation and local validation. Commit, push, and merge remain pending explicit authorization.
 
+
+  - id: AIU-2026-11-09-S2-001
+    date: "2026-11-09"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e41ebff8effeRwwUyQhDx8zkux"
+    supervisor: "dengrui"
+    task: "Implemented the Stage 2 11/9 Research Manager minimum on dev/dengrui in five increments: structured and plain-text plan validation, one content repair, a two-call budget with single technical fallback accounting, and programmatic Hold after two content failures. Preserved the investment_plan string contract and runtime exception propagation."
+    changed_paths:
+      - "src/tradingagents/agents/managers/research_manager.py"
+      - "test/offline/test_research_enabled.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed."
+      - "python -m pytest test/offline/test_research_enabled.py -q -> 28 passed."
+      - "python -m pytest test/offline -q -> 1534 passed, 21 warnings, 99 subtests passed."
+      - "Independent offline smoke check with fixed reports and Fake LLMs: normal plan in one Manager call, successful repair in two, programmatic Hold in two, and original timeout propagation on either call."
+    human_review: "Supervisor reviewed the implementation and requested fixes for the retry limit and two missed Hold cases. Supervisor committed the changes after local checks passed. GitHub review is pending."
+    notes: "The five implementation increments are recorded in one OpenCode session exported as pr1.md. Stage 1 quality integration is a separate handoff."
