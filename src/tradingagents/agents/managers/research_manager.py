@@ -2,13 +2,213 @@
 
 from __future__ import annotations
 
+import re
+
+from pydantic import ValidationError
+
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
-from tradingagents.agents.schemas import ResearchPlan, render_research_plan
+from tradingagents.agents.schemas import PortfolioRating, ResearchPlan, render_research_plan
 from tradingagents.agents.structured import (
     NO_EXTERNAL_TOOLS,
     bind_structured,
+    invoke_structured,
     invoke_structured_or_freetext,
 )
+from tradingagents.dataflows.config import get_config
+from tradingagents.reliability import ErrorCategory, record_fallback
+
+
+# Content-validation failure for the opt-in (``research_enabled``) path. Raised
+# when the model's reply does not carry a usable plan; the node surfaces it
+# instead of issuing another request, switching to free text, or substituting a
+# rating.
+class ResearchPlanValidationError(ValueError):
+    """The Research Manager's reply failed content validation."""
+
+
+# The three labelled sections the plan is written in, in the required order.
+_SECTION_LABELS = ("Recommendation", "Rationale", "Strategic Actions")
+_SECTION_RE = re.compile(
+    r"^[ \t]*(?:\*\*)?(Recommendation|Rationale|Strategic Actions)(?:\*\*)?[ \t]*:[ \t]*",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _validate_research_plan(plan: ResearchPlan) -> None:
+    """Require a non-blank rationale and strategic actions on a parsed plan.
+
+    The rating is enforced by the schema's enum during parsing; this checks the
+    free-text fields, which the schema accepts as empty strings.
+    """
+    if not (plan.rationale or "").strip():
+        raise ResearchPlanValidationError("Research Manager rationale is blank")
+    if not (plan.strategic_actions or "").strip():
+        raise ResearchPlanValidationError("Research Manager strategic actions are blank")
+
+
+def _parse_research_text(text: str) -> ResearchPlan:
+    """Parse a plain-text plan into a ``ResearchPlan``, enforcing the section contract.
+
+    The reply must carry exactly one ``Recommendation``, ``Rationale`` and
+    ``Strategic Actions`` heading, in that order. Bodies may span multiple lines
+    and run until the next heading or the end of the reply. The parsed fields go
+    through the same schema and content validator as a native structured reply.
+    """
+    matches = list(_SECTION_RE.finditer(text or ""))
+    labels = [m.group(1).title() for m in matches]
+    expected = list(_SECTION_LABELS)
+    if labels != expected:
+        raise ResearchPlanValidationError(
+            f"Research Manager reply must have exactly one each of "
+            f"{', '.join(_SECTION_LABELS)} in that order; found {labels or 'none'}"
+        )
+
+    bodies = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        bodies.append(text[match.end():end].strip())
+    recommendation, rationale, strategic_actions = bodies
+
+    try:
+        plan = ResearchPlan(
+            recommendation=recommendation,
+            rationale=rationale,
+            strategic_actions=strategic_actions,
+        )
+    except ValidationError as exc:
+        raise ResearchPlanValidationError(
+            f"Research Manager reply has an invalid recommendation: {recommendation!r}"
+        ) from exc
+    _validate_research_plan(plan)
+    return plan
+
+
+def _validate_structured_reply(structured_llm, prompt: str) -> ResearchPlan | None:
+    """One native structured call; a known parse miss returns None, runtime errors raise.
+
+    Uses ``invoke_structured`` so a schema-parse failure is the eligible technical
+    miss that may switch to text, while a timeout or other runtime failure
+    propagates unchanged.
+    """
+    plan = invoke_structured(structured_llm, prompt, "Research Manager")
+    if plan is not None:
+        _validate_research_plan(plan)
+    return plan
+
+
+def _validate_text_reply(llm, prompt: str) -> ResearchPlan:
+    """One plain-text call, parsed and validated against the section contract."""
+    return _parse_research_text(llm.invoke(prompt).content)
+
+
+def _repair_prompt(prompt: str, problem: str) -> str:
+    """The original research prompt plus the specific validation failure to fix."""
+    return f"""{prompt}
+
+---
+
+**Your previous reply failed validation:** {problem}
+
+Rewrite the complete investment plan. Keep the same research evidence and the
+required section order, and correct the problem above."""
+
+
+def _programmatic_hold(failure: ResearchPlanValidationError) -> ResearchPlan:
+    """A Hold built after both model replies failed content validation.
+
+    It uses no model call and records no technical fallback: the run is told, in
+    the plan itself, that both replies were unusable and when to reassess. A
+    valid model-generated Hold is never routed here and keeps its own rationale.
+    """
+    return ResearchPlan(
+        recommendation=PortfolioRating.HOLD,
+        rationale=(
+            "The Research Manager's plan could not be validated, so no directional "
+            f"call is justified this round. Validation failure: {failure}."
+        ),
+        strategic_actions=(
+            "Maintain the current position until a valid investment plan can be "
+            "produced. Reassess once a clear bull/bear case can be established from "
+            "the analyst reports and the debate."
+        ),
+    )
+
+
+def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: bool) -> ResearchPlan:
+    """Produce a validated plan within a two-call budget.
+
+    When the provider lacks structured support entirely, the text route is
+    selected: the eligible structured_unsupported switch is recorded once, and the
+    first text reply gets one same-route repair if it fails content validation
+    (the repair records nothing further). Otherwise the first call is native
+    structured:
+
+    - a valid reply is returned;
+    - a content-validation failure earns one repair on the same structured route;
+      if that repair returns no parseable plan (a parse miss) both calls are spent
+      without a usable plan and a programmatic Hold is returned;
+    - a known schema-parse failure is a technical miss: the second call switches
+      once to plain text, and that text is validated; if the text is also invalid
+      both calls are spent and a programmatic Hold is returned.
+
+    A timeout or other runtime failure from either call propagates unchanged and
+    never switches to text.
+    """
+    if enabled_without_structured:
+        # Selecting text because the provider cannot serve structured output.
+        record_fallback(
+            component="Research Manager",
+            operation="invoke_structured_or_freetext",
+            from_target="structured",
+            to_target="free_text",
+            reason_category=ErrorCategory.STRUCTURED_UNSUPPORTED,
+            guarantee_degraded=True,
+        )
+        try:
+            return _validate_text_reply(llm, prompt)
+        except ResearchPlanValidationError as failure:
+            # One same-route text repair; the switch is already recorded above.
+            try:
+                return _validate_text_reply(llm, _repair_prompt(prompt, str(failure)))
+            except ResearchPlanValidationError as repair_failure:
+                # Both text replies failed content validation: a programmatic Hold
+                # adds no model call and no fallback record.
+                return _programmatic_hold(repair_failure)
+
+    try:
+        plan = _validate_structured_reply(structured_llm, prompt)
+    except ResearchPlanValidationError as failure:
+        # Content failure: one repair on the same structured route. A parse miss on
+        # the repair spends the budget without a usable plan, so a programmatic
+        # Hold is returned (no third call, no text switch, no fallback record).
+        try:
+            repaired = _validate_structured_reply(structured_llm, _repair_prompt(prompt, str(failure)))
+        except ResearchPlanValidationError as repair_failure:
+            # Both structured replies failed content validation: programmatic Hold.
+            return _programmatic_hold(repair_failure)
+        if repaired is None:
+            return _programmatic_hold(failure)
+        return repaired
+
+    if plan is not None:
+        return plan
+
+    # Known schema-parse miss: this is the second and final call. Record the
+    # eligible structured -> free-text switch once, then validate the text. If the
+    # text is also invalid, both calls are spent and a programmatic Hold is
+    # returned (the switch is still recorded once).
+    record_fallback(
+        component="Research Manager",
+        operation="invoke_structured_or_freetext",
+        from_target="structured",
+        to_target="free_text",
+        reason_category=ErrorCategory.SCHEMA_PARSE,
+        guarantee_degraded=True,
+    )
+    try:
+        return _validate_text_reply(llm, prompt)
+    except ResearchPlanValidationError as failure:
+        return _programmatic_hold(failure)
 
 
 def create_research_manager(llm):
@@ -50,13 +250,26 @@ Write these sections, in this order, starting with the recommendation on its own
 
 {NO_EXTERNAL_TOOLS}""" + get_language_instruction()
 
-        investment_plan = invoke_structured_or_freetext(
-            structured_llm,
-            llm,
-            prompt,
-            render_research_plan,
-            "Research Manager",
-        )
+        if get_config().get("research_enabled", False):
+            # Opt-in path: prefer the model's native structured reply and validate
+            # its content at this boundary. A provider that explicitly lacks
+            # structured support uses plain text on the first call. Within a
+            # two-call budget, a content failure earns one repair on the same
+            # route and a known schema-parse miss switches once to text (recorded
+            # as the eligible technical switch); a text call is never repaired.
+            # There is no third call and no substituted rating. A provider
+            # timeout or other runtime error from either call propagates
+            # unchanged and never switches to text.
+            plan = _produce_plan(structured_llm, llm, prompt, structured_llm is None)
+            investment_plan = render_research_plan(plan)
+        else:
+            investment_plan = invoke_structured_or_freetext(
+                structured_llm,
+                llm,
+                prompt,
+                render_research_plan,
+                "Research Manager",
+            )
 
         new_investment_debate_state = {
             "history": investment_debate_state.get("history", ""),
