@@ -438,3 +438,54 @@ def test_invalid_severity_string_without_error_is_unverified():
     for name, prompt in prompts.items():
         assert NEWS_TEXT not in prompt, f"{name} leaked unverified report text"
         assert "unverified" in prompt.lower(), f"{name} missing unverified marker"
+
+
+# --- 11. Step 2: real Stage 1 summary appended to enhanced prompts ---------
+
+
+@pytest.mark.unit
+def test_stage1_summary_appears_once_when_applicable():
+    """A non-empty render_quality_summary block is appended to both prompts once."""
+    from tradingagents.guardrails import render_quality_summary
+
+    quality = _all_ok_quality()
+    quality["sentiment"] = _envelope("sentiment", "partial")
+    state = _state(quality)
+    summary = render_quality_summary(state)
+    assert summary, "fixture must produce a non-empty Stage 1 summary"
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert prompt.count(summary) == 1, f"{name} summary count != 1"
+        assert summary in prompt, f"{name} missing real Stage 1 summary"
+
+
+@pytest.mark.unit
+def test_empty_summary_leaves_prompt_unchanged():
+    """All-ok quality renders no summary, so the enhanced prompt gains no block."""
+    from tradingagents.guardrails import render_quality_summary
+
+    state = _state(_all_ok_quality())
+    assert render_quality_summary(state) == ""
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert "Data Quality Summary" not in prompt, f"{name} gained a summary block"
+
+
+@pytest.mark.unit
+def test_summary_does_not_reintroduce_excluded_report():
+    """Appending the summary must not bring back an excluded report's body."""
+    quality = _all_ok_quality()
+    quality["fundamentals"] = _envelope(
+        "fundamentals",
+        "ok",
+        findings=[
+            {"id": "D-4", "severity": "error", "message": "bad", "evidence": "e"}
+        ],
+    )
+    state = _state(quality)
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert FUND_TEXT not in prompt, f"{name} leaked excluded report body"

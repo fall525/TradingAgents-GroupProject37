@@ -9,6 +9,7 @@ from tradingagents.agents.research_support.quality import (
     render_report_material,
 )
 from tradingagents.dataflows.config import get_config
+from tradingagents.guardrails import render_quality_summary
 
 
 def _report_material(state) -> dict:
@@ -81,6 +82,11 @@ Conversation history of the debate: {history}
 Last bear argument: {current_response}
 Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position.
 """ + get_language_instruction()
+
+        if get_config().get("research_enabled", False):
+            quality_block = render_quality_summary(state)
+            if quality_block:
+                prompt = f"{prompt}\n\n{quality_block}"
 
         response = llm.invoke(prompt)
 
