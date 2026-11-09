@@ -538,3 +538,127 @@ def test_a_valid_model_generated_hold_keeps_its_own_rationale():
     assert "Evidence is genuinely balanced after weighing both sides." in ip
     assert "could not be validated" not in ip
     assert llm.with_structured_output.return_value.invoke.call_count == 1
+
+
+# --- Duplicate section headings (research_enabled=True) --------------------
+
+_HEADINGS = ("Recommendation", "Rationale", "Strategic Actions")
+
+
+def _heading_counts(plan_text: str) -> dict[str, int]:
+    """Count exact section headings in a rendered plan (line-start, '**Heading**:')."""
+    import re
+
+    counts = {}
+    for name in _HEADINGS:
+        counts[name] = len(
+            re.findall(rf"^\*\*{name}\*\*:", plan_text, re.MULTILINE)
+        )
+    return counts
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("field", ["rationale", "strategic_actions"])
+@pytest.mark.parametrize("heading", _HEADINGS)
+def test_embedded_heading_is_a_validation_error(field, heading):
+    """An extra section heading inside rationale/strategic_actions fails validation.
+
+    The structured reply embeds a heading on its own line in one body field; it
+    must be treated as a ResearchPlanValidationError, so the reply is repaired
+    rather than rendered with a duplicate section.
+    """
+    broken = _cacheable_plan().model_copy(
+        update={field: f"Lead line.\n**{heading}**: extra text that duplicates a section."}
+    )
+    repaired = _cacheable_plan()
+    llm = _sequence_model(broken, repaired)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    ip = result["investment_plan"]
+    assert _heading_counts(ip) == {"Recommendation": 1, "Rationale": 1, "Strategic Actions": 1}
+    # One repair: two structured calls, no free-text call.
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
+    llm.invoke.assert_not_called()
+
+
+@pytest.mark.unit
+def test_embedded_heading_is_repaired_then_valid():
+    """A single duplicate is repaired on the second call and the valid plan is used."""
+    broken = _cacheable_plan().model_copy(
+        update={"strategic_actions": "Do X.\n**Recommendation**: Buy everything."}
+    )
+    repaired = _cacheable_plan().model_copy(
+        update={"strategic_actions": "Scale in over two weeks."}
+    )
+    llm = _sequence_model(broken, repaired)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    ip = result["investment_plan"]
+    assert ip.count("**Recommendation**:") == 1
+    assert ip.count("**Rationale**:") == 1
+    assert ip.count("**Strategic Actions**:") == 1
+    assert "Scale in over two weeks." in ip
+    assert "Buy everything" not in ip
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
+    llm.invoke.assert_not_called()
+
+
+@pytest.mark.unit
+def test_embedded_heading_persisting_returns_formatted_hold():
+    """A duplicate that recurs on the repair yields a correctly formatted Hold."""
+    broken = _cacheable_plan().model_copy(
+        update={"rationale": "Case.\n**Rationale**: again.\n**Rationale**: and again."}
+    )
+    llm = _sequence_model(broken, broken)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    ip = result["investment_plan"]
+    assert _heading_counts(ip) == {"Recommendation": 1, "Rationale": 1, "Strategic Actions": 1}
+    assert "**Recommendation**: Hold" in ip
+    assert "could not be validated" in ip
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
+    llm.invoke.assert_not_called()
+
+
+@pytest.mark.unit
+def test_standalone_cr_before_embedded_heading_is_repaired_then_valid():
+    """A standalone CR before an embedded heading is caught; a valid repair is accepted."""
+    broken = _cacheable_plan().model_copy(
+        update={"rationale": "Lead line.\r**Recommendation**: buy everything."}
+    )
+    repaired = _cacheable_plan()
+    llm = _sequence_model(broken, repaired)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    ip = result["investment_plan"]
+    assert _heading_counts(ip) == {"Recommendation": 1, "Rationale": 1, "Strategic Actions": 1}
+    assert "**Recommendation**: Overweight" in ip
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
+    llm.invoke.assert_not_called()
+
+
+@pytest.mark.unit
+def test_standalone_cr_embedded_heading_persisting_returns_hold():
+    """A standalone CR duplicate that recurs yields a Hold with exactly three headings."""
+    broken = _cacheable_plan().model_copy(
+        update={"rationale": "Lead line.\r**Recommendation**: buy everything."}
+    )
+    llm = _sequence_model(broken, broken)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    ip = result["investment_plan"]
+    assert _heading_counts(ip) == {"Recommendation": 1, "Rationale": 1, "Strategic Actions": 1}
+    assert "**Recommendation**: Hold" in ip
+    assert "could not be validated" in ip
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
+    llm.invoke.assert_not_called()

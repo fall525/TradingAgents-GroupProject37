@@ -7,6 +7,7 @@ import re
 from pydantic import ValidationError
 
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
+from tradingagents.agents.research_support.quality import evaluate_analyst_quality
 from tradingagents.agents.schemas import PortfolioRating, ResearchPlan, render_research_plan
 from tradingagents.agents.structured import (
     NO_EXTERNAL_TOOLS,
@@ -15,6 +16,7 @@ from tradingagents.agents.structured import (
     invoke_structured_or_freetext,
 )
 from tradingagents.dataflows.config import get_config
+from tradingagents.guardrails import render_quality_summary
 from tradingagents.reliability import ErrorCategory, record_fallback
 
 
@@ -38,12 +40,26 @@ def _validate_research_plan(plan: ResearchPlan) -> None:
     """Require a non-blank rationale and strategic actions on a parsed plan.
 
     The rating is enforced by the schema's enum during parsing; this checks the
-    free-text fields, which the schema accepts as empty strings.
+    free-text fields, which the schema accepts as empty strings. It also rejects
+    a section heading embedded in the ``rationale`` or ``strategic_actions``
+    body: rendered, such a heading would duplicate one of the three sections, so
+    the plan would no longer carry exactly one Recommendation, Rationale and
+    Strategic Actions in order. Line endings are normalized to LF first, so a
+    heading preceded by a standalone CR (or CRLF) is still caught.
     """
     if not (plan.rationale or "").strip():
         raise ResearchPlanValidationError("Research Manager rationale is blank")
     if not (plan.strategic_actions or "").strip():
         raise ResearchPlanValidationError("Research Manager strategic actions are blank")
+    for field in ("rationale", "strategic_actions"):
+        value = (getattr(plan, field) or "").replace("\r\n", "\n").replace("\r", "\n")
+        embedded = [m.group(1).title() for m in _SECTION_RE.finditer(value)]
+        if embedded:
+            raise ResearchPlanValidationError(
+                f"Research Manager {field} contains an extra section heading "
+                f"({', '.join(embedded)}); reply must have exactly one each of "
+                f"{', '.join(_SECTION_LABELS)} in that order"
+            )
 
 
 def _parse_research_text(text: str) -> ResearchPlan:
@@ -111,6 +127,51 @@ def _repair_prompt(prompt: str, problem: str) -> str:
 
 Rewrite the complete investment plan. Keep the same research evidence and the
 required section order, and correct the problem above."""
+
+
+def _quality_instructions(state) -> str:
+    """Concise handling rules for excluded, partial, and unknown analyst reports.
+
+    Uses the shared Stage 2 evaluator so the rules match the material the Bull
+    and Bear researchers were given. Absent or unreadable ``analyst_quality`` is
+    not skipped: the evaluator classifies every report as unverified, so the
+    Manager is told those reports are unknown, never healthy. Returns "" only
+    when every report is present and plain evidence (nothing to constrain).
+    """
+    reports = {
+        "market_report": state.get("market_report", ""),
+        "sentiment_report": state.get("sentiment_report", ""),
+        "news_report": state.get("news_report", ""),
+        "fundamentals_report": state.get("fundamentals_report", ""),
+    }
+    quality = state.get("analyst_quality")
+    if not isinstance(quality, dict):
+        quality = {}
+    results = evaluate_analyst_quality(quality, reports)
+    excluded = [r["analyst"] for r in results if r["decision"] == "excluded"]
+    partial = [r["analyst"] for r in results if r["decision"] == "supporting"]
+    unknown = [r["analyst"] for r in results if r["decision"] == "unverified"]
+    if not (excluded or partial or unknown):
+        return ""
+
+    lines = ["**Analyst report quality (apply these constraints):**"]
+    if excluded:
+        lines.append(
+            f"- Excluded (report-level error or missing): {', '.join(excluded)}. "
+            "Do not use these reports as directional evidence."
+        )
+    if partial:
+        lines.append(
+            f"- Partial: {', '.join(partial)}. Treat as supporting context only; "
+            "lower weight, cite its source or coverage limit, and do not let it support "
+            "a direction on its own."
+        )
+    if unknown:
+        lines.append(
+            f"- Unknown/unverified: {', '.join(unknown)}. Treat as missing, not healthy; "
+            "do not use as evidence."
+        )
+    return "\n".join(lines)
 
 
 def _programmatic_hold(failure: ResearchPlanValidationError) -> ResearchPlan:
@@ -260,6 +321,16 @@ Write these sections, in this order, starting with the recommendation on its own
             # There is no third call and no substituted rating. A provider
             # timeout or other runtime error from either call propagates
             # unchanged and never switches to text.
+            #
+            # The quality constraints and the Stage 1 summary are appended once to
+            # the base prompt; the same prompt carries into every repair, so the
+            # constraints stay in effect without repeating the summary.
+            quality_rules = _quality_instructions(state)
+            if quality_rules:
+                prompt = f"{prompt}\n\n{quality_rules}"
+            quality_block = render_quality_summary(state)
+            if quality_block:
+                prompt = f"{prompt}\n\n{quality_block}"
             plan = _produce_plan(structured_llm, llm, prompt, structured_llm is None)
             investment_plan = render_research_plan(plan)
         else:
