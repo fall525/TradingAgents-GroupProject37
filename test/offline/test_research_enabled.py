@@ -169,3 +169,122 @@ def test_timeout_propagates_unchanged():
 
     assert caught.value is timeout
     llm.invoke.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Plain-text replies on the opt-in path (provider lacks structured support)
+# ---------------------------------------------------------------------------
+
+VALID_TEXT = (
+    "**Recommendation**: Overweight\n"
+    "\n"
+    "**Rationale**: Demand and margin expansion dominate; the bear case does not\n"
+    "offset the growth trajectory.\n"
+    "\n"
+    "**Strategic Actions**: Scale into a standard allocation over two weeks;\n"
+    "reassess on capex news.\n"
+)
+
+
+def _text_only_model(text: str) -> MagicMock:
+    """A provider that explicitly lacks structured output and answers in plain text."""
+    llm = MagicMock()
+    llm.with_structured_output.side_effect = NotImplementedError("provider unsupported")
+    llm.invoke.return_value = MagicMock(content=text)
+    return llm
+
+
+@pytest.mark.unit
+def test_valid_text_renders_in_one_call_with_multiline_bodies():
+    """Accepted text becomes a plan via the shared renderer in a single model call."""
+    llm = _text_only_model(VALID_TEXT)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    assert result["investment_plan"] == (
+        "**Recommendation**: Overweight\n"
+        "\n"
+        "**Rationale**: Demand and margin expansion dominate; the bear case does not\n"
+        "offset the growth trajectory.\n"
+        "\n"
+        "**Strategic Actions**: Scale into a standard allocation over two weeks;\n"
+        "reassess on capex news."
+    )
+    assert result["investment_debate_state"]["current_response"] == result["investment_plan"]
+    llm.invoke.assert_called_once()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("heading", ["Recommendation", "Rationale", "Strategic Actions"])
+def test_missing_heading_is_rejected(heading):
+    """Dropping any one section heading fails the section contract."""
+    text = "\n".join(
+        line for line in VALID_TEXT.splitlines()
+        if not line.startswith(f"**{heading}**")
+    )
+    llm = _text_only_model(text)
+
+    with run_config({"research_enabled": True}), \
+            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
+        create_research_manager(llm)(_state())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("heading", ["Recommendation", "Rationale", "Strategic Actions"])
+def test_duplicate_heading_is_rejected(heading):
+    """Repeating a section heading fails the section contract."""
+    text = VALID_TEXT + f"\n**{heading}**: again\n"
+    llm = _text_only_model(text)
+
+    with run_config({"research_enabled": True}), \
+            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
+        create_research_manager(llm)(_state())
+
+
+@pytest.mark.unit
+def test_out_of_order_headings_are_rejected():
+    """All three headings present but not in the required order fails the contract."""
+    text = (
+        "**Rationale**: Demand dominates.\n"
+        "\n"
+        "**Recommendation**: Overweight\n"
+        "\n"
+        "**Strategic Actions**: Scale in.\n"
+    )
+    llm = _text_only_model(text)
+
+    with run_config({"research_enabled": True}), \
+            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
+        create_research_manager(llm)(_state())
+
+
+@pytest.mark.unit
+def test_invalid_text_rating_is_rejected():
+    """A rating outside the five tiers is rejected at the boundary, not substituted."""
+    text = VALID_TEXT.replace("**Recommendation**: Overweight", "**Recommendation**: Strong Buy")
+    llm = _text_only_model(text)
+
+    with run_config({"research_enabled": True}), \
+            pytest.raises(ResearchPlanValidationError, match="invalid recommendation"):
+        create_research_manager(llm)(_state())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("field", ["rationale", "strategic_actions"])
+def test_blank_text_body_is_rejected(field):
+    """A heading with a blank body reuses the shared field validator and is rejected."""
+    text = VALID_TEXT.replace(
+        {
+            "rationale": "Demand and margin expansion dominate; the bear case does not\n"
+                         "offset the growth trajectory.",
+            "strategic_actions": "Scale into a standard allocation over two weeks;\n"
+                                 "reassess on capex news.",
+        }[field],
+        "   ",
+    )
+    llm = _text_only_model(text)
+
+    with run_config({"research_enabled": True}), \
+            pytest.raises(ResearchPlanValidationError, match=field.replace("_", " ")):
+        create_research_manager(llm)(_state())

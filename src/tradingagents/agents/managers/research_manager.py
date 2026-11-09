@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import re
+
+from pydantic import ValidationError
+
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
 from tradingagents.agents.schemas import ResearchPlan, render_research_plan
 from tradingagents.agents.structured import (
@@ -13,11 +17,19 @@ from tradingagents.dataflows.config import get_config
 
 
 # Content-validation failure for the opt-in (``research_enabled``) path. Raised
-# when the model's native structured reply does not carry a usable plan; the
-# node surfaces it instead of issuing another request, switching to free text,
-# or substituting a rating.
+# when the model's reply does not carry a usable plan; the node surfaces it
+# instead of issuing another request, switching to free text, or substituting a
+# rating.
 class ResearchPlanValidationError(ValueError):
-    """The Research Manager's structured reply failed content validation."""
+    """The Research Manager's reply failed content validation."""
+
+
+# The three labelled sections the plan is written in, in the required order.
+_SECTION_LABELS = ("Recommendation", "Rationale", "Strategic Actions")
+_SECTION_RE = re.compile(
+    r"^[ \t]*(?:\*\*)?(Recommendation|Rationale|Strategic Actions)(?:\*\*)?[ \t]*:[ \t]*",
+    re.IGNORECASE | re.MULTILINE,
+)
 
 
 def _validate_research_plan(plan: ResearchPlan) -> None:
@@ -30,6 +42,43 @@ def _validate_research_plan(plan: ResearchPlan) -> None:
         raise ResearchPlanValidationError("Research Manager rationale is blank")
     if not (plan.strategic_actions or "").strip():
         raise ResearchPlanValidationError("Research Manager strategic actions are blank")
+
+
+def _parse_research_text(text: str) -> ResearchPlan:
+    """Parse a plain-text plan into a ``ResearchPlan``, enforcing the section contract.
+
+    The reply must carry exactly one ``Recommendation``, ``Rationale`` and
+    ``Strategic Actions`` heading, in that order. Bodies may span multiple lines
+    and run until the next heading or the end of the reply. The parsed fields go
+    through the same schema and content validator as a native structured reply.
+    """
+    matches = list(_SECTION_RE.finditer(text or ""))
+    labels = [m.group(1).title() for m in matches]
+    expected = list(_SECTION_LABELS)
+    if labels != expected:
+        raise ResearchPlanValidationError(
+            f"Research Manager reply must have exactly one each of "
+            f"{', '.join(_SECTION_LABELS)} in that order; found {labels or 'none'}"
+        )
+
+    bodies = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        bodies.append(text[match.end():end].strip())
+    recommendation, rationale, strategic_actions = bodies
+
+    try:
+        plan = ResearchPlan(
+            recommendation=recommendation,
+            rationale=rationale,
+            strategic_actions=strategic_actions,
+        )
+    except ValidationError as exc:
+        raise ResearchPlanValidationError(
+            f"Research Manager reply has an invalid recommendation: {recommendation!r}"
+        ) from exc
+    _validate_research_plan(plan)
+    return plan
 
 
 def create_research_manager(llm):
@@ -72,15 +121,16 @@ Write these sections, in this order, starting with the recommendation on its own
 {NO_EXTERNAL_TOOLS}""" + get_language_instruction()
 
         if get_config().get("research_enabled", False):
-            # Opt-in path: require a native structured reply and validate its
-            # content at this boundary. There is deliberately no second request,
-            # no free-text fallback and no substituted rating here; a provider
-            # timeout or other runtime error propagates unchanged.
-            if structured_llm is None:
-                raise ResearchPlanValidationError(
-                    "Research Manager requires native structured output, which this provider does not support"
-                )
-            plan = structured_llm.invoke(prompt)
+            # Opt-in path: prefer the model's native structured reply and validate
+            # its content at this boundary. When the provider explicitly lacks
+            # structured support, fall back to plain text on this same first call
+            # and validate the text's section contract instead. There is
+            # deliberately no second request and no substituted rating; a
+            # provider timeout or other runtime error propagates unchanged.
+            if structured_llm is not None:
+                plan = structured_llm.invoke(prompt)
+            else:
+                plan = _parse_research_text(llm.invoke(prompt).content)
             _validate_research_plan(plan)
             investment_plan = render_research_plan(plan)
         else:
