@@ -44,14 +44,15 @@ def _validate_research_plan(plan: ResearchPlan) -> None:
     a section heading embedded in the ``rationale`` or ``strategic_actions``
     body: rendered, such a heading would duplicate one of the three sections, so
     the plan would no longer carry exactly one Recommendation, Rationale and
-    Strategic Actions in order.
+    Strategic Actions in order. Line endings are normalized to LF first, so a
+    heading preceded by a standalone CR (or CRLF) is still caught.
     """
     if not (plan.rationale or "").strip():
         raise ResearchPlanValidationError("Research Manager rationale is blank")
     if not (plan.strategic_actions or "").strip():
         raise ResearchPlanValidationError("Research Manager strategic actions are blank")
     for field in ("rationale", "strategic_actions"):
-        value = getattr(plan, field) or ""
+        value = (getattr(plan, field) or "").replace("\r\n", "\n").replace("\r", "\n")
         embedded = [m.group(1).title() for m in _SECTION_RE.finditer(value)]
         if embedded:
             raise ResearchPlanValidationError(
