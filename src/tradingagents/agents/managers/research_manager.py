@@ -40,12 +40,25 @@ def _validate_research_plan(plan: ResearchPlan) -> None:
     """Require a non-blank rationale and strategic actions on a parsed plan.
 
     The rating is enforced by the schema's enum during parsing; this checks the
-    free-text fields, which the schema accepts as empty strings.
+    free-text fields, which the schema accepts as empty strings. It also rejects
+    a section heading embedded in the ``rationale`` or ``strategic_actions``
+    body: rendered, such a heading would duplicate one of the three sections, so
+    the plan would no longer carry exactly one Recommendation, Rationale and
+    Strategic Actions in order.
     """
     if not (plan.rationale or "").strip():
         raise ResearchPlanValidationError("Research Manager rationale is blank")
     if not (plan.strategic_actions or "").strip():
         raise ResearchPlanValidationError("Research Manager strategic actions are blank")
+    for field in ("rationale", "strategic_actions"):
+        value = getattr(plan, field) or ""
+        embedded = [m.group(1).title() for m in _SECTION_RE.finditer(value)]
+        if embedded:
+            raise ResearchPlanValidationError(
+                f"Research Manager {field} contains an extra section heading "
+                f"({', '.join(embedded)}); reply must have exactly one each of "
+                f"{', '.join(_SECTION_LABELS)} in that order"
+            )
 
 
 def _parse_research_text(text: str) -> ResearchPlan:
@@ -295,7 +308,7 @@ Write these sections, in this order, starting with the recommendation on its own
 - **Rationale**: which arguments decided it
 - **Strategic Actions**: concrete steps for the trader, sized against a standard allocation
 
-        {NO_EXTERNAL_TOOLS}""" + get_language_instruction()
+{NO_EXTERNAL_TOOLS}""" + get_language_instruction()
 
         if get_config().get("research_enabled", False):
             # Opt-in path: prefer the model's native structured reply and validate
