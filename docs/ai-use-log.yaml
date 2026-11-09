@@ -954,3 +954,26 @@ entries:
       - "Independent offline smoke check with fixed reports and Fake LLMs: normal plan in one Manager call, successful repair in two, programmatic Hold in two, and original timeout propagation on either call."
     human_review: "Supervisor reviewed the implementation and requested fixes for the retry limit and two missed Hold cases. Supervisor committed the changes after local checks passed. GitHub review is pending."
     notes: "The five implementation increments are recorded in one OpenCode session exported as pr1.md. Stage 1 quality integration is a separate handoff."
+
+  - id: AIU-2026-11-09-S2-002
+    date: "2026-11-09"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e4114f231ffeaIETQgGickCfGO"
+    supervisor: "dengrui"
+    task: "Integrated Stage 1 analyst quality into the Stage 2 Bull, Bear, and Research Manager prompts. Excluded reports with report-level errors and limited partial reports to supporting context. Added validation for duplicate headings in the existing investment_plan format."
+    changed_paths:
+      - "src/tradingagents/agents/managers/research_manager.py"
+      - "src/tradingagents/agents/research_support/__init__.py"
+      - "src/tradingagents/agents/research_support/quality.py"
+      - "src/tradingagents/agents/researchers/bear_researcher.py"
+      - "src/tradingagents/agents/researchers/bull_researcher.py"
+      - "test/offline/test_research_enabled.py"
+      - "test/offline/test_research_quality.py"
+      - "test/offline/test_research_quality_integration.py"
+    verification:
+      - "Ruff passed. The full offline suite reported 1590 passed, 21 warnings, and 99 subtests passed."
+      - "Offline integration used the real Stage 1 quality wrapper and prefetch ledger with fixed inputs. The existing Stage 3 entry point received the exact investment_plan for a normal plan and a programmatic Hold."
+      - "Regression tests covered one repair for duplicate headings and a formatted Hold after repeated invalid replies, including headings preceded by a standalone carriage return."
+    human_review: "The supervisor approved the integration tests before the remaining Manager changes and requested regression coverage for duplicate headings and carriage-return line endings."
+    notes: "The OpenCode session was exported as pr2.md."
