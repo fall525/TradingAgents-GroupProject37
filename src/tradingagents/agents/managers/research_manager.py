@@ -9,6 +9,27 @@ from tradingagents.agents.structured import (
     bind_structured,
     invoke_structured_or_freetext,
 )
+from tradingagents.dataflows.config import get_config
+
+
+# Content-validation failure for the opt-in (``research_enabled``) path. Raised
+# when the model's native structured reply does not carry a usable plan; the
+# node surfaces it instead of issuing another request, switching to free text,
+# or substituting a rating.
+class ResearchPlanValidationError(ValueError):
+    """The Research Manager's structured reply failed content validation."""
+
+
+def _validate_research_plan(plan: ResearchPlan) -> None:
+    """Require a non-blank rationale and strategic actions on a parsed plan.
+
+    The rating is enforced by the schema's enum during parsing; this checks the
+    free-text fields, which the schema accepts as empty strings.
+    """
+    if not (plan.rationale or "").strip():
+        raise ResearchPlanValidationError("Research Manager rationale is blank")
+    if not (plan.strategic_actions or "").strip():
+        raise ResearchPlanValidationError("Research Manager strategic actions are blank")
 
 
 def create_research_manager(llm):
@@ -50,13 +71,26 @@ Write these sections, in this order, starting with the recommendation on its own
 
 {NO_EXTERNAL_TOOLS}""" + get_language_instruction()
 
-        investment_plan = invoke_structured_or_freetext(
-            structured_llm,
-            llm,
-            prompt,
-            render_research_plan,
-            "Research Manager",
-        )
+        if get_config().get("research_enabled", False):
+            # Opt-in path: require a native structured reply and validate its
+            # content at this boundary. There is deliberately no second request,
+            # no free-text fallback and no substituted rating here; a provider
+            # timeout or other runtime error propagates unchanged.
+            if structured_llm is None:
+                raise ResearchPlanValidationError(
+                    "Research Manager requires native structured output, which this provider does not support"
+                )
+            plan = structured_llm.invoke(prompt)
+            _validate_research_plan(plan)
+            investment_plan = render_research_plan(plan)
+        else:
+            investment_plan = invoke_structured_or_freetext(
+                structured_llm,
+                llm,
+                prompt,
+                render_research_plan,
+                "Research Manager",
+            )
 
         new_investment_debate_state = {
             "history": investment_debate_state.get("history", ""),
