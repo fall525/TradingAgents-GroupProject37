@@ -21,6 +21,7 @@ from langchain_core.exceptions import OutputParserException
 
 from tradingagents.agents.managers.research_manager import (
     ResearchPlanValidationError,
+    _parse_research_text,
     create_research_manager,
 )
 from tradingagents.agents.schemas import PortfolioRating, ResearchPlan
@@ -126,15 +127,18 @@ def test_valid_plan_renders_in_one_call():
 
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["rationale", "strategic_actions"])
-def test_blank_structured_field_is_rejected_at_the_boundary(field):
-    """A blank rationale or strategic actions raises rather than retrying or falling back."""
+def test_blank_structured_reply_twice_returns_programmatic_hold(field):
+    """A blank field twice (first reply and its repair) yields a programmatic Hold."""
     plan = _cacheable_plan().model_copy(update={field: "   "})
     llm = _fake_model(reply=plan)
 
-    with run_config({"research_enabled": True}), \
-            pytest.raises(ResearchPlanValidationError, match=field.replace("_", " ")):
-        create_research_manager(llm)(_state())
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
 
+    ip = result["investment_plan"]
+    assert "**Recommendation**: Hold" in ip
+    assert field.replace("_", " ") in ip  # the failure is explained in Rationale
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
     llm.invoke.assert_not_called()
 
 
@@ -225,11 +229,9 @@ def test_missing_heading_is_rejected(heading):
         line for line in VALID_TEXT.splitlines()
         if not line.startswith(f"**{heading}**")
     )
-    llm = _text_only_model(text)
 
-    with run_config({"research_enabled": True}), \
-            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
-        create_research_manager(llm)(_state())
+    with pytest.raises(ResearchPlanValidationError, match="exactly one each"):
+        _parse_research_text(text)
 
 
 @pytest.mark.unit
@@ -237,11 +239,9 @@ def test_missing_heading_is_rejected(heading):
 def test_duplicate_heading_is_rejected(heading):
     """Repeating a section heading fails the section contract."""
     text = VALID_TEXT + f"\n**{heading}**: again\n"
-    llm = _text_only_model(text)
 
-    with run_config({"research_enabled": True}), \
-            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
-        create_research_manager(llm)(_state())
+    with pytest.raises(ResearchPlanValidationError, match="exactly one each"):
+        _parse_research_text(text)
 
 
 @pytest.mark.unit
@@ -254,22 +254,18 @@ def test_out_of_order_headings_are_rejected():
         "\n"
         "**Strategic Actions**: Scale in.\n"
     )
-    llm = _text_only_model(text)
 
-    with run_config({"research_enabled": True}), \
-            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
-        create_research_manager(llm)(_state())
+    with pytest.raises(ResearchPlanValidationError, match="exactly one each"):
+        _parse_research_text(text)
 
 
 @pytest.mark.unit
 def test_invalid_text_rating_is_rejected():
     """A rating outside the five tiers is rejected at the boundary, not substituted."""
     text = VALID_TEXT.replace("**Recommendation**: Overweight", "**Recommendation**: Strong Buy")
-    llm = _text_only_model(text)
 
-    with run_config({"research_enabled": True}), \
-            pytest.raises(ResearchPlanValidationError, match="invalid recommendation"):
-        create_research_manager(llm)(_state())
+    with pytest.raises(ResearchPlanValidationError, match="invalid recommendation"):
+        _parse_research_text(text)
 
 
 @pytest.mark.unit
@@ -285,11 +281,9 @@ def test_blank_text_body_is_rejected(field):
         }[field],
         "   ",
     )
-    llm = _text_only_model(text)
 
-    with run_config({"research_enabled": True}), \
-            pytest.raises(ResearchPlanValidationError, match=field.replace("_", " ")):
-        create_research_manager(llm)(_state())
+    with pytest.raises(ResearchPlanValidationError, match=field.replace("_", " ")):
+        _parse_research_text(text)
 
 
 # ---------------------------------------------------------------------------
@@ -393,19 +387,22 @@ def test_structured_parse_failure_then_valid_text_switches_once():
 
 
 @pytest.mark.unit
-def test_structured_parse_failure_then_invalid_text_is_not_repaired_again():
-    """After the switch, bad text fails without a third call (no repair after a text call)."""
+def test_structured_parse_failure_then_invalid_text_returns_programmatic_hold():
+    """Parse miss then bad text: both calls spent, a programmatic Hold, one switch record."""
     invalid = "**Recommendation**: Overweight\n\n**Strategic Actions**: go\n"  # no Rationale
     llm = _parse_miss_model(text=invalid)
     records = []
 
-    with run_config({"research_enabled": True}), fallback_recording_scope(records.append), \
-            pytest.raises(ResearchPlanValidationError, match="exactly one each"):
-        create_research_manager(llm)(_state())
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append):
+        result = create_research_manager(llm)(_state())
 
+    ip = result["investment_plan"]
+    assert ip.startswith("**Recommendation**: Hold\n")
+    assert "**Rationale**:" in ip and "**Strategic Actions**:" in ip
     assert llm.with_structured_output.return_value.invoke.call_count == 1
     assert llm.invoke.call_count == 1
     assert len(records) == 1
+    assert records[0]["reason_category"] == "schema_parse"
 
 
 @pytest.mark.unit
@@ -460,8 +457,8 @@ def test_first_text_reply_invalid_then_valid_repair_records_switch_once():
 
 
 @pytest.mark.unit
-def test_blank_structured_reply_then_structured_parse_failure_raises_before_render():
-    """A content failure repaired into a parse miss spends the budget and raises, no text switch."""
+def test_blank_structured_reply_then_parse_failure_returns_programmatic_hold():
+    """Content failure repaired into a parse miss: both calls spent, a Hold, no fallback."""
     broken = _cacheable_plan().model_copy(update={"rationale": "   "})
     structured = MagicMock()
     structured.invoke.side_effect = [
@@ -472,10 +469,72 @@ def test_blank_structured_reply_then_structured_parse_failure_raises_before_rend
     llm.with_structured_output.return_value = structured
     records = []
 
-    with run_config({"research_enabled": True}), fallback_recording_scope(records.append), \
-            pytest.raises(ResearchPlanValidationError, match="budget is exhausted"):
-        create_research_manager(llm)(_state())
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append):
+        result = create_research_manager(llm)(_state())
 
+    ip = result["investment_plan"]
+    assert ip.startswith("**Recommendation**: Hold\n")
+    assert "**Rationale**:" in ip and "**Strategic Actions**:" in ip
     assert structured.invoke.call_count == 2
     llm.invoke.assert_not_called()
     assert records == []
+
+
+# ---------------------------------------------------------------------------
+# Programmatic Hold after two content-validation failures
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_two_structured_content_failures_return_programmatic_hold_without_fallback():
+    """Both structured replies fail content validation: a Hold, two calls, no fallback."""
+    blank = _cacheable_plan().model_copy(update={"rationale": "   "})
+    llm = _sequence_model(blank, blank)
+    records = []
+
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append):
+        result = create_research_manager(llm)(_state())
+
+    ip = result["investment_plan"]
+    assert ip.startswith("**Recommendation**: Hold\n")
+    assert "**Rationale**: The Research Manager's plan could not be validated" in ip
+    assert "Validation failure: Research Manager rationale is blank." in ip
+    assert "Reassess" in ip
+    assert llm.with_structured_output.return_value.invoke.call_count == 2
+    llm.invoke.assert_not_called()
+    assert records == []
+
+
+@pytest.mark.unit
+def test_two_text_content_failures_return_programmatic_hold_with_one_unsupported_record():
+    """Without structured support, two bad text replies yield a Hold; only the switch is recorded."""
+    invalid = "**Recommendation**: Overweight\n\n**Strategic Actions**: go\n"  # no Rationale
+    llm = _text_sequence_model(invalid, invalid)
+    records = []
+
+    with run_config({"research_enabled": True}), fallback_recording_scope(records.append):
+        result = create_research_manager(llm)(_state())
+
+    assert result["investment_plan"].startswith("**Recommendation**: Hold\n")
+    assert llm.invoke.call_count == 2
+    assert [r["reason_category"] for r in records] == ["structured_unsupported"]
+
+
+@pytest.mark.unit
+def test_a_valid_model_generated_hold_keeps_its_own_rationale():
+    """A Hold the model produced and that validates is not replaced by the programmatic one."""
+    model_hold = ResearchPlan(
+        recommendation=PortfolioRating.HOLD,
+        rationale="Evidence is genuinely balanced after weighing both sides.",
+        strategic_actions="Maintain the position; reassess after the next earnings call.",
+    )
+    llm = _sequence_model(model_hold)
+
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_state())
+
+    ip = result["investment_plan"]
+    assert "**Recommendation**: Hold" in ip
+    assert "Evidence is genuinely balanced after weighing both sides." in ip
+    assert "could not be validated" not in ip
+    assert llm.with_structured_output.return_value.invoke.call_count == 1

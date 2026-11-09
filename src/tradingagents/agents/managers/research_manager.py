@@ -7,7 +7,7 @@ import re
 from pydantic import ValidationError
 
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
-from tradingagents.agents.schemas import ResearchPlan, render_research_plan
+from tradingagents.agents.schemas import PortfolioRating, ResearchPlan, render_research_plan
 from tradingagents.agents.structured import (
     NO_EXTERNAL_TOOLS,
     bind_structured,
@@ -113,6 +113,27 @@ Rewrite the complete investment plan. Keep the same research evidence and the
 required section order, and correct the problem above."""
 
 
+def _programmatic_hold(failure: ResearchPlanValidationError) -> ResearchPlan:
+    """A Hold built after both model replies failed content validation.
+
+    It uses no model call and records no technical fallback: the run is told, in
+    the plan itself, that both replies were unusable and when to reassess. A
+    valid model-generated Hold is never routed here and keeps its own rationale.
+    """
+    return ResearchPlan(
+        recommendation=PortfolioRating.HOLD,
+        rationale=(
+            "The Research Manager's plan could not be validated, so no directional "
+            f"call is justified this round. Validation failure: {failure}."
+        ),
+        strategic_actions=(
+            "Maintain the current position until a valid investment plan can be "
+            "produced. Reassess once a clear bull/bear case can be established from "
+            "the analyst reports and the debate."
+        ),
+    )
+
+
 def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: bool) -> ResearchPlan:
     """Produce a validated plan within a two-call budget.
 
@@ -124,11 +145,11 @@ def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: 
 
     - a valid reply is returned;
     - a content-validation failure earns one repair on the same structured route;
-      if that repair returns no parseable plan (a parse miss) the budget is
-      exhausted and ``ResearchPlanValidationError`` is raised before rendering;
+      if that repair returns no parseable plan (a parse miss) both calls are spent
+      without a usable plan and a programmatic Hold is returned;
     - a known schema-parse failure is a technical miss: the second call switches
-      once to plain text, and that text is validated. No further repair follows
-      a text call.
+      once to plain text, and that text is validated; if the text is also invalid
+      both calls are spent and a programmatic Hold is returned.
 
     A timeout or other runtime failure from either call propagates unchanged and
     never switches to text.
@@ -147,26 +168,35 @@ def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: 
             return _validate_text_reply(llm, prompt)
         except ResearchPlanValidationError as failure:
             # One same-route text repair; the switch is already recorded above.
-            return _validate_text_reply(llm, _repair_prompt(prompt, str(failure)))
+            try:
+                return _validate_text_reply(llm, _repair_prompt(prompt, str(failure)))
+            except ResearchPlanValidationError as repair_failure:
+                # Both text replies failed content validation: a programmatic Hold
+                # adds no model call and no fallback record.
+                return _programmatic_hold(repair_failure)
 
     try:
         plan = _validate_structured_reply(structured_llm, prompt)
     except ResearchPlanValidationError as failure:
         # Content failure: one repair on the same structured route. A parse miss on
-        # the repair spends the budget without a usable plan, so it is reported
-        # as a content failure before rendering (no third call, no text switch).
-        repaired = _validate_structured_reply(structured_llm, _repair_prompt(prompt, str(failure)))
+        # the repair spends the budget without a usable plan, so a programmatic
+        # Hold is returned (no third call, no text switch, no fallback record).
+        try:
+            repaired = _validate_structured_reply(structured_llm, _repair_prompt(prompt, str(failure)))
+        except ResearchPlanValidationError as repair_failure:
+            # Both structured replies failed content validation: programmatic Hold.
+            return _programmatic_hold(repair_failure)
         if repaired is None:
-            raise ResearchPlanValidationError(
-                "Research Manager repair returned no parseable plan; the two-call budget is exhausted"
-            ) from failure
+            return _programmatic_hold(failure)
         return repaired
 
     if plan is not None:
         return plan
 
     # Known schema-parse miss: this is the second and final call. Record the
-    # eligible structured -> free-text switch once, then validate the text.
+    # eligible structured -> free-text switch once, then validate the text. If the
+    # text is also invalid, both calls are spent and a programmatic Hold is
+    # returned (the switch is still recorded once).
     record_fallback(
         component="Research Manager",
         operation="invoke_structured_or_freetext",
@@ -175,7 +205,10 @@ def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: 
         reason_category=ErrorCategory.SCHEMA_PARSE,
         guarantee_degraded=True,
     )
-    return _validate_text_reply(llm, prompt)
+    try:
+        return _validate_text_reply(llm, prompt)
+    except ResearchPlanValidationError as failure:
+        return _programmatic_hold(failure)
 
 
 def create_research_manager(llm):
