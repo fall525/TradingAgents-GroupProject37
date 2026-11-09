@@ -6,11 +6,12 @@ here mutates the envelopes or the state.
 
 Decision per analyst, from Stage 1 ``status`` and ``findings[].severity``:
 
-- ``unverified``: no envelope, or an unreadable/missing status. Absent quality
-  metadata is ``unknown`` and the report is labelled unverified, never evidence.
-- ``excluded``: the report is ``missing``/empty, or carries a report-level
-  ``error`` finding (e.g. D-2 or D-4) even when ``status`` is ``ok``. Its text is
-  dropped from the evidence supplied to either researcher.
+- ``unverified``: no envelope, an unreadable/missing status, or malformed
+  findings on an otherwise-ok envelope. Absent or unreadable quality metadata is
+  ``unknown`` and the report is labelled unverified, never evidence.
+- ``excluded``: the report is ``missing``/empty, or carries a readable
+  report-level ``error`` finding (e.g. D-2 or D-4) even when ``status`` is
+  ``ok``. Its text is dropped from the evidence supplied to either researcher.
 - ``supporting``: ``status == "partial"``. The report is shown as supporting
   context with its source/coverage limits and an explicit note that it cannot
   support a direction on its own.
@@ -23,34 +24,55 @@ from collections.abc import Mapping
 
 CANONICAL_ANALYSTS = ("market", "sentiment", "news", "fundamentals")
 
-LABELS = {
-    "market": "Market research report",
-    "sentiment": "Social media sentiment report",
-    "news": "Latest world affairs news",
-    "fundamentals": "Company fundamentals report",
-}
-
 _PARTIAL_NOTE = (
-    "supporting context only (a partial report: it cannot support a direction on its own; "
-    "cite the source or coverage limits above if you rely on it)"
+    "[quality: supporting context only — a partial report cannot support a "
+    "direction on its own; cite the listed source/coverage limit if you rely on it]"
 )
 _UNVERIFIED_NOTE = (
-    "unverified (quality metadata is absent or unreadable: treat this as unknown, "
-    "not as evidence, and do not treat it as healthy)"
+    "[quality: unverified — quality metadata is absent or unreadable; treat this "
+    "report as unknown, not as evidence, and not as healthy]"
 )
-_EXCLUDED_NOTE = "excluded (not supplied as evidence)"
+_EXCLUDED_NOTE = (
+    "[quality: excluded — this report is not supplied as directional evidence]"
+)
 
 
-def _finding_severities(envelope) -> list[str]:
-    """The severities of an envelope's findings, ignoring malformed entries."""
+_SEVERITIES = {"info", "warn", "error"}
+
+
+def _finding_severities(envelope) -> tuple[bool, bool]:
+    """Scan an envelope's findings for a readable error and for malformed entries.
+
+    Returns ``(has_error, malformed)``:
+
+    - ``has_error`` is true when any entry has a readable ``severity == "error"``,
+      even if other entries are malformed (precedence: a readable error excludes
+      the report regardless of order);
+    - ``malformed`` is true when ``findings`` is not a list, or any entry is not a
+      mapping with a string severity, or a severity is outside
+      ``{info, warn, error}``.
+
+    The caller excludes on ``has_error`` and, absent a readable error, treats
+    ``malformed`` as unverified.
+    """
     raw = envelope.get("findings")
     if not isinstance(raw, list):
-        return []
-    severities = []
+        return False, True
+    has_error = False
+    malformed = False
     for finding in raw:
-        if isinstance(finding, Mapping) and isinstance(finding.get("severity"), str):
-            severities.append(finding["severity"])
-    return severities
+        if not isinstance(finding, Mapping):
+            malformed = True
+            continue
+        severity = finding.get("severity")
+        if not isinstance(severity, str):
+            malformed = True
+            continue
+        if severity == "error":
+            has_error = True
+        elif severity not in _SEVERITIES:
+            malformed = True
+    return has_error, malformed
 
 
 def _coverage_limits(envelope) -> str:
@@ -83,12 +105,17 @@ def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
         status = "unknown"
 
     limits = _coverage_limits(envelope)
-    severities = _finding_severities(envelope)
+    has_error, malformed = _finding_severities(envelope)
 
     if status == "missing" or not has_text:
         return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
-    if "error" in severities:
+    if has_error:
+        # A readable error finding excludes the report, even alongside malformed
+        # entries and even when status is ok.
         return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
+    if malformed:
+        # No readable error, but unreadable findings cannot be trusted as healthy.
+        return {"analyst": analyst, "decision": "unverified", "text": "", "limits": limits}
     if status == "partial":
         return {"analyst": analyst, "decision": "supporting", "text": text, "limits": limits}
     if status == "ok":
@@ -109,29 +136,29 @@ def evaluate_analyst_quality(quality, reports: Mapping) -> list[dict]:
     return results
 
 
-def render_report_material(results, fundamentals_label=None) -> dict:
-    """Turn evaluated entries into the labelled report strings for one prompt.
+def render_report_material(results) -> dict:
+    """Turn evaluated entries into report content plus a trailing annotation.
 
-    Only ``evidence`` and ``supporting`` reports contribute their text. ``excluded``
-    and ``unverified`` reports never carry their text into the prompt; an
-    unverified analyst is labelled as such. Returns a mapping keyed by analyst.
+    The Bull/Bear prompt templates already supply each report's label
+    (e.g. ``Market research report: {market_research_report}``), so this returns
+    only the report content and any quality annotation, never the label. Only
+    ``evidence`` and ``supporting`` reports contribute their text; ``excluded``
+    and ``unverified`` reports never carry their text into the prompt.
+    Returns a mapping keyed by analyst.
     """
     material = {}
     for entry in results:
         analyst = entry["analyst"]
-        label = LABELS.get(analyst, analyst)
-        if analyst == "fundamentals" and fundamentals_label:
-            label = fundamentals_label
         decision = entry["decision"]
         text = entry.get("text", "")
         limits = entry.get("limits", "")
         if decision == "excluded":
-            material[analyst] = f"{label}: {_EXCLUDED_NOTE}"
+            material[analyst] = _EXCLUDED_NOTE
         elif decision == "unverified":
-            material[analyst] = f"{label}: {_UNVERIFIED_NOTE}"
+            material[analyst] = _UNVERIFIED_NOTE
         elif decision == "supporting":
             detail = f" ({limits})" if limits else ""
-            material[analyst] = f"{label}{detail}: {text} — {_PARTIAL_NOTE}"
+            material[analyst] = f"{text} {detail} {_PARTIAL_NOTE}".strip()
         else:
-            material[analyst] = f"{label}: {text}"
+            material[analyst] = text
     return material

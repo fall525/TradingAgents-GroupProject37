@@ -11,7 +11,7 @@ from tradingagents.agents.research_support.quality import (
 from tradingagents.dataflows.config import get_config
 
 
-def _report_material(state, fundamentals_label: str) -> dict:
+def _report_material(state) -> dict:
     """Per-analyst report strings, filtered through the shared quality evaluator.
 
     Enhanced mode only. Reads ``analyst_quality`` read-only; a report-level
@@ -27,7 +27,7 @@ def _report_material(state, fundamentals_label: str) -> dict:
             "fundamentals_report": state.get("fundamentals_report", ""),
         },
     )
-    return render_report_material(results, fundamentals_label=fundamentals_label)
+    return render_report_material(results)
 
 
 def create_bull_researcher(llm):
@@ -49,7 +49,7 @@ def create_bull_researcher(llm):
         )
 
         if get_config().get("research_enabled", False):
-            material = _report_material(state, fundamentals_label)
+            material = _report_material(state)
             market_research_report = material["market"]
             sentiment_report = material["sentiment"]
             news_report = material["news"]

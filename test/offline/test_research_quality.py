@@ -288,3 +288,153 @@ def test_quality_mapping_is_not_mutated():
     with run_config({"research_enabled": True}):
         _both_prompts(state)
     assert state["analyst_quality"] == before
+
+
+# --- 8. labels appear once; helper returns content, not labels -------------
+
+
+@pytest.mark.unit
+def test_report_labels_appear_once_in_prompt():
+    """The template supplies each label, so the helper must not repeat it."""
+    state = _state(_all_ok_quality())
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert prompt.count("Market research report") == 1, name
+        assert prompt.count("Social media sentiment report") == 1, name
+        assert prompt.count("Company fundamentals report") == 1, name
+        # The helper must not prefix content with a duplicate label line.
+        assert "Market research report: Market research report" not in prompt, name
+
+
+@pytest.mark.unit
+def test_helper_returns_content_without_label():
+    """The evaluator returns bare content, leaving labels to the template."""
+    from tradingagents.agents.research_support.quality import (
+        evaluate_analyst_quality,
+        render_report_material,
+    )
+
+    quality = _all_ok_quality()
+    results = evaluate_analyst_quality(
+        quality,
+        {
+            "market_report": MARKET_TEXT,
+            "sentiment_report": SENTIMENT_TEXT,
+            "news_report": NEWS_TEXT,
+            "fundamentals_report": FUND_TEXT,
+        },
+    )
+    material = render_report_material(results)
+    assert material["market"] == MARKET_TEXT
+    assert "Market research report" not in material["market"]
+
+
+# --- 9. malformed findings on an ok envelope are unverified ----------------
+
+
+@pytest.mark.unit
+def test_malformed_findings_on_ok_are_unverified():
+    """An ok envelope with unreadable findings is unverified, not evidence."""
+    quality = _all_ok_quality()
+    quality["news"] = _envelope("news", "ok")
+    quality["news"]["findings"] = [{"severity": 123}]  # non-string severity
+    state = _state(quality)
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert NEWS_TEXT not in prompt, f"{name} leaked unverified report text"
+        assert "unverified" in prompt.lower(), f"{name} missing unverified marker"
+
+
+@pytest.mark.unit
+def test_non_list_findings_on_ok_are_unverified():
+    """A non-list findings value is unreadable and also downgrades to unverified."""
+    quality = _all_ok_quality()
+    quality["market"] = _envelope("market", "ok")
+    quality["market"]["findings"] = "not-a-list"
+    state = _state(quality)
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert MARKET_TEXT not in prompt, f"{name} leaked unverified report text"
+        assert "unverified" in prompt.lower(), f"{name} missing unverified marker"
+
+
+@pytest.mark.unit
+def test_readable_error_finding_still_excludes():
+    """A readable error finding still excludes even though other findings are plain."""
+    quality = _all_ok_quality()
+    quality["fundamentals"] = _envelope(
+        "fundamentals",
+        "ok",
+        findings=[
+            {"id": "D-3", "severity": "warn", "message": "m", "evidence": "e"},
+            {"id": "D-4", "severity": "error", "message": "bad", "evidence": "e"},
+        ],
+    )
+    state = _state(quality)
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert FUND_TEXT not in prompt, f"{name} leaked excluded report text"
+
+
+# --- 10. error precedence over malformed entries (order-independent) -------
+
+
+@pytest.mark.unit
+def test_error_before_malformed_entry_excludes():
+    """A readable error followed by a malformed entry still excludes the report."""
+    quality = _all_ok_quality()
+    quality["fundamentals"] = _envelope(
+        "fundamentals",
+        "ok",
+        findings=[
+            {"id": "D-4", "severity": "error", "message": "bad", "evidence": "e"},
+            {"id": "D-9", "severity": 123},  # malformed entry
+        ],
+    )
+    state = _state(quality)
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert FUND_TEXT not in prompt, f"{name} leaked excluded report text"
+
+
+@pytest.mark.unit
+def test_error_after_malformed_entry_excludes():
+    """A malformed entry followed by a readable error still excludes the report."""
+    quality = _all_ok_quality()
+    quality["fundamentals"] = _envelope(
+        "fundamentals",
+        "ok",
+        findings=[
+            {"id": "D-9", "severity": 123},  # malformed entry
+            {"id": "D-4", "severity": "error", "message": "bad", "evidence": "e"},
+        ],
+    )
+    state = _state(quality)
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert FUND_TEXT not in prompt, f"{name} leaked excluded report text"
+
+
+@pytest.mark.unit
+def test_invalid_severity_string_without_error_is_unverified():
+    """A severity outside info/warn/error, with no readable error, is unverified."""
+    quality = _all_ok_quality()
+    quality["news"] = _envelope(
+        "news",
+        "ok",
+        findings=[
+            {"id": "X-1", "severity": "critical", "message": "m", "evidence": "e"},
+        ],
+    )
+    state = _state(quality)
+    with run_config({"research_enabled": True}):
+        prompts = _both_prompts(state)
+    for name, prompt in prompts.items():
+        assert NEWS_TEXT not in prompt, f"{name} leaked unverified report text"
+        assert "unverified" in prompt.lower(), f"{name} missing unverified marker"
