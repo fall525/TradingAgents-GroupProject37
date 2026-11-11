@@ -505,3 +505,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-013.
 - **Security & efficiency**: No credentials.
 - **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-11-01 — sentiment prefetch news D-4 test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (one test).
+- **Spec alignment**: REQ-FR-004 — sentiment's prefetched news block must feed the headline check, not only tool messages.
+- **Architecture alignment**: Uses the real sentiment factory with monkeypatched fetchers; no network.
+- **Code & test quality**: MagicMock free-text LLM; fabricated quote vs one real headline; `ruff --no-cache` passes; red because `build_evidence` ignores prefetch records.
+- **Operational metadata**: AI-use log entry AIU-2026-11-11-001.
+- **Security & efficiency**: No credentials; offline.
+- **Verdict**: APPROVE (test; prefetch evidence wiring follows).

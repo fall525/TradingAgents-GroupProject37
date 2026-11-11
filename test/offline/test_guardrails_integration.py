@@ -592,3 +592,34 @@ def test_record_prefetch_window():
 
     assert entries
     assert entries[0]["args"]["window"] == ["2025-11-13", "2025-11-20"]
+
+
+@pytest.mark.unit
+def test_sentiment_prefetch_news_feeds_d4(monkeypatch):
+    """REQ-FR-004: sentiment's prefetched news becomes D-4 evidence for quoted headlines."""
+    from unittest.mock import MagicMock, patch
+
+    from tradingagents.agents.analysts import sentiment_analyst as sentiment_module
+
+    monkeypatch.setattr(sentiment_module, "get_news", MagicMock(func=lambda *a, **k: "### Real headline (source: X)\nSummary"))
+    monkeypatch.setattr(sentiment_module, "fetch_stocktwits_messages", lambda *a, **k: "ok bod st")
+    monkeypatch.setattr(sentiment_module, "fetch_reddit_posts", lambda *a, **k: "ok body reddit")
+    with patch.object(sentiment_module, "jev_screen", lambda *a, **k: None):
+        llm = MagicMock()
+        llm.with_structured_output.side_effect = NotImplementedError
+        llm.invoke.return_value = AIMessage(
+            content='Headlines claimed "Fabricated different headline".'
+        )
+
+        node = sentiment_module.create_sentiment_analyst(llm)
+        result = node(
+            {
+                "company_of_interest": "NVDA",
+                "trade_date": "2025-11-20",
+                "asset_type": "stock",
+                "messages": [],
+            }
+        )
+
+    envelope = result["analyst_quality"]["sentiment"]
+    assert any(f["id"] == "D-4" for f in envelope["findings"])

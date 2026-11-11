@@ -977,3 +977,18 @@ entries:
       - "Regression tests covered one repair for duplicate headings and a formatted Hold after repeated invalid replies, including headings preceded by a standalone carriage return."
     human_review: "The supervisor approved the integration tests before the remaining Manager changes and requested regression coverage for duplicate headings and carriage-return line endings."
     notes: "The OpenCode session was exported as pr2.md."
+
+  - id: AIU-2026-11-11-001
+    date: "2026-11-11"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Added a red test for sentiment prefetched-news evidence: a fabricated quoted headline must produce D-4 when the sentiment news block is the only evidence source."
+    changed_paths:
+      - "test/offline/test_guardrails_integration.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 31 passed (expected red)"
+    human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
+    notes: "Test-only commit; prefetch news evidence wiring follows."
