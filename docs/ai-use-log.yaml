@@ -1165,3 +1165,23 @@ entries:
       - "Regression tests covered future-dated evidence, unit mismatches, negated statements, claims with unchecked assertions, and ambiguous claim dates."
     human_review: "The supervisor reviewed the implementation in stages and requested regression cases for the fact-check false positives and ambiguous dates. The supervisor committed the five implementation and fix changes."
     notes: "The OpenCode session was exported as pr4.md."
+
+  - id: AIU-2026-11-11-004
+    date: "2026-11-11"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Updated the Stage 1 requirements/design report to v2.2, produced the English design report, wrote the Stage 1 report, and added an offline demo script."
+    changed_paths:
+      - "docs/architecture/stage1-analyst-guardrails-design.md"
+      - "docs/stage1/stage1-analyst-guardrails-report.md"
+      - "scripts/demo_stage1.py"
+      - "../../analyst-guardrails-design-report-en.md (outside repository)"
+      - "../../analyst-guardrails-design-report.md (outside repository, v2.2)"
+    verification:
+      - "python scripts/demo_stage1.py -> four envelopes, 110-token summary, persistence, 32.7% sent chars"
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline -q -> 1592 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Reviewed by supervisor; documents match the verified implementation."
+    notes: "The report and demo script are English course deliverables; the Chinese design report remains outside the repository as the working copy."
