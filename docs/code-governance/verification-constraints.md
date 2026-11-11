@@ -7,7 +7,7 @@
 | Tier | Content | Tool / Evidence |
 |---|---|---|
 | **Structural** | Import direction, module boundaries, permissions, architectural fit | `ruff check .` (including isort rules), code review, `docs/code-governance/structural-constraints.md` |
-| **Regression** | All existing tests pass (zero regression) | `python -m pytest test/offline` (1368 cases; 3 known macOS-only failures) |
+| **Regression** | All existing tests pass (zero regression) | `python -m pytest test/offline` (1592 cases; 3 known macOS-only failures) |
 | **Behavioural** | Fixed-sample assertions for new requirements/invariants | `test/offline/test_guardrails_*.py` (seeded-fault positives + clean negatives) |
 
 ## 2. Test Obligations for Requirements and Invariants

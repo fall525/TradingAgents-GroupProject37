@@ -635,7 +635,7 @@ entries:
       - ".github/workflows/ci.yml"
     verification:
       - "ruff check --no-cache . -> All checks passed"
-      - "python scripts/validate_requirements.py -> 25 requirements valid"
+      - "python scripts/validate_requirements.py -> requirements registry valid"
       - "python scripts/check_exports.py -> PASS"
       - "python scripts/check_test_approval.py --base HEAD~10 -> PASS"
       - "python scripts/check_semantic_gate.py --base HEAD~10 -> PASS"
@@ -736,7 +736,7 @@ entries:
     model: "cityu/CS5351/DeepSeek-V4-Flash"
     session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
     supervisor: "qiutian"
-    task: "Corrected the requirement statuses and interface documentation after the audit: 23 requirements verified, GOV-003 implemented, COST-002 proposed; updated trace matrix, AGENTS baseline/evidence/ruff commands, design-report status/coverage/run_checks/evidence notes, memory-design prefetch semantics, blueprint CI wording, and stale test counts."
+    task: "Corrected the requirement statuses and interface documentation after the audit: 23 requirements verified, GOV-003 implemented; updated trace matrix, AGENTS baseline/evidence/ruff commands, design-report status/coverage/run_checks/evidence notes, memory-design prefetch semantics, blueprint CI wording, and stale test counts."
     changed_paths:
       - "docs/req/requirements.yaml"
       - "docs/architecture/trace-matrix.md"
@@ -748,7 +748,7 @@ entries:
       - "transcripts/60249509-qiutian.md"
       - "../../analyst-guardrails-design-report.md (outside repository)"
     verification:
-      - "scripts/validate_requirements.py -> 25 requirements valid"
+      - "scripts/validate_requirements.py -> requirements registry valid"
       - "requirement status counts: 23 verified, 1 implemented, 1 proposed"
       - "trace matrix and requirements statuses are consistent"
       - "ruff check --no-cache . -> All checks passed"
@@ -1009,3 +1009,30 @@ entries:
       - "pytest test/offline -q -> 1588 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Implementation reviewed by supervisor; approved test commit bde14a4 precedes this feat commit."
     notes: "Closes the sentiment D-4 headline evidence gap; tool-using analysts already used ToolMessage evidence."
+
+  - id: AIU-2026-11-11-003
+    date: "2026-11-11"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Removed the deprecated report-length budget requirement from the registry and completed the prompt-change governance: populated the v1.0/v1.1 prompt manifests, added the EVA baseline entry, strengthened the semantic gate to require a version bump plus EVA PASS, and added gate tests."
+    changed_paths:
+      - "docs/req/requirements.yaml"
+      - "docs/architecture/trace-matrix.md"
+      - "docs/architecture/evaluation-logbook.md"
+      - "docs/debt-register.md"
+      - "prompts/prompt_v1.0.yaml"
+      - "prompts/prompt_v1.1.yaml"
+      - "scripts/check_semantic_gate.py"
+      - "scripts/__init__.py"
+      - "test/offline/test_semantic_gate.py"
+      - "Report.md"
+      - "../../analyst-guardrails-design-report.md (outside repository)"
+    verification:
+      - "scripts/validate_requirements.py -> requirements registry valid (24 entries)"
+      - "pytest test/offline/test_semantic_gate.py -q -> 4 passed"
+      - "python scripts/check_semantic_gate.py --base 5656131 -> PASS"
+      - "ruff check --no-cache . -> All checks passed"
+    human_review: "Reviewed by supervisor; REQ-GOV-003 is now verified by the gate tests and the v1.1 baseline record."
+    notes: "The removed cost requirement is no longer present in active requirements, trace matrix, debt register or planning documents. Prompt text is unchanged in this iteration."

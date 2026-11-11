@@ -1,6 +1,6 @@
 schema_version: "1.0"
 project: "CS5351 TradingAgents Group Project 37 — Stage 1 analyst-layer guardrails"
-updated: "2026-11-06"
+updated: "2026-11-11"
 
 # Format basis (Quiz 1 Appendix M + grading criteria):
 #   1) IDs use the official type prefixes exactly: REQ-FR-* / REQ-INV-* / ARCH-EA-* /
@@ -200,22 +200,6 @@ requirements:
       - "REQ-INV-002"
     tradeoff: "Compaction reduces tokens but may drop historical detail; keeping the latest round full and state unchanged preserves quality and auditability."
     notes: "Appendix M classification: constrains token/character budget -> Cost. 50% is an initial threshold, tunable after baseline measurement. Design alias X-1."
-
-  - id: REQ-COST-002
-    title: "Report length budget (X-2)"
-    type: cost
-    statement: "The prompts of the three tool-using analysts (market, news, fundamentals) shall contain an explicit length and structure budget: `<= 900 words`; details in markdown tables; numbers must come from tool output. This is a prompt change: it must first pass the semantic evaluation gate and increment the `prompts/prompt_v*.yaml` version."
-    fit_criterion: "Metric: median and maximum report word counts over 6 fixed cases (ticker/date combinations) plus presence of the budget text in each prompt; Threshold: median <= 900 words, maximum <= 1200 words, budget text present in 3/3 prompts, semantic evaluation PASS; Verification: docs/architecture/evaluation-logbook.md and the prompt version files."
-    priority: should
-    status: proposed
-    owner: "Stage 1 (analyst layer)"
-    source: "design: FR-7 X-2; existing-system: agents/analysts/{market,news,fundamentals}_analyst.py (prompts)"
-    verification:
-      - "Semantic evaluation record (docs/architecture/evaluation-logbook.md)"
-    depends_on:
-      - "REQ-GOV-003"
-    tradeoff: "Shorter reports save downstream tokens but may reduce information density; the semantic evaluation gate must confirm quality does not drop."
-    notes: "Appendix M classification: constrains token budget -> Cost; a prompt change is also governed by REQ-GOV-003. Design alias X-2."
 
   # ================= Invariants (REQ-INV-*, zero-tolerance) =================
   - id: REQ-INV-001
@@ -423,15 +407,17 @@ requirements:
     title: "Prompt-change Gate: semantic evaluation and versioning"
     type: governance
     statement: "Any analyst prompt change shall: (1) record a semantic evaluation in `docs/architecture/evaluation-logbook.md` (evaluation set, metrics, thresholds, results, reviewer); (2) increment the `prompts/prompt_v*.yaml` version; (3) be re-approved by a human before taking effect."
-    fit_criterion: "Metric: proportion of prompt changes with a semantic evaluation record and a version increment; Threshold: 100% (0 changes take effect without evaluation); Verification: docs/architecture/evaluation-logbook.md, prompts/prompt_v*.yaml, and human review."
+    fit_criterion: "Metric: proportion of prompt changes with a semantic evaluation record and a version increment; Threshold: 100% (0 changes take effect without evaluation); Verification: docs/architecture/evaluation-logbook.md, prompts/prompt_v*.yaml, scripts/check_semantic_gate.py, and test/offline/test_semantic_gate.py."
     priority: must
-    status: implemented
+    status: verified
     owner: "Stage 1 (analyst layer)"
     source: "CS5351 Project Requirement Sheet D7 blocking gate 4; Appendix M: a prompt change is a requirement change"
     verification:
       - "docs/architecture/evaluation-logbook.md"
-      - "prompts/prompt_v*.yaml"
+      - "prompts/prompt_v1.0.yaml"
+      - "prompts/prompt_v1.1.yaml"
       - "scripts/check_semantic_gate.py"
+      - "test/offline/test_semantic_gate.py"
     depends_on: []
     tradeoff: "Semantic evaluation cost in exchange for controlled prompt behaviour changes."
-    notes: "Appendix M classification: specifies versioning and approval -> Governance."
+    notes: "Appendix M classification: specifies versioning and approval -> Governance. The v1.1 baseline is registered; the gate enforces a new EVA PASS and version bump for any future prompt change."

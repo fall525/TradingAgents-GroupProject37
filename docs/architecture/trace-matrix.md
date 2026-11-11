@@ -17,7 +17,6 @@
 | REQ-FR-009 | Ledger records each fetch (tool/args/outcome/vendor chain) | `guardrails/ledger.py` | `test/offline/test_guardrails_ledger.py`, `test_guardrails_integration.py` | `provenance` records | verified |
 | REQ-FR-010 | Guardrails disabled is fully inert | `guardrails/wrap.py`, `guardrails/config.py`, `guardrails/render.py` | `test/offline/test_guardrails_disabled.py` | No state key, files or findings | verified |
 | REQ-COST-001 | Send-time compaction (15 rounds, >=50% reduction) | `guardrails/context.py`, `agents/analysts/turn.py` | `test/offline/test_guardrails_compaction.py` | Sent message length, digest markers | verified |
-| REQ-COST-002 | Report length budget (<=900/1200 words) | Three analyst prompts | Semantic evaluation record | Prompt version files | proposed |
 | REQ-INV-001 | Report text unchanged | `guardrails/wrap.py` | `test/offline/test_guardrails_integration.py` + existing tests | Byte comparison | verified |
 | REQ-INV-002 | Export surface preserved | Analyst files, `turn.py` | `test_analyst_execution.py`, `test_structured_agents.py`, `test_post_screen.py`, `test_graph_end_to_end.py` | Import checks | verified |
 | REQ-INV-003 | Fail-closed exceptions | `guardrails/wrap.py` | `test/offline/test_guardrails_fail_closed.py`, `test_guardrails_integration.py` | Exception type propagation | verified |
@@ -30,7 +29,7 @@
 | ARCH-EA-002 | Platform boundary (router / structured helper) frozen | Process | Code review + `git diff` | No files outside the writable set | verified |
 | REQ-GOV-001 | Test Approval Gate | Process + `scripts/check_test_approval.py` | Human review checklist + git history + CI gate | Commit ordering | verified |
 | REQ-GOV-002 | AI-use log Gate | Process + `scripts/check_ai_use_log.py` | `docs/ai-use-log.yaml` + review checklist + CI gate | Commit batch | verified |
-| REQ-GOV-003 | Prompt-change Gate | Process + `scripts/check_semantic_gate.py` | `docs/architecture/evaluation-logbook.md`, `prompts/prompt_v*.yaml` + CI gate | Version records | implemented (gate; no prompt change this iteration) |
+| REQ-GOV-003 | Prompt-change Gate | Process + `scripts/check_semantic_gate.py` | `docs/architecture/evaluation-logbook.md`, `prompts/prompt_v*.yaml`, `test/offline/test_semantic_gate.py` + CI gate | Version records | verified |
 
 ## Invariant -> Test
 
