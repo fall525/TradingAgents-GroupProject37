@@ -121,8 +121,8 @@ def guard_analyst(*, analyst, report_key, node, tools=()):
 
         merged_messages = _merge_messages(state.get("messages"), result.get("messages"))
         ledger = build_ledger(merged_messages)
-        evidence = build_evidence(merged_messages)
         prefetch = consume_prefetch(quality_key)
+        evidence = build_evidence(merged_messages, prefetch)
         if prefetch:
             ledger = [*prefetch, *ledger]
         try:

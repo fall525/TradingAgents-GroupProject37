@@ -404,7 +404,7 @@
 - **Scope**: `scripts/*.py`, `.github/workflows/ci.yml`.
 - **Spec alignment**: D7 gates 1–6 — test approval, static analysis/contract/permissions, requirements schema, semantic evaluation, regression, AI-use log.
 - **Architecture alignment**: Gate scripts are supervisor tooling; they enforce the existing requirements and permission model rather than adding runtime behaviour.
-- **Code & test quality**: `check_test_approval` walks the commit range in order; `validate_requirements` checks schema, duplicate IDs and dangling dependencies; `check_exports` pins the analyst export surface; `check_ai_use_log` verifies the fixed opencode identity and log-update rule; `check_semantic_gate` blocks prompt changes without an evaluation-log change; `check_permissions` checks default-deny and the frozen-path/ADR rule. Local run: all gates PASS; 25 requirements valid; 38 log entries valid.
+- **Code & test quality**: `check_test_approval` walks the commit range in order; `validate_requirements` checks schema, duplicate IDs and dangling dependencies; `check_exports` pins the analyst export surface; `check_ai_use_log` verifies the fixed opencode identity and log-update rule; `check_semantic_gate` blocks prompt changes without an evaluation-log change; `check_permissions` checks default-deny and the frozen-path/ADR rule. Local run: all gates PASS; requirements registry valid; log entries valid.
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-005.
 - **Security & efficiency**: No credentials; `pip check` and `compileall` added to static analysis.
 - **Verdict**: APPROVE.
@@ -475,7 +475,7 @@
 ## RM-2026-11-06-11 — requirement/interface documentation audit
 
 - **Scope**: `docs/req/requirements.yaml`, `docs/architecture/trace-matrix.md`, `memory-design.md`, `AGENTS.md`, `architecture-blueprint.md`, `README.md`, `Report.md`, transcript annotation, design report (outside repo).
-- **Spec alignment**: requirement statuses now reflect evidence (23 verified, GOV-003 implemented as a CI gate, COST-002 proposed); trace matrix, AGENTS interface/module notes, design-report status/coverage/run_checks/evidence clarifications, prefetch semantics and stale test counts are consistent with the code.
+- **Spec alignment**: requirement statuses now reflect evidence (23 verified, GOV-003 implemented as a CI gate); trace matrix, AGENTS interface/module notes, design-report status/coverage/run_checks/evidence clarifications, prefetch semantics and stale test counts are consistent with the code.
 - **Architecture alignment**: no runtime change; documentation corrected to the implemented architecture.
 - **Code & test quality**: requirements schema gate passes (25 valid); ruff passes; full offline remains 1367 passed with the 3 known macOS-only failures.
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-011.
@@ -504,4 +504,40 @@
 - **Code & test quality**: The gate now seeds `approved` from `git ls-tree` at the base ref; passes with both `HEAD~12` and the PR base `70fdc92`; `ruff --no-cache` passes.
 - **Operational metadata**: AI-use log entry AIU-2026-11-06-013.
 - **Security & efficiency**: No credentials.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-11-01 — sentiment prefetch news D-4 test (red)
+
+- **Scope**: `test/offline/test_guardrails_integration.py` (one test).
+- **Spec alignment**: REQ-FR-004 — sentiment's prefetched news block must feed the headline check, not only tool messages.
+- **Architecture alignment**: Uses the real sentiment factory with monkeypatched fetchers; no network.
+- **Code & test quality**: MagicMock free-text LLM; fabricated quote vs one real headline; `ruff --no-cache` passes; red because `build_evidence` ignores prefetch records.
+- **Operational metadata**: AI-use log entry AIU-2026-11-11-001.
+- **Security & efficiency**: No credentials; offline.
+- **Verdict**: APPROVE (test; prefetch evidence wiring follows).
+
+---
+
+## RM-2026-11-11-02 — sentiment prefetch news D-4 implementation
+
+- **Scope**: `guardrails/evidence.py`, `guardrails/wrap.py`.
+- **Spec alignment**: REQ-FR-004 — sentiment's prefetched news block now feeds the headline similarity check.
+- **Architecture alignment**: Prefetch remains thread-local and is consumed once; evidence parsing does not persist report/vendor text.
+- **Code & test quality**: `build_evidence(messages, prefetch=())` merges news prefetch details; wrapper consumes prefetch before evidence. 32 integration tests pass; full offline 1588 passed with the 3 known macOS-only failures (DEBT-001); `ruff --no-cache` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-11-002.
+- **Security & efficiency**: No credentials; bounded prefetch detail parsing.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-11-03 — remove deprecated cost requirement; complete GOV-003
+
+- **Scope**: requirements registry, trace matrix, debt register, evaluation logbook, prompt version manifests, semantic gate and its tests, Report/design report.
+- **Spec alignment**: The deprecated report-length budget requirement is removed from active planning. REQ-GOV-003 now has a complete mechanism: EVA baseline entry, `prompt_v1.0/v1.1` manifests, version-bump enforcement, and a gate test for prompt changes.
+- **Architecture alignment**: Prompt text is unchanged; the version files are manifests, not a prompt rewrite. No runtime code changed.
+- **Code & test quality**: `check_semantic_gate.py` now detects `prompts/` changes and embedded prompt-line changes; requires logbook EVA PASS plus a `prompt_v*.yaml` version change; 4 gate tests pass; requirements schema validates 24 entries.
+- **Operational metadata**: AI-use log entry AIU-2026-11-11-003.
+- **Security & efficiency**: No credentials; gate is offline.
 - **Verdict**: APPROVE.

@@ -55,7 +55,7 @@ entry follows the course's Appendix M catalogue: official ID prefixes
 (`REQ-FR-*`, `REQ-INV-*`, `ARCH-EA-*`, `REQ-COST-*`, `REQ-GOV-*`), a fit
 criterion of the form **metric + threshold + verification**, a MoSCoW priority,
 an explicit `depends_on` list and an explicit trade-off. The registry currently
-contains 25 requirements: 10 functional, 2 cost, 8 invariant, 2 architectural
+contains 24 requirements: 10 functional, 1 cost, 8 invariant, 2 architectural
 constraint and 3 governance entries.
 
 The requirements were not written once and frozen. A structured audit against
@@ -113,7 +113,7 @@ Verification has three tiers:
 
 - **Structural**: `ruff --no-cache`, `pip check`, `compileall`, the
   export-surface gate and the permission/frozen-path gate.
-- **Regression**: `python -m pytest test/offline` (1368 tests). The only local
+- **Regression**: `python -m pytest test/offline` (1592 tests). The only local
   failures are the three known macOS-only `test_cache_writes` cases caused by
   the missing `errno.EDEADLOCK` (DEBT-001); Linux CI is unaffected.
 - **Behavioural**: fixed-sample positive/negative tests for every requirement
@@ -138,8 +138,7 @@ setting.
 
 ### 4.1 Requirement volatility and ambiguity
 
-- 25 requirements are approved; one cost requirement (X-2, report-length budget)
-  remains proposed because it needs the semantic evaluation gate.
+- 24 requirements are verified; the cost requirement is REQ-COST-001 (send-time compaction).
 - The audit split one ambiguous requirement (D-1) into recording and
   classification, and removed D-5 after evidence showed the observed stall was a
   provider issue rather than a code defect.
@@ -196,9 +195,9 @@ Template:
 
 ## 7. Limitations and future work
 
-- The semantic-evaluation gate currently blocks unapproved `prompts/` changes
-  but does not yet run a model-based evaluation set; X-2 remains proposed until
-  that gate has evidence.
+- The semantic-evaluation gate blocks unapproved `prompts/` changes and requires a
+  new EVA PASS plus a prompt-version bump; no prompt change was made in this
+  iteration, so no model-based evaluation was required.
 - The first-version audit does not cover analyst data-plane degradation (team
   decision, DEBT-004).
 - Quality-file persistence uses the results directory; downstream prompt
@@ -211,15 +210,15 @@ Template:
 | Type | Count |
 |---|---:|
 | Functional (`REQ-FR-*`) | 10 |
-| Cost (`REQ-COST-*`) | 2 |
+| Cost (`REQ-COST-*`) | 1 |
 | Invariant (`REQ-INV-*`) | 8 |
 | Architectural constraint (`ARCH-EA-*`) | 2 |
 | Governance (`REQ-GOV-*`) | 3 |
-| **Total** | **25** |
+| **Total** | **24** |
 
 ## Appendix B — Verification snapshot
 
 - `ruff check --no-cache .`: pass
-- `python -m pytest test/offline`: 1368 passed; 3 known macOS-only failures
-- D7 gate scripts: schema (25 requirements), exports, test approval, semantic
+- `python -m pytest test/offline`: 1592 passed; 3 known macOS-only failures
+- D7 gate scripts: schema (24 requirements), exports, test approval, semantic
   gate, AI-use log, permissions — all pass locally

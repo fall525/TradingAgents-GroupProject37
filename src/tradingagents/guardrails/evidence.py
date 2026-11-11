@@ -75,11 +75,12 @@ def _parse_news(content: str) -> list[str]:
     return headlines
 
 
-def build_evidence(messages) -> dict:
-    """Build check evidence from tool messages (REQ-FR-004).
+def build_evidence(messages, prefetch=()) -> dict:
+    """Build check evidence from tool messages and prefetch records (REQ-FR-004).
 
     Parses ``get_verified_market_snapshot`` output into ``snapshot['close']`` and
-    ``snapshot['recent_closes']``, and ``get_news`` headlines into ``news``.
+    ``snapshot['recent_closes']``, and ``get_news`` headlines (plus prefetched
+    ``news`` records) into ``news``.
     """
     snapshot: dict = {}
     news: list[str] = []
@@ -94,4 +95,10 @@ def build_evidence(messages) -> dict:
             _parse_snapshot(content, snapshot)
         elif name == "get_news":
             news.extend(_parse_news(content))
+    for record in prefetch or ():
+        if not isinstance(record, dict) or record.get("tool") != "news":
+            continue
+        detail = record.get("detail")
+        if isinstance(detail, str):
+            news.extend(_parse_news(detail))
     return {"snapshot": snapshot, "news": news}

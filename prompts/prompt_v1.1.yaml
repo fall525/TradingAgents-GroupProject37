@@ -1,0 +1,17 @@
+version: "1.1"
+status: active
+effective: "2026-11-11"
+evaluation: "EVA-2026-11-11-01"
+description: >
+  Active analyst prompt manifest. Prompt text remains embedded in the analyst
+  modules; this file is the version boundary the prompt-change gate checks.
+  No prompt text changed in this baseline registration.
+prompt_sources:
+  - src/tradingagents/agents/analysts/market_analyst.py
+  - src/tradingagents/agents/analysts/news_analyst.py
+  - src/tradingagents/agents/analysts/fundamentals_analyst.py
+  - src/tradingagents/agents/analysts/sentiment_analyst.py
+policy: >
+  Any prompt text change must bump this version, add a new EVA entry with a PASS
+  verdict in docs/architecture/evaluation-logbook.md, and pass
+  scripts/check_semantic_gate.py before merge.
