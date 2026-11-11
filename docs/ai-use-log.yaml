@@ -992,3 +992,20 @@ entries:
       - "pytest test/offline/test_guardrails_integration.py -q -> 1 failed, 31 passed (expected red)"
     human_review: "Test reviewed and approved by supervisor (Test Approval Gate, REQ-GOV-001)."
     notes: "Test-only commit; prefetch news evidence wiring follows."
+
+  - id: AIU-2026-11-11-002
+    date: "2026-11-11"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Wired sentiment prefetched-news evidence into D-4: build_evidence now parses news prefetch records, and the wrapper consumes prefetch before building evidence."
+    changed_paths:
+      - "src/tradingagents/guardrails/evidence.py"
+      - "src/tradingagents/guardrails/wrap.py"
+    verification:
+      - "ruff check --no-cache . -> All checks passed"
+      - "pytest test/offline/test_guardrails_integration.py -q -> 32 passed"
+      - "pytest test/offline -q -> 1588 passed, 3 known macOS-only failures (DEBT-001)"
+    human_review: "Implementation reviewed by supervisor; approved test commit bde14a4 precedes this feat commit."
+    notes: "Closes the sentiment D-4 headline evidence gap; tool-using analysts already used ToolMessage evidence."

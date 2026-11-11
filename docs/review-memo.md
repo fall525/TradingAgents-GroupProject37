@@ -517,3 +517,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-11-001.
 - **Security & efficiency**: No credentials; offline.
 - **Verdict**: APPROVE (test; prefetch evidence wiring follows).
+
+---
+
+## RM-2026-11-11-02 — sentiment prefetch news D-4 implementation
+
+- **Scope**: `guardrails/evidence.py`, `guardrails/wrap.py`.
+- **Spec alignment**: REQ-FR-004 — sentiment's prefetched news block now feeds the headline similarity check.
+- **Architecture alignment**: Prefetch remains thread-local and is consumed once; evidence parsing does not persist report/vendor text.
+- **Code & test quality**: `build_evidence(messages, prefetch=())` merges news prefetch details; wrapper consumes prefetch before evidence. 32 integration tests pass; full offline 1588 passed with the 3 known macOS-only failures (DEBT-001); `ruff --no-cache` passes.
+- **Operational metadata**: AI-use log entry AIU-2026-11-11-002.
+- **Security & efficiency**: No credentials; bounded prefetch detail parsing.
+- **Verdict**: APPROVE.
