@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from tradingagents import default_config
 from tradingagents.agents.rating import RATING_REVIEW, RATINGS_5_TIER, run_rating
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.llm_clients.factory import get_timeout_status, tier_provider
@@ -147,7 +148,7 @@ class AuditSession:
                  else {"llm_calls": None, "total_tokens": None, "usage_status": "unknown",
                        "sdk_attempts": "not_available"})
         artifacts = []
-        relative = self._artifact_path(self.config.get("memory_log_path"))
+        relative = self._artifact_path(self.config.get("memory_log_path"), allow_default_decision_log=True)
         if relative is not None:
             artifacts.append(relative)
         state = final_state if isinstance(final_state, dict) else {}
@@ -169,15 +170,23 @@ class AuditSession:
             "artifacts": {"base": "results_dir", "paths": sorted(set(artifacts))},
         }
 
-    def _artifact_path(self, candidate):
+    def _artifact_path(self, candidate, *, allow_default_decision_log=False):
         if candidate is None:
             return None
         base = Path(self.config.get("results_dir", self.run_dir.parent)).resolve()
         path = Path(candidate).resolve()
-        if path.is_file() and path.is_relative_to(base):
+        if path.is_relative_to(base):
             relative = path.relative_to(base).as_posix()
-            if public_label(relative) != "not_available":
-                return relative
+        elif allow_default_decision_log:
+            # Allow only the built-in logs/ and memory/ pair under the trusted home.
+            home = Path(default_config._TRADINGAGENTS_HOME).resolve()
+            if base != home / "logs" or path != home / "memory" / "trading_memory.md":
+                return None
+            relative = "../memory/trading_memory.md"
+        else:
+            return None
+        if path.is_file() and public_label(relative) != "not_available":
+            return relative
         return None
 
     def record_saved_reports(self, paths):

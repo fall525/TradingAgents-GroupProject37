@@ -1,6 +1,7 @@
 """M2-T01..T04: audit lifecycle, deterministic outcomes and safe evidence."""
 
 import json
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -11,6 +12,7 @@ from typer.testing import CliRunner
 from cli import audit
 from cli.audit import AuditSession, classify_outcome, render_markdown
 from cli.stats_handler import StatsCallbackHandler
+from tradingagents import default_config
 from tradingagents.reliability import (
     ErrorCategory,
     current_recovery_budget,
@@ -96,6 +98,60 @@ def test_t03_path_escape_is_not_written(tmp_path):
                                  config={"results_dir": str(tmp_path)}, stats_handler=StatsCallbackHandler())
     session.finish(status="success")
     assert session.audit_incomplete and not outside.exists()
+
+
+@pytest.mark.parametrize("layout, expected", [
+    ("default", "../memory/trading_memory.md"),
+    ("inside_results", "memory/custom.md"),
+    ("missing", None),
+    ("directory", None),
+    ("external", None),
+    ("traversal", None),
+    ("other_sibling_log", None),
+    ("other_results_root", None),
+])
+def test_m4_a1_decision_log_artifact(tmp_path, monkeypatch, layout, expected):
+    home = tmp_path / ".tradingagents"
+    monkeypatch.setattr(default_config, "_TRADINGAGENTS_HOME", str(home))
+    monkeypatch.delenv("TRADINGAGENTS_RESULTS_DIR", raising=False)
+    monkeypatch.delenv("TRADINGAGENTS_MEMORY_LOG_PATH", raising=False)
+    config = default_config.build_default_config()
+    override = {
+        "inside_results": home / "logs/memory/custom.md",
+        "external": tmp_path / "unrelated/memory/trading_memory.md",
+        "traversal": home / "logs/../../unrelated/memory/trading_memory.md",
+        "other_sibling_log": home / "memory/other.md",
+    }.get(layout)
+    if override is not None:
+        config["memory_log_path"] = str(override)
+    if layout == "other_results_root":
+        config["results_dir"] = str(home / "custom_results")
+
+    results_dir = Path(config["results_dir"])
+    session = _begin(results_dir, **config)
+    audit_json = results_dir / "run/audit/run_audit.json"
+    assert json.loads(audit_json.read_text(encoding="utf-8"))["artifacts"]["paths"] == []
+
+    log_path = Path(config["memory_log_path"]).resolve()
+    if layout == "directory":
+        log_path.mkdir(parents=True)
+    elif layout != "missing":
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text("private decision body", encoding="utf-8")
+
+    facts = session.finish(status="success", final_state={"final_trade_decision": "Rating: Buy"})
+    assert facts["run"]["status"] == "success"
+    assert facts["run"]["audit_status"] == "complete"
+    assert facts["artifacts"] == {"base": "results_dir", "paths": [expected] if expected else []}
+    if expected:
+        assert (results_dir / expected).resolve() == log_path
+    json_text = audit_json.read_text(encoding="utf-8")
+    markdown = audit_json.with_suffix(".md").read_text(encoding="utf-8")
+    assert json.loads(json_text) == facts
+    assert markdown == render_markdown(facts)
+    for output in (json_text, markdown):
+        assert str(tmp_path) not in output and tmp_path.as_posix() not in output
+        assert "private decision body" not in output
 
 
 def test_t04_usage_zero_partial_unknown_and_immutable_snapshot():
