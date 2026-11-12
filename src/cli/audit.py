@@ -24,6 +24,7 @@ from tradingagents.reliability import (
     classify_error,
     fallback_recording_scope,
     reliability_scope,
+    safe_exception_type,
 )
 
 
@@ -121,7 +122,10 @@ class AuditSession:
             if event.get("kind") == "failure":
                 category = ErrorCategory(event["category"])
                 key = (category.value, public_label(event["component"]), public_label(event["operation"]))
-                self._errors[key] = self._errors.get(key, 0) + 1
+                type_name = safe_exception_type(event.get("exception_type")) if category is ErrorCategory.UNKNOWN else None
+                count, previous_type = self._errors.get(key, (0, type_name))
+                # Preserve the existing bucket and omit a type if the observations disagree.
+                self._errors[key] = (count + 1, type_name if type_name == previous_type else None)
             elif event.get("kind") == "source":
                 operation, vendor = public_label(event["operation"]), public_label(event["vendor"])
                 status = event["status"] if event["status"] in {"success", "failed", "exhausted"} else "unknown"
@@ -137,8 +141,12 @@ class AuditSession:
 
     def _facts(self, status, final_state=None):
         with self._lock:
-            errors = [{"category": k[0], "component": k[1], "operation": k[2], "count": v}
-                      for k, v in sorted(self._errors.items())]
+            errors = []
+            for (category, component, operation), (count, type_name) in sorted(self._errors.items()):
+                error = {"category": category, "component": component, "operation": operation, "count": count}
+                if type_name is not None:
+                    error["exception_type"] = type_name
+                errors.append(error)
             fallbacks = [{"component": k[0], "operation": k[1], "from_target": k[2], "to_target": k[3],
                               "reason_category": k[4], "guarantee_degraded": k[5], "count": v}
                          for k, v in sorted(self._fallbacks.items())]
@@ -237,7 +245,8 @@ class AuditSession:
             if error is not None:
                 failure = classify_error(error, component="cli", operation="run_analysis")
                 self._observe({"kind": "failure", "category": failure.category.value,
-                               "component": "cli", "operation": "run_analysis"})
+                               "component": "cli", "operation": "run_analysis",
+                               "exception_type": failure.exception_type})
             self.final = self._facts(status, final_state)
             self._write("run_audit.md", render_markdown(self.final))
             self._write("run_audit.json", self._json(self.final))

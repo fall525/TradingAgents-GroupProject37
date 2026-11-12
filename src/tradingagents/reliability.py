@@ -7,6 +7,7 @@ by callers are code-owned component/operation/target identifiers, never user dat
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
@@ -298,10 +299,23 @@ def record_reliability(kind: str, **facts) -> None:
             scope.observer({"kind": kind, **facts})
 
 
+def safe_exception_type(value: object) -> str | None:
+    """Return a bounded exception class identifier, omitting unsafe labels."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", value):
+        return None
+    if re.search(r"secret|password|authorization|bearer|api_?key|^(sk_|gh[pousr]_|github_pat_)", value, re.I):
+        return None
+    return value
+
+
 def record_failure(failure: FailureInfo) -> None:
-    record_reliability("failure", category=failure.category.value,
-                       component=failure.component, operation=failure.operation,
-                       safe_message=failure.safe_message)
+    facts = {"category": failure.category.value, "component": failure.component,
+             "operation": failure.operation, "safe_message": failure.safe_message}
+    if failure.category is ErrorCategory.UNKNOWN:
+        exception_type = safe_exception_type(failure.exception_type)
+        if exception_type is not None:
+            facts["exception_type"] = exception_type
+    record_reliability("failure", **facts)
 
 
 def mark_internal_retry_owner() -> None:

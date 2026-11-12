@@ -15,8 +15,11 @@ from cli.stats_handler import StatsCallbackHandler
 from tradingagents import default_config
 from tradingagents.reliability import (
     ErrorCategory,
+    classify_error,
     current_recovery_budget,
+    record_failure,
     record_fallback,
+    record_reliability,
 )
 
 pytestmark = pytest.mark.unit
@@ -90,6 +93,52 @@ def test_t03_sensitive_inputs_do_not_enter_artifacts(tmp_path):
     for path in (tmp_path / "run/audit").iterdir():
         text = path.read_text(encoding="utf-8")
         assert "CANARY" not in text and str(tmp_path) not in text and "Authorization" not in text
+
+
+def test_m4_a2_unknown_failure_type_reaches_final_audit(tmp_path):
+    session = _begin(tmp_path)
+    error = RuntimeError("Authorization: Bearer CANARY_TOKEN; private provider body")
+    for failure in (error, error, TimeoutError("CANARY timeout")):
+        record_failure(classify_error(failure, component="data_router", operation="get_stock_data"))
+    record_reliability("failure", category="unknown", component="data_router", operation="legacy_read")
+
+    facts = session.finish(status="failed", error=error)
+    assert facts["run"]["status"] == "failed"
+    assert facts["reliability"]["errors"] == [
+        {"category": "timeout", "component": "data_router", "operation": "get_stock_data", "count": 1},
+        {"category": "unknown", "component": "cli", "operation": "run_analysis", "count": 1,
+         "exception_type": "RuntimeError"},
+        {"category": "unknown", "component": "data_router", "operation": "get_stock_data", "count": 2,
+         "exception_type": "RuntimeError"},
+        {"category": "unknown", "component": "data_router", "operation": "legacy_read", "count": 1},
+    ]
+    folder = tmp_path / "run/audit"
+    json_text = (folder / "run_audit.json").read_text(encoding="utf-8")
+    markdown = (folder / "run_audit.md").read_text(encoding="utf-8")
+    assert json.loads(json_text) == facts
+    assert markdown == render_markdown(facts)
+    for text in (json_text, markdown):
+        assert all(value not in text for value in ("CANARY", "Authorization", "private provider body", "Traceback"))
+
+
+@pytest.mark.parametrize("names", [
+    pytest.param(("Injected\nType",), id="multiline"),
+    pytest.param(("T" * 65,), id="overlong"),
+    pytest.param(("ghp_CANARYNotARealToken",), id="credential_prefix"),
+    pytest.param(("SecretTokenError",), id="sensitive_identifier"),
+    pytest.param((123,), id="not_a_string"),
+    pytest.param(("RuntimeError", "RequestException", "RuntimeError"), id="mixed_types"),
+    pytest.param(("RuntimeError", None), id="mixed_with_legacy"),
+])
+def test_m4_a2_omits_unsafe_or_ambiguous_exception_types(tmp_path, names):
+    session = _begin(tmp_path)
+    for name in names:
+        metadata = {} if name is None else {"exception_type": name}
+        record_reliability("failure", category="unknown", component="data_router", operation="read", **metadata)
+    facts = session.finish(status="failed")
+    assert facts["reliability"]["errors"] == [
+        {"category": "unknown", "component": "data_router", "operation": "read", "count": len(names)},
+    ]
 
 
 def test_t03_path_escape_is_not_written(tmp_path):
