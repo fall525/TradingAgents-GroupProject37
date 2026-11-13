@@ -9,11 +9,19 @@ record their decision through the same graph methods.
 
 from __future__ import annotations
 
+import json
+from unittest.mock import Mock
+
 import pytest
+from langgraph.checkpoint.base import empty_checkpoint
+from typer.testing import CliRunner
 
 import cli.run as cli_run
+from cli import main as cli_main
+from tradingagents.baseline import aggregate_baseline, check_baseline_seed
+from tradingagents.graph.checkpointer import checkpoint_step, get_checkpointer, thread_id
 from tradingagents.graph.trading_graph import TradingAgentsGraph
-from tradingagents.memory import TradingMemoryLog
+from tradingagents.memory import TradingMemoryLog, settlement
 
 
 def _bare_graph(tmp_path):
@@ -151,6 +159,123 @@ def test_cli_run_uses_the_memory_log_like_propagate(tmp_path, monkeypatch):
         ("record_decision", "NVDA", "2026-01-10", "Rating: Buy\n\nBuy NVDA."),
         ("clear_checkpoint",),
     ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("final_fields, status, audit_rating, settlement_status", [
+    pytest.param({}, "failed", None, "unavailable", id="missing_decision"),
+    pytest.param({"final_trade_decision": " \t\n"}, "failed", "REVIEW", "unavailable", id="blank_decision"),
+    pytest.param({"final_trade_decision": " \t\n", "final_rating": "Buy"},
+                 "failed", "Buy", "unavailable", id="blank_with_rating"),
+    pytest.param({"final_trade_decision": "Rating: Buy", "final_rating": "UNKNOWN"},
+                 "failed", None, "unavailable", id="invalid_explicit_rating"),
+    pytest.param({"final_trade_decision": "Rating: Buy\n\nSynthetic decision.", "final_rating": "Buy"},
+                 "success", "Buy", "pending", id="valid_rating"),
+    pytest.param({"final_trade_decision": "Needs human review.", "final_rating": "REVIEW"},
+                 "review_required", "REVIEW", "unscored", id="valid_review"),
+])
+def test_m4_a3_terminal_decision_side_effects(tmp_path, monkeypatch, final_fields, status, audit_rating,
+                                            settlement_status):
+    """Require consistent terminal side effects using a fake stream and real persistence."""
+    from test.offline.test_baseline import _batch, _json
+
+    ticker, day, signature = "NVDA", "2026-01-10", "terminal-fixture"
+    cache, results, log_path = tmp_path / "cache", tmp_path / "results", tmp_path / "decisions.md"
+    config = {"data_cache_dir": str(cache), "results_dir": str(results),
+              "memory_log_path": str(log_path), "checkpoint_enabled": True}
+
+    class Graph(_FakeGraph):
+        record_decision = TradingAgentsGraph.record_decision
+        _log_state = TradingAgentsGraph._log_state
+        run_settings = TradingAgentsGraph.run_settings
+        clear_checkpoint_on_success = TradingAgentsGraph.clear_checkpoint_on_success
+        selected_analysts = ("market",)
+
+        def _run_signature(self, asset_type, portfolio):
+            return signature
+
+        def stream_run(self, graph_input, **kwargs):
+            yield [], {
+                "company_of_interest": ticker, "trade_date": day, "market_report": "M",
+                "sentiment_report": "", "news_report": "", "fundamentals_report": "",
+                "investment_debate_state": {"bull_history": "", "bear_history": "", "history": "",
+                                            "current_response": ""},
+                "trader_investment_plan": "T", "investment_plan": "P",
+                "risk_debate_state": {"aggressive_history": "", "conservative_history": "",
+                                      "neutral_history": "", "history": ""},
+                **final_fields,
+            }
+
+    graph = Graph(resuming=True)
+    graph.config = config
+    graph.memory_log = memory = TradingMemoryLog(config)
+    with get_checkpointer(cache, ticker) as saver:
+        checkpoint_config = {"configurable": {"thread_id": thread_id(ticker, day, signature), "checkpoint_ns": ""}}
+        saver.put(checkpoint_config, empty_checkpoint(), {"step": 1}, {})
+    assert checkpoint_step(cache, ticker, day, signature) == 1
+
+    actual = cli_run.run_analysis
+    monkeypatch.setattr(cli_run, "run_analysis", lambda: None)
+    _run_cli(monkeypatch, tmp_path, graph)
+    monkeypatch.setattr(cli_run, "run_analysis", actual)
+    monkeypatch.setattr(cli_main, "run_analysis", actual)
+    monkeypatch.setattr(cli_run, "unattended_gaps", lambda flags: [])
+    monkeypatch.setattr(cli_run, "_build_run_config", lambda selections, checkpoint: config)
+    result = CliRunner().invoke(cli_main.app, [])
+
+    audit_path, = results.rglob("run_audit.json")
+    facts = json.loads(audit_path.read_text(encoding="utf-8"))
+    failed = status == "failed"
+    assert result.exit_code == (1 if failed else 0), result.output
+    assert (facts["run"]["status"], facts["run"]["audit_status"]) == (status, "complete")
+    assert facts["result"] == {"final_rating": audit_rating,
+                               "has_final_decision": bool(final_fields.get("final_trade_decision"))}
+
+    state_log = results / ticker / "TradingAgentsStrategy_logs" / f"full_states_log_{day}.json"
+    assert (state_log.exists(), log_path.exists(), checkpoint_step(cache, ticker, day, signature)) == (
+        not failed, not failed, 1 if failed else None,
+    )
+
+    batch = _batch(tmp_path)
+    batch["cases"][0].update(case_id="terminal-fixture", ticker=ticker, trade_date=day,
+                             audit_path=audit_path.relative_to(tmp_path).as_posix(), run_id=facts["run"]["run_id"])
+    manifest = _json(tmp_path / "manifest.json", batch)
+
+    if failed:
+        error, = facts["reliability"]["errors"]
+        assert error["exception_type"] == "RuntimeError"
+        assert memory.load_entries() == memory.get_pending_entries() == []
+        check_baseline_seed(manifest)
+        fetch_returns = Mock()
+        monkeypatch.setattr(settlement, "fetch_returns", fetch_returns)
+        reflector = Mock()
+        assert settlement.settle_pending(ticker, memory, reflector, config).settled == []
+        fetch_returns.assert_not_called()
+        reflector.reflect_on_final_decision.assert_not_called()
+        assert memory.get_past_context(ticker) == ""
+    else:
+        assert facts["reliability"]["errors"] == []
+        saved_state = json.loads(state_log.read_text(encoding="utf-8"))
+        assert saved_state["final_trade_decision"] == final_fields["final_trade_decision"]
+        assert saved_state["final_rating"] == audit_rating
+        entry, = memory.get_pending_entries()
+        assert (entry["ticker"], entry["date"], entry["rating"]) == (ticker, day, audit_rating)
+        assert entry["decision"] == final_fields["final_trade_decision"]
+        with pytest.raises(ValueError, match="Decision log seed overlaps planned cases"):
+            check_baseline_seed(manifest)
+
+    aggregate = aggregate_baseline(manifest, output_dir=tmp_path / "baseline")
+    row, = aggregate["cases"]
+    assert row["run_status"] == status and row["final_rating"] == audit_rating
+    assert row["settlement_status"] == settlement_status and row["alpha"] is None
+    assert aggregate["metrics"]["outcomes"][status]["count"] == 1
+    assert aggregate["metrics"]["mean_alpha"] is None
+
+    if failed:
+        memory.store_decision(ticker, day, "Rating: Sell", "Sell")
+        rerun_entry, = memory.get_pending_entries()
+        assert (rerun_entry["ticker"], rerun_entry["date"], rerun_entry["rating"]) == (ticker, day, "Sell")
+        assert rerun_entry["decision"] == "Rating: Sell"
 
 
 @pytest.mark.unit

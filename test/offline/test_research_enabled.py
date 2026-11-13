@@ -14,11 +14,14 @@ four analyst reports plus debate history.
 
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock
 
 import pytest
 from langchain_core.exceptions import OutputParserException
 
+from cli.audit import AuditSession, render_markdown
+from cli.stats_handler import StatsCallbackHandler
 from tradingagents.agents.managers.research_manager import (
     ResearchPlanValidationError,
     _parse_research_text,
@@ -403,6 +406,48 @@ def test_structured_parse_failure_then_invalid_text_returns_programmatic_hold():
     assert llm.invoke.call_count == 1
     assert len(records) == 1
     assert records[0]["reason_category"] == "schema_parse"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("switch_to_text", [True, False], ids=["parse_switch_then_hold", "repair_then_hold"])
+def test_m4_b_research_hold_audits_only_actual_fallback(tmp_path, switch_to_text):
+    """Run the real Research Manager and Audit recorder with offline model replies."""
+    if switch_to_text:
+        llm = _parse_miss_model(text="**Recommendation**: Overweight\n\n**Strategic Actions**: go\n")
+    else:
+        invalid = _cacheable_plan().model_copy(update={"rationale": "   "})
+        llm = _sequence_model(invalid, invalid)
+
+    run_dir = tmp_path / "run"
+    session = AuditSession.begin(
+        run_dir=run_dir,
+        descriptor={"ticker": "NVDA", "trade_date": "2024-03-15"},
+        config={"results_dir": str(tmp_path)},
+        stats_handler=StatsCallbackHandler(),
+    )
+    final_state = None
+    try:
+        with run_config({"research_enabled": True}):
+            result = create_research_manager(llm)(_state())
+        # The fixture completes the downstream run after the real research node.
+        final_state = {"final_trade_decision": "Rating: Hold", "final_rating": "Hold"}
+    finally:
+        facts = session.finish(status="success" if final_state else "failed", final_state=final_state)
+
+    assert result["investment_plan"].startswith("**Recommendation**: Hold\n")
+    assert "plan could not be validated" in result["investment_plan"]
+    assert llm.with_structured_output.return_value.invoke.call_count == (1 if switch_to_text else 2)
+    assert llm.invoke.call_count == int(switch_to_text)
+    assert (facts["run"]["status"], facts["run"]["audit_status"]) == ("success", "complete")
+    reliability = facts["reliability"]
+    expected = [{"component": "Research Manager", "operation": "invoke_structured_or_freetext",
+                 "from_target": "structured", "to_target": "free_text", "reason_category": "schema_parse",
+                 "guarantee_degraded": True, "count": 1}] if switch_to_text else []
+    assert reliability["technical_fallback_count"] == int(switch_to_text)
+    assert reliability["fallbacks"] == expected
+    audit_dir = run_dir / "audit"
+    assert json.loads((audit_dir / "run_audit.json").read_text(encoding="utf-8")) == facts
+    assert (audit_dir / "run_audit.md").read_text(encoding="utf-8") == render_markdown(facts)
 
 
 @pytest.mark.unit

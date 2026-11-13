@@ -400,13 +400,12 @@ def _execute_analysis(selections, config, stats_handler, portfolio):
             for chunk in trace:
                 final_state.update(chunk)
 
-            # Clean run: log the decision, then drop this run's checkpoint so a
-            # later run starts fresh. A mid-stream failure skips both, keeping
-            # the checkpoint for resume.
-            graph.record_decision(selections["ticker"], selections["analysis_date"], final_state)
-            graph.clear_checkpoint_on_success(
-                selections["ticker"], selections["analysis_date"], selections["asset_type"], portfolio
-            )
+            # Only completed decisions enter the log and clear the checkpoint.
+            if classify_outcome(final_state) in {"success", "review_required"}:
+                graph.record_decision(selections["ticker"], selections["analysis_date"], final_state)
+                graph.clear_checkpoint_on_success(
+                    selections["ticker"], selections["analysis_date"], selections["asset_type"], portfolio
+                )
         finally:
             # Always restore the plain uncheckpointed graph, even on failure.
             graph.end_checkpoint()

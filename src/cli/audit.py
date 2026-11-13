@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from tradingagents import default_config
 from tradingagents.agents.rating import RATING_REVIEW, RATINGS_5_TIER, run_rating
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.llm_clients.factory import get_timeout_status, tier_provider
@@ -23,6 +24,7 @@ from tradingagents.reliability import (
     classify_error,
     fallback_recording_scope,
     reliability_scope,
+    safe_exception_type,
 )
 
 
@@ -120,7 +122,10 @@ class AuditSession:
             if event.get("kind") == "failure":
                 category = ErrorCategory(event["category"])
                 key = (category.value, public_label(event["component"]), public_label(event["operation"]))
-                self._errors[key] = self._errors.get(key, 0) + 1
+                type_name = safe_exception_type(event.get("exception_type")) if category is ErrorCategory.UNKNOWN else None
+                count, previous_type = self._errors.get(key, (0, type_name))
+                # Preserve the existing bucket and omit a type if the observations disagree.
+                self._errors[key] = (count + 1, type_name if type_name == previous_type else None)
             elif event.get("kind") == "source":
                 operation, vendor = public_label(event["operation"]), public_label(event["vendor"])
                 status = event["status"] if event["status"] in {"success", "failed", "exhausted"} else "unknown"
@@ -136,8 +141,12 @@ class AuditSession:
 
     def _facts(self, status, final_state=None):
         with self._lock:
-            errors = [{"category": k[0], "component": k[1], "operation": k[2], "count": v}
-                      for k, v in sorted(self._errors.items())]
+            errors = []
+            for (category, component, operation), (count, type_name) in sorted(self._errors.items()):
+                error = {"category": category, "component": component, "operation": operation, "count": count}
+                if type_name is not None:
+                    error["exception_type"] = type_name
+                errors.append(error)
             fallbacks = [{"component": k[0], "operation": k[1], "from_target": k[2], "to_target": k[3],
                               "reason_category": k[4], "guarantee_degraded": k[5], "count": v}
                          for k, v in sorted(self._fallbacks.items())]
@@ -147,7 +156,7 @@ class AuditSession:
                  else {"llm_calls": None, "total_tokens": None, "usage_status": "unknown",
                        "sdk_attempts": "not_available"})
         artifacts = []
-        relative = self._artifact_path(self.config.get("memory_log_path"))
+        relative = self._artifact_path(self.config.get("memory_log_path"), allow_default_decision_log=True)
         if relative is not None:
             artifacts.append(relative)
         state = final_state if isinstance(final_state, dict) else {}
@@ -169,15 +178,23 @@ class AuditSession:
             "artifacts": {"base": "results_dir", "paths": sorted(set(artifacts))},
         }
 
-    def _artifact_path(self, candidate):
+    def _artifact_path(self, candidate, *, allow_default_decision_log=False):
         if candidate is None:
             return None
         base = Path(self.config.get("results_dir", self.run_dir.parent)).resolve()
         path = Path(candidate).resolve()
-        if path.is_file() and path.is_relative_to(base):
+        if path.is_relative_to(base):
             relative = path.relative_to(base).as_posix()
-            if public_label(relative) != "not_available":
-                return relative
+        elif allow_default_decision_log:
+            # Allow only the built-in logs/ and memory/ pair under the trusted home.
+            home = Path(default_config._TRADINGAGENTS_HOME).resolve()
+            if base != home / "logs" or path != home / "memory" / "trading_memory.md":
+                return None
+            relative = "../memory/trading_memory.md"
+        else:
+            return None
+        if path.is_file() and public_label(relative) != "not_available":
+            return relative
         return None
 
     def record_saved_reports(self, paths):
@@ -228,7 +245,8 @@ class AuditSession:
             if error is not None:
                 failure = classify_error(error, component="cli", operation="run_analysis")
                 self._observe({"kind": "failure", "category": failure.category.value,
-                               "component": "cli", "operation": "run_analysis"})
+                               "component": "cli", "operation": "run_analysis",
+                               "exception_type": failure.exception_type})
             self.final = self._facts(status, final_state)
             self._write("run_audit.md", render_markdown(self.final))
             self._write("run_audit.json", self._json(self.final))
