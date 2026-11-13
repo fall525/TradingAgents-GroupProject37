@@ -937,6 +937,48 @@ entries:
     human_review: The supervisor authorized documentation preparation and local validation. Commit, push, and merge remain pending explicit authorization.
 
 
+  - id: AIU-2026-11-13-S5-M4-A
+    date: '2026-11-13'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Fixed default Decision Log audit linkage, preserved safe unknown exception types, and gated CLI persistence on validated terminal outcomes (A3 P1 fix).
+    changed_paths:
+    - src/cli/audit.py
+    - src/cli/run.py
+    - src/tradingagents/reliability.py
+    - test/offline/test_m2_audit.py
+    - test/offline/test_cli_memory_log.py
+    verification:
+    - Historical red/green evidence covers artifact paths, unknown diagnostics, and invalid terminal persistence; the A3 fix passed 205 related tests. Ruff and Git diff checks passed.
+    human_review: The supervisor confirmed independent review passed A1/A2 and found one A3 P1, approved the minimal CLI fix, and accepted the completed M4-A work.
+
+  - id: AIU-2026-11-13-S5-M4-B
+    date: '2026-11-13'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Verified S1/S2 compatibility with Stage 5 and added Research-to-Audit coverage distinguishing an actual technical fallback from business Hold.
+    changed_paths:
+    - test/offline/test_research_enabled.py
+    verification:
+    - Historical core, S1/S2, Guardrails bypass, and full offline regressions passed. The real Audit observer recorded one actual route switch and no fallback for same-route repair followed by Hold.
+    human_review: The supervisor accepted M4-B and authorized its local test checkpoint before M4-C.
+
+  - id: AIU-2026-11-13-S5-M4-C
+    date: '2026-11-13'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Checked the accepted M4 commit range, completed final offline acceptance and local gates, and prepared English PR and delivery materials without new source changes.
+    changed_paths: []
+    verification:
+    - 'Historical final offline regression: 1616 passed, 3 skipped, 99 subtests passed. Ruff, dependency, CLI, and other recorded local checks passed; the AI-use gate failed because the committed log was unchanged.'
+    human_review: The supervisor authorized final verification and PR preparation; push and PR creation remain pending authorization. Live validation remains M5 work.
+
   - id: AIU-2026-11-09-S2-001
     date: "2026-11-09"
     agent: "opencode"
