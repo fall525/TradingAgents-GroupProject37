@@ -9,6 +9,7 @@ from cli.run import run_analysis
 from tradingagents.backtest import iter_grid, run_backtest, summarize
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.portfolio import load_portfolio
+from tradingagents.reliability import classify_error
 
 # prompt_toolkit's win32 output module is importable only on Windows (it asserts
 # the platform at import time), so gate on the platform rather than catching the
@@ -97,6 +98,15 @@ def analyze(
             "rather than a piped or embedded terminal.",
             err=True,
         )
+        raise typer.Exit(code=1) from None
+    except KeyboardInterrupt:
+        typer.echo("运行已中断。", err=True)
+        raise typer.Exit(code=130) from None
+    except typer.Exit:
+        raise
+    except Exception as exc:
+        failure = classify_error(exc, component="cli", operation="run_analysis")
+        console.print(f"[red]{failure.category.value}: {failure.safe_message}[/red]")
         raise typer.Exit(code=1) from None
 
 

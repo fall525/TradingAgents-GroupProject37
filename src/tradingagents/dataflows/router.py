@@ -4,7 +4,6 @@ from tradingagents.dataflows.config import get_config
 from tradingagents.dataflows.errors import (
     NoMarketDataError,
     VendorNotConfiguredError,
-    VendorUnavailableError,
 )
 from tradingagents.dataflows.vendors.alpha_vantage import (
     get_balance_sheet as get_alpha_vantage_balance_sheet,
@@ -38,6 +37,16 @@ from tradingagents.dataflows.vendors.yahoo.market import (
     get_YFin_data_online,
 )
 from tradingagents.dataflows.vendors.yahoo.news import get_global_news_yfinance, get_news_yfinance
+from tradingagents.reliability import (
+    ErrorCategory,
+    classify_error,
+    current_recovery_budget,
+    record_failure,
+    record_fallback,
+    record_reliability,
+    request_scoped_retry,
+    router_read_scope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -224,74 +233,62 @@ def route_to_vendor(method: str, *args, **kwargs):
     else:
         vendor_chain = all_available_vendors
 
+    # Repeated names are not a path switch and must not bypass retry budgets.
+    vendor_chain = list(dict.fromkeys(vendor_chain))
     last_no_data: NoMarketDataError | None = None
-    last_unavailable: VendorUnavailableError | None = None
-    failed: Exception | None = None     # a vendor that raised something untyped
+    last_unavailable: Exception | None = None
     first_error: Exception | None = None
+    previous_vendor = None
+    previous_failure = None
     for vendor in vendor_chain:
+        if previous_vendor is not None:
+            record_fallback(component="data_router", operation=method,
+                            from_target=previous_vendor, to_target=vendor,
+                            reason_category=previous_failure.category)
         vendor_impl = VENDOR_METHODS[method][vendor]
         impl_func = vendor_impl[0] if isinstance(vendor_impl, list) else vendor_impl
+        with router_read_scope(method) as read:
+            while True:
+                try:
+                    result = impl_func(*args, **kwargs)
+                except Exception as exc:
+                    failure = classify_error(exc, component="data_router", operation=method)
+                    record_failure(failure)
+                    logger.warning("Vendor %r failed for %s: %s", vendor, method, failure.safe_message)
+                    # Missing local config is the existing explicit-chain skip;
+                    # unknown/auth/security/input failures must not be recovered.
+                    if not isinstance(exc, VendorNotConfiguredError) and failure.category not in {
+                        ErrorCategory.NO_DATA, ErrorCategory.TIMEOUT,
+                        ErrorCategory.RATE_LIMIT, ErrorCategory.PROVIDER_UNAVAILABLE,
+                    }:
+                        record_reliability("source", operation=method, vendor=vendor, status="failed")
+                        raise
+                    if not read.internal_retry_owner and current_recovery_budget() is not None:
+                        permit = request_scoped_retry(failure)
+                        if permit.allowed:
+                            continue
+                    if isinstance(exc, NoMarketDataError):
+                        last_no_data = exc
+                    elif failure.category in {ErrorCategory.TIMEOUT, ErrorCategory.RATE_LIMIT,
+                                              ErrorCategory.PROVIDER_UNAVAILABLE}:
+                        last_unavailable = exc
+                    elif first_error is None:
+                        first_error = exc
+                    previous_vendor, previous_failure = vendor, failure
+                    break
+                else:
+                    record_reliability("source", operation=method, vendor=vendor, status="success")
+                    return result
 
-        try:
-            return impl_func(*args, **kwargs)
-        except VendorUnavailableError as e:
-            logger.warning("Vendor %r unavailable for %s: %s; trying next vendor.", vendor, method, e)
-            # Kept so an all-unavailable chain can say the vendor was the
-            # problem, rather than reporting nothing about the symbol.
-            last_unavailable = e
-            continue
-        except VendorNotConfiguredError as e:
-            logger.warning("Vendor %r not configured for %s; trying next vendor.", vendor, method)
-            if first_error is None:
-                first_error = e  # Surface it if no other vendor can serve the call.
-            continue
-        except NoMarketDataError as e:
-            last_no_data = e  # No data here; another configured vendor may have it
-            continue
-        except Exception as e:
-            # Don't let one vendor's failure crash the call when another can
-            # serve it, but never swallow silently: a broken primary must be
-            # visible in the logs (#989), not hidden behind a fallback's verdict.
-            logger.warning("Vendor %r failed for %s: %s", vendor, method, e)
-            if first_error is None:
-                first_error = e
-            failed = e
-            continue
-
-    # A vendor that throttled or failed the request never said whether it has
-    # the symbol, so no other vendor's "no data" can speak for the whole chain:
-    # report the vendors as the problem, not the instrument. It must not end
-    # the run either.
+    record_reliability("source", operation=method, vendor=previous_vendor, status="exhausted")
     if last_unavailable is not None:
         return vendor_unavailable(method, last_unavailable)
-    if failed is not None and last_no_data is not None:
-        return vendor_unavailable(method, failed)
-
-    # Every vendor that answered reported "no data": the symbol is genuinely unavailable.
-    # Return one explicit, instructive sentinel rather than a vendor-specific
-    # empty string, so the agent reports "unavailable" instead of inventing a
-    # value. This takes precedence over incidental fallback errors.
     if last_no_data is not None:
-        if first_error is not None:
-            # A vendor also hit a real error; surface it in logs so the no-data
-            # verdict can't hide a broken primary (network/auth/etc.).
-            logger.warning(
-                "Returning NO_DATA for %s, but a vendor errored earlier: %s",
-                method, first_error,
-            )
         return no_data_available(last_no_data)
-
-    # No vendor returned data and none reported clean "no data" — surface the
-    # first real error (e.g. the primary vendor's network failure). Optional
-    # enrichment categories degrade to a sentinel instead, so flavour data can't
-    # abort the run.
     if first_error is not None:
         if category in OPTIONAL_CATEGORIES:
-            logger.warning("Optional %s unavailable for %s: %s", category, method, first_error)
-            return (
-                f"DATA_UNAVAILABLE: optional {category} could not be retrieved "
-                f"({first_error}). Proceed without it; do not fabricate values."
-            )
+            # Preserve the optional missing-configuration sentinel, not arbitrary
+            # runtime failures disguised as optional data unavailability.
+            return f"DATA_UNAVAILABLE: optional {category} is not configured. Proceed without it."
         raise first_error
-
     raise RuntimeError(f"No available vendor for '{method}'")

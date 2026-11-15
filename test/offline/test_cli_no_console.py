@@ -45,8 +45,9 @@ def test_missing_console_prints_actionable_message(monkeypatch):
     assert "Traceback" not in result.output
 
 
-def test_unrelated_errors_still_propagate(monkeypatch):
-    # The handler must stay narrow: only the console error is translated.
+def test_unrelated_errors_use_the_safe_failure_exit(monkeypatch):
+    # The console handler stays narrow; M2's separate runtime handler safely
+    # reports other failures with a nonzero exit instead of a raw traceback.
     monkeypatch.setattr(m, "_NO_CONSOLE_ERRORS", (RuntimeError,))
 
     def _boom(*a, **k):
@@ -54,4 +55,7 @@ def test_unrelated_errors_still_propagate(monkeypatch):
 
     monkeypatch.setattr(m, "run_analysis", _boom)
     result = CliRunner().invoke(m.app, [])
-    assert isinstance(result.exception, ValueError)
+    assert result.exit_code == 1
+    assert "invalid_input" in result.output
+    assert "unrelated" not in result.output
+    assert "no Windows console" not in result.output

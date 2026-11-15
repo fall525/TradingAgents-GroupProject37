@@ -5,7 +5,11 @@ from io import StringIO
 
 import pandas as pd
 
-from tradingagents.dataflows.errors import VendorNotConfiguredError, VendorUnavailableError
+from tradingagents.dataflows.errors import (
+    VendorError,
+    VendorNotConfiguredError,
+    VendorUnavailableError,
+)
 from tradingagents.dataflows.net import get_scrubbed
 
 API_BASE_URL = "https://www.alphavantage.co/query"
@@ -23,6 +27,10 @@ class AlphaVantageNotConfiguredError(VendorNotConfiguredError):
     keep working.
     """
     pass
+
+
+class AlphaVantageAuthenticationError(VendorError):
+    """The remote provider rejected a configured key; never a local-config skip."""
 
 
 def get_api_key() -> str:
@@ -118,11 +126,9 @@ def _make_api_request(function_name: str, params: dict) -> dict | str:
         notice = scrubbed(notice)
         low = notice.lower()
         if any(m in low for m in ("rate limit", "requests per day", "call frequency", "premium")):
-            raise AlphaVantageRateLimitError(f"Alpha Vantage rate limit exceeded: {notice}")
+            raise AlphaVantageRateLimitError("Alpha Vantage rate limit exceeded.")
         if "api key" in low or "apikey" in low:
-            # Reuse the existing "not configured" error so a bad key surfaces as
-            # a real, actionable failure rather than a mislabeled rate limit (#991).
-            raise AlphaVantageNotConfiguredError(f"Alpha Vantage API key invalid or missing: {notice}")
+            raise AlphaVantageAuthenticationError("Alpha Vantage authentication failed: API key rejected.")
 
     # A call it rejects comes back as {"Error Message": ...}, for an unknown
     # symbol and for a malformed call alike, so it says nothing about the

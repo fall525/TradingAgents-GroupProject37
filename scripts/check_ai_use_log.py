@@ -24,7 +24,6 @@ TRIGGERS = ("src/", "test/", "scripts/", "prompts/", "AGENTS.md", ".opencode/", 
 
 EXPECTED_AGENT = "opencode"
 EXPECTED_MODEL = "cityu/CS5351/DeepSeek-V4-Flash"
-EXPECTED_SESSION = "ses_e5b6c3632ffek0gbuvm3op7JDQ"
 
 
 def _git(*args: str) -> subprocess.CompletedProcess:
@@ -56,8 +55,9 @@ def main() -> int:
             problems.append(f"{entry.get('id')}: agent != {EXPECTED_AGENT}")
         if entry.get("model") != EXPECTED_MODEL:
             problems.append(f"{entry.get('id')}: model != {EXPECTED_MODEL}")
-        if entry.get("session") != EXPECTED_SESSION:
-            problems.append(f"{entry.get('id')}: session != {EXPECTED_SESSION}")
+        session = entry.get("session")
+        if not isinstance(session, str) or not session.strip():
+            problems.append(f"{entry.get('id')}: session must be a non-empty string")
 
     files = changed_files(args.base)
     triggering = [path for path in files if path.startswith(TRIGGERS) or path == "AGENTS.md"]

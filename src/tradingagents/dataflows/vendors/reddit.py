@@ -31,6 +31,7 @@ from urllib.request import Request, urlopen
 
 from tradingagents.dataflows.date_window import coverage_gap, in_window
 from tradingagents.dataflows.symbols import crypto_base
+from tradingagents.reliability import classify_error, request_scoped_retry
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +207,10 @@ def _fetch_subreddit_rss(
         with urlopen(req, timeout=timeout) as resp:
             root = ET.fromstring(_read_capped(resp))
     except HTTPError as exc:
-        if exc.code == 429 and _retry:
+        permit = (request_scoped_retry(classify_error(
+            exc, component="data_router", operation="reddit_rss"))
+            if exc.code == 429 and _retry else None)
+        if exc.code == 429 and _retry and (permit is None or permit.allowed):
             # Honour a server-supplied Retry-After exactly (including 0); jitter
             # only our own fallback so concurrent runs don't retry in lockstep.
             retry_after = _retry_after_seconds(exc)

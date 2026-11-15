@@ -8,6 +8,14 @@ from yfinance.exceptions import YFPricesMissingError, YFRateLimitError
 
 from tradingagents.dataflows.errors import NoMarketDataError, VendorUnavailableError
 from tradingagents.dataflows.net import vendor_reachable
+from tradingagents.reliability import (
+    ErrorCategory,
+    classify_error,
+    current_recovery_budget,
+    mark_internal_retry_owner,
+    record_failure,
+    request_scoped_retry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +54,10 @@ def _answered_empty(exc: Exception) -> bool:
     return getattr(getattr(exc, "response", None), "status_code", None) == 404
 
 
+class YahooRateLimitError(VendorUnavailableError):
+    """Exhausted Yahoo rate limit, retaining legacy unavailable catch compatibility."""
+
+
 def yf_retry(func, max_retries=3, base_delay=2.0):
     """Execute a yfinance call with exponential backoff on rate limits.
 
@@ -58,19 +70,34 @@ def yf_retry(func, max_retries=3, base_delay=2.0):
     itself: a Ticker keeps a failed ``info`` fetch as done, so asking the same
     one again reads an empty profile.
     """
+    mark_internal_retry_owner()
     for attempt in range(max_retries + 1):
         try:
             return func()
         except YFRateLimitError as exc:
-            if attempt < max_retries:
+            failure = classify_error(exc, component="data_router", operation="yahoo_read")
+            permit = request_scoped_retry(failure) if attempt < max_retries else None
+            if permit is not None and permit.allowed:
+                record_failure(failure)
+            if attempt < max_retries and (permit is None or permit.allowed):
                 delay = base_delay * (2 ** attempt)
                 logger.warning(f"Yahoo Finance rate limited, retrying in {delay:.0f}s (attempt {attempt + 1}/{max_retries})")
                 time.sleep(delay)
             else:
-                raise VendorUnavailableError(
-                    f"Yahoo Finance rate limited after {max_retries} retries: {exc}"
+                raise YahooRateLimitError(
+                    f"Yahoo Finance rate limited after {attempt} retries."
                 ) from exc
         except Exception as exc:
+            if current_recovery_budget() is not None:
+                failure = classify_error(exc, component="data_router", operation="yahoo_read")
+                if failure.category in {ErrorCategory.UNKNOWN, ErrorCategory.SECURITY,
+                                        ErrorCategory.AUTHENTICATION, ErrorCategory.INVALID_INPUT,
+                                        ErrorCategory.TIMEOUT, ErrorCategory.RATE_LIMIT,
+                                        ErrorCategory.PROVIDER_UNAVAILABLE}:
+                    # Real absence errors retain their established empty result.
+                    if _answered_empty(exc):
+                        return None
+                    raise
             if _answered_empty(exc):
                 return None
             raise VendorUnavailableError(f"Yahoo Finance request failed: {type(exc).__name__}") from exc
