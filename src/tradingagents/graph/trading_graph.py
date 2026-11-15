@@ -369,6 +369,49 @@ class TradingAgentsGraph:
             rating=run_rating(final_state),
         )
 
+    def approve_portfolio(
+        self,
+        final_state,
+        snapshot,
+        rule,
+        limits,
+        *,
+        review_status: str | None = None,
+        account_store=None,
+    ):
+        """Run Stage 4 approval on a completed Portfolio Manager state."""
+        from tradingagents.portfolio_review import approve_portfolio_state
+
+        return approve_portfolio_state(
+            final_state,
+            snapshot,
+            rule,
+            limits,
+            review_status=review_status,
+            account_store=account_store,
+        )
+
+    def record_future_review(
+        self,
+        company_name: str,
+        trade_date: str,
+        review,
+        reflection: str,
+        *,
+        resolution_date: str | None = None,
+    ) -> bool:
+        """Feed a Future Run Review back into the graph's memory log."""
+        from tradingagents.portfolio_review import apply_memory_feedback
+
+        return apply_memory_feedback(
+            self.memory_log,
+            company_name,
+            trade_date,
+            review,
+            reflection,
+            resolution_date=resolution_date,
+        )
+
     def _run_graph(self, company_name, trade_date, asset_type: str = "stock",
                    checkpoint_thread_id: str | None = None, portfolio=None):
         """Execute the graph and write the resulting state to disk and memory log."""

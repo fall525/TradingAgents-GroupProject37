@@ -1,9 +1,9 @@
-"""Stage 4's deterministic minimum approval path.
+"""Stage 4's deterministic approval engine.
 
-The module accepts already-validated Stage 3 direction and injected account and
-price inputs. It computes a Rule-based Reference quantity and applies the
-configured approval limits. Account persistence and real market adapters are
-intentionally outside this 11/9 minimum.
+The module accepts a validated direction and injected account and price inputs.
+It computes a Rule-based Reference quantity and applies configured approval
+limits. Account persistence is provided by the adjacent account store, while
+market adapters remain caller-owned.
 """
 
 from __future__ import annotations
