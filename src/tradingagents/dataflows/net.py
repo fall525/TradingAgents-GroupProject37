@@ -1,5 +1,8 @@
 """HTTP helpers shared by the vendors."""
 
+import re
+from urllib.parse import quote, quote_plus
+
 import requests
 
 
@@ -9,9 +12,10 @@ def get_scrubbed(url: str, *, params: dict, timeout: float, secret: str, passthr
     Vendors that authenticate with a query parameter put the key in the URL, and
     requests quotes the full URL in HTTP, connection and timeout errors, so any
     log or traceback that records one would carry the key (#1324). A requests
-    error is re-raised as the same class with the key replaced and nothing
-    attached: no request or response (both hold the URL) and no exception chain,
-    which is why this raises after the ``except`` block rather than inside it.
+    error is re-raised as the same class with the key replaced. No request,
+    response or exception chain is retained because they may hold the URL.
+    Only a validated numeric HTTP status survives for recovery classification.
+    Raising after the ``except`` block avoids attaching the original exception.
     Statuses in ``passthrough`` are returned for the caller to handle.
     """
     try:
@@ -20,7 +24,21 @@ def get_scrubbed(url: str, *, params: dict, timeout: float, secret: str, passthr
             response.raise_for_status()
         return response
     except requests.RequestException as exc:
-        error = type(exc)(str(exc).replace(secret, "***")) if secret else exc
+        if secret:
+            message = str(exc)
+            variants = {secret, quote(secret), quote(secret, safe=""), quote_plus(secret, safe="")}
+            for variant in sorted(variants, key=len, reverse=True):
+                flags = re.IGNORECASE if "%" in variant else 0
+                message = re.sub(re.escape(variant), "***", message, flags=flags)
+            error = type(exc)(message)
+            if isinstance(exc, requests.HTTPError):
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if type(status) is int and 100 <= status <= 599:
+                    # Retain only the safe status used by recovery policy. The
+                    # request, response and chain may expose the secret URL.
+                    error.status_code = status
+        else:
+            error = exc
     raise error
 
 

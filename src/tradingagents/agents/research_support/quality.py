@@ -7,7 +7,8 @@ here mutates the envelopes or the state.
 Decision per analyst, from Stage 1 ``status`` and ``findings[].severity``:
 
 - ``unverified``: no envelope, an unreadable/missing status, or malformed
-  findings on an otherwise-ok envelope. Absent or unreadable quality metadata is
+  findings on an otherwise-ok envelope. A CHECK-ERROR finding also means the
+  checks did not finish. Absent or unreadable quality metadata is
   ``unknown`` and the report is labelled unverified, never evidence.
 - ``excluded``: the report is ``missing``/empty, or carries a readable
   report-level ``error`` finding (e.g. D-2 or D-4) even when ``status`` is
@@ -113,6 +114,11 @@ def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
         # A readable error finding excludes the report, even alongside malformed
         # entries and even when status is ok.
         return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
+    if isinstance(envelope.get("findings"), list) and any(
+        isinstance(finding, Mapping) and finding.get("id") == "CHECK-ERROR"
+        for finding in envelope["findings"]
+    ):
+        return {"analyst": analyst, "decision": "unverified", "text": "", "limits": limits}
     if malformed:
         # No readable error, but unreadable findings cannot be trusted as healthy.
         return {"analyst": analyst, "decision": "unverified", "text": "", "limits": limits}

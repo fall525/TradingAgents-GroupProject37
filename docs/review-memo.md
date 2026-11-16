@@ -541,3 +541,15 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-11-003.
 - **Security & efficiency**: No credentials; gate is offline.
 - **Verdict**: APPROVE.
+
+
+
+## Gate 6 use record policy
+
+- **Scope**: `scripts/check_ai_use_log.py`, its offline checks, `docs/code-governance/ai-use-provenance.md`, ADR 004, use-record provenance and the matching policy references.
+- **Spec alignment**: REQ-GOV-002 requires a use-log update for governed change batches. The proposed policy validates actual identity, complete records, provenance and committed batch coverage.
+- **Architecture alignment**: The revision affects governance validation. Runtime interfaces, trading state, control and vote formats and the interop-v2 validation marker remain unchanged.
+- **Validation**: YAML and field checks, Git comparison, digest-bound provenance and coverage by new or revised records fail closed. The delivery manifest records the executed test and checker commands and results.
+- **Record format**: Imported records preserve source values and identity. Null metadata includes a reason and source evidence. The session_kind field distinguishes workspace references from provider sessions.
+- **Integration**: The owner reviews the increment and policy, commits the change, then runs committed comparison gates before push. Branch CI and source-owner review follow in the pull request workflow.
+- **Disposition**: Proposed for owner review.

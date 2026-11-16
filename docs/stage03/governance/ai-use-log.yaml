@@ -1,0 +1,123 @@
+{
+  "scope": "Stage3",
+  "records": [
+    {
+      "tool": "Codex",
+      "activities": [
+        "Implementation",
+        "Offline tests",
+        "Technical documentation"
+      ],
+      "validation": "Local regression, state-integrity and patch-portability checks",
+      "human_review": "Required before merge",
+      "coding_model": "not_recorded",
+      "course_harness": "OpenCode",
+      "course_harness_evidence": "Not supplied by this module"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": "gpt-6.1-sol",
+      "session": "not_recorded",
+      "activities": [
+        "Review restored Stage 3 documents against the latest supplied source",
+        "Update English specifications and matching Chinese specifications"
+      ],
+      "validation": "Static document checks and source comparisons, current runtime results maintained separately",
+      "human_review": "Pending",
+      "course_harness_evidence": "No designated course session is claimed"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": "Exact model identifier unavailable in this session",
+      "session": null,
+      "activities": [
+        "Compare the five uploaded branch snapshots",
+        "Restore the supplied completed Stage 3 increment without changing its Python source",
+        "Prepare English submission documents and rerun local checks"
+      ],
+      "validation": "See the current Stage 3 validation report",
+      "human_review": "Pending actual owner and group review",
+      "course_harness_evidence": "No designated course session is claimed"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": "Exact model identifier unavailable in this session",
+      "session": null,
+      "activities": [
+        "Read all project code and trace the five-stage boundaries",
+        "Reproduce and repair integration, review, memory and audit defects",
+        "Run the full offline suite and actual terminal workflows",
+        "Update matching English technical documents and replay the local installer"
+      ],
+      "validation": "See the final delivery manifest and End to End System Review",
+      "human_review": "Pending actual source-owner and group review",
+      "course_harness_evidence": "No designated course session is claimed"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": "Exact model identifier unavailable in this session",
+      "session": null,
+      "activities": [
+        "Independently extract and verify the final ZIP",
+        "Reproduce and repair lost HTTP status classification after safe redaction",
+        "Run independent real-module probes and complete offline regression",
+        "Reject invalid settlement prices and returns before reflection or memory writes",
+        "Exclude invalid legacy outcomes from future context while retaining original records",
+        "Separate older pending checkpoints using validation marker interop-v2"
+      ],
+      "validation": "See the final delivery manifest",
+      "human_review": "Pending",
+      "course_harness_evidence": "No designated course session is claimed"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": null,
+      "session": "workspace:0e968c02bd46/gate-repair",
+      "session_kind": "workspace",
+      "activities": [
+        "Implement truthful provenance and committed-batch coverage validation",
+        "Close malformed-record and unreadable-Git false passes",
+        "Run actual local Git and offline checks and attempt read-only remote verification"
+      ],
+      "validation": "See the final delivery manifest",
+      "human_review": "Pending actual project-owner review of the explicit policy revision",
+      "course_harness_evidence": "Unavailable historical provider metadata is not retroactively supplied"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": null,
+      "session": "workspace:0e968c02bd46/gate-repair",
+      "session_kind": "workspace",
+      "activities": [
+        "Verify documentation against actual boundary behavior",
+        "Align English interfaces, requirement metadata and matching Word text"
+      ],
+      "validation": "See the current delivery manifest and Stage 3 validation report",
+      "human_review": "Pending actual owner and group review"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": null,
+      "session": "workspace:0e968c02bd46/gate-repair",
+      "session_kind": "workspace",
+      "activities": [
+        "Prepare the complete repository-root archive",
+        "Update full-copy integration documents and check source consistency"
+      ],
+      "validation": "See delivery-manifest.json",
+      "human_review": "Pending actual owner and group review"
+    },
+    {
+      "tool": "Codex",
+      "coding_model": null,
+      "session": "workspace:0e968c02bd46/gate-repair",
+      "session_kind": "workspace",
+      "activities": [
+        "Support the requested Python runtime and local provider setup",
+        "Verify safe startup and actual provider adapter access separately"
+      ],
+      "validation": "See delivery-manifest.json",
+      "human_review": "Pending actual owner and source-owner review"
+    }
+  ]
+}

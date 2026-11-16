@@ -17,26 +17,59 @@ import hashlib
 import json
 from pathlib import Path
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from tradingagents.dataflows.symbols import normalize_symbol, safe_ticker_component
 
 
 class Position(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     ticker: str = Field(description="Instrument symbol, e.g. AAPL")
     quantity: float = Field(description="Signed units held; negative is short")
     average_price: float | None = Field(default=None, description="Average entry price per unit")
 
+    @field_validator("ticker")
+    @classmethod
+    def canonical_ticker(cls, value: str) -> str:
+        return safe_ticker_component(normalize_symbol(value))
+
+    @field_validator("quantity", "average_price", mode="before")
+    @classmethod
+    def numeric_value(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("position numbers cannot be booleans")
+        return value
+
 
 class PortfolioContext(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     cash: float | None = Field(default=None, description="Free cash available")
     currency: str | None = Field(default=None, description="Currency label for cash and prices")
     positions: list[Position] = Field(default_factory=list)
 
+    @field_validator("cash", mode="before")
+    @classmethod
+    def numeric_cash(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("cash cannot be a boolean")
+        return value
+
+    @model_validator(mode="after")
+    def distinct_positions(self):
+        symbols = [position.ticker for position in self.positions]
+        if len(symbols) != len(set(symbols)):
+            raise ValueError("positions must contain one entry per canonical ticker")
+        return self
+
     def position_in(self, ticker: str) -> Position | None:
-        return next((p for p in self.positions if p.ticker.upper() == ticker.strip().upper()), None)
+        symbol = normalize_symbol(ticker)
+        return next((p for p in self.positions if p.ticker == symbol), None)
 
     def render(self, ticker: str) -> str:
         """The portfolio block for the decision agents, led by the analyzed instrument."""
-        symbol = ticker.strip().upper()
+        symbol = normalize_symbol(ticker)
         held = self.position_in(symbol)
         if held is None:
             lines = [f"- No current position in {symbol}"]

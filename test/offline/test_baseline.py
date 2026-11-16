@@ -352,7 +352,7 @@ def test_seed_preflight_rejects_unparseable_log(tmp_path, content):
     assert log_path.read_bytes() == content
 
 
-def test_seed_preflight_catches_tag_line_that_blocks_writer(tmp_path):
+def test_seed_preflight_catches_real_entry_after_a_quoted_tag(tmp_path):
     batch = _batch(tmp_path)
     case = batch["cases"][0]
     manifest = _json(tmp_path / "manifest.json", batch)
@@ -361,7 +361,7 @@ def test_seed_preflight_catches_tag_line_that_blocks_writer(tmp_path):
     log.store_decision("MSFT", case["trade_date"],
                        f"Rating: Buy\n[{case['trade_date']} | {case['ticker']} | Buy | pending]")
     log.store_decision(case["ticker"], case["trade_date"], "Rating: Sell")
-    assert len(log.load_entries()) == 1
+    assert len(log.load_entries()) == 2
     with pytest.raises(ValueError, match=case["case_id"]):
         check_baseline_seed(manifest)
 

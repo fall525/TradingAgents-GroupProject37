@@ -21,6 +21,9 @@ from tradingagents.agents import (
     create_trader,
 )
 from tradingagents.agents.analysts.turn import WRAP_UP
+from tradingagents.agents.stage3_guard import Stage3Guard
+from tradingagents.agents.stage3_portfolio import wrap_portfolio_receiver
+from tradingagents.agents.stage3_voting import Stage3Voting
 from tradingagents.agents.state import AgentState
 
 from .analyst_execution import build_analyst_execution_plan
@@ -101,12 +104,20 @@ class GraphSetup:
         deep_thinking_llm: Any,
         conditional_logic: ConditionalLogic,
         max_tool_rounds: int,
+        stage3_voting_enabled: bool = False,
+        stage3_vote_weights: dict | None = None,
+        stage3_evidence_policy: str = "compatible",
     ):
         """Initialize with required components."""
         self.quick_thinking_llm = quick_thinking_llm
         self.deep_thinking_llm = deep_thinking_llm
         self.conditional_logic = conditional_logic
         self.max_tool_rounds = max_tool_rounds
+        if type(stage3_voting_enabled) is not bool:
+            raise ValueError("stage3_voting_enabled must be a boolean")
+        self.stage3_voting_enabled = stage3_voting_enabled
+        self.stage3_vote_weights = stage3_vote_weights
+        self.stage3_evidence_policy = stage3_evidence_policy
 
     def setup_graph(
         self, selected_analysts=("market", "social", "news", "fundamentals"), memory_node=None
@@ -134,12 +145,30 @@ class GraphSetup:
         bull_researcher_node = create_bull_researcher(self.quick_thinking_llm)
         bear_researcher_node = create_bear_researcher(self.quick_thinking_llm)
         research_manager_node = create_research_manager(self.deep_thinking_llm)
-        trader_node = create_trader(self.quick_thinking_llm)
+        stage3_guard = Stage3Guard(self.conditional_logic.max_risk_discuss_rounds)
+        voting = (Stage3Voting(stage3_guard, self.quick_thinking_llm, self.stage3_vote_weights,
+                              self.stage3_evidence_policy)
+                  if self.stage3_voting_enabled else None)
+        trader_node = stage3_guard.wrap_trader(create_trader(self.quick_thinking_llm))
 
-        aggressive_analyst = create_aggressive_debator(self.quick_thinking_llm)
-        neutral_analyst = create_neutral_debator(self.quick_thinking_llm)
-        conservative_analyst = create_conservative_debator(self.quick_thinking_llm)
+        aggressive_analyst = stage3_guard.wrap_risk(
+            create_aggressive_debator(self.quick_thinking_llm), "Aggressive"
+        )
+        neutral_analyst = stage3_guard.wrap_risk(
+            create_neutral_debator(self.quick_thinking_llm), "Neutral"
+        )
+        conservative_analyst = stage3_guard.wrap_risk(
+            create_conservative_debator(self.quick_thinking_llm), "Conservative"
+        )
         portfolio_manager_node = create_portfolio_manager(self.deep_thinking_llm)
+        portfolio_manager_node = wrap_portfolio_receiver(
+            portfolio_manager_node,
+            round_limit=self.conditional_logic.max_risk_discuss_rounds,
+            voting_enabled=self.stage3_voting_enabled,
+            weights=self.stage3_vote_weights,
+            evidence_policy=self.stage3_evidence_policy,
+            preserve_handoff=True,
+        )
 
         workflow = StateGraph(AgentState)
 
@@ -154,6 +183,15 @@ class GraphSetup:
         workflow.add_node("Aggressive Analyst", aggressive_analyst)
         workflow.add_node("Neutral Analyst", neutral_analyst)
         workflow.add_node("Conservative Analyst", conservative_analyst)
+        workflow.add_node("Stage 3 Handoff", voting.handoff if voting else stage3_guard.handoff)
+        if voting:
+            for role in ("Aggressive", "Conservative", "Neutral"):
+                workflow.add_node(f"{role} Vote", voting.node(role))
+            workflow.add_node("Trader Vote Finalize", voting.finalize)
+            workflow.add_edge("Aggressive Vote", "Conservative Vote")
+            workflow.add_edge("Conservative Vote", "Neutral Vote")
+            workflow.add_edge("Neutral Vote", "Trader Vote Finalize")
+            workflow.add_edge("Trader Vote Finalize", "Stage 3 Handoff")
         workflow.add_node("Portfolio Manager", portfolio_manager_node)
 
         # The analysts work at the same time; the research debate starts once
@@ -176,14 +214,17 @@ class GraphSetup:
             )
         workflow.add_edge("Research Manager", "Trader")
         workflow.add_edge("Trader", "Aggressive Analyst")
-        # All three risk edges share the complete RISK_ANALYSIS_PATH_MAP (#1088).
+        # Preserve all router keys and validate the completed debate before the manager.
+        risk_path_map = {**RISK_ANALYSIS_PATH_MAP,
+                         "Portfolio Manager": "Aggressive Vote" if voting else "Stage 3 Handoff"}
         for risk_node in ("Aggressive Analyst", "Conservative Analyst", "Neutral Analyst"):
             workflow.add_conditional_edges(
                 risk_node,
                 self.conditional_logic.should_continue_risk_analysis,
-                RISK_ANALYSIS_PATH_MAP,
+                risk_path_map,
             )
 
+        workflow.add_edge("Stage 3 Handoff", "Portfolio Manager")
         workflow.add_edge("Portfolio Manager", END)
 
         return workflow

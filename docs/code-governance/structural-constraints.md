@@ -50,3 +50,20 @@ graph/**            ->  agents/** (existing)
 
 - Structural constraints are enforced by `ruff check .` (imports/style), code review (module boundaries), and zero regression in existing tests;
 - On violation, follow `AGENTS.md` §9: stop, report, and let the supervisor decide.
+
+## Stage 3 integration mapping
+
+The Stage 3 contribution extends the original stage-specific mapping. Source-owner review remains required for shared files.
+
+| Architectural element | Module | Boundary |
+| --- | --- | --- |
+| Trader and ordered risk validation | agents/stage3_guard.py | Checks committed input, action and discussion integrity |
+| Effective evidence quality | agents/stage3_quality.py | Reads producer reports and metadata without rewriting them |
+| Visible reply text | agents/stage3_text.py | Extracts supported visible content before commitment |
+| Optional ballot collection and tally | agents/stage3_voting.py | Model ballots, deterministic finalization and guarded handoff |
+| Preserved receiving record | agents/stage3_portfolio.py | Revalidates the original boundary after manager judgment |
+| Bound numerical approval | agents/stage3_approval.py | Explicit account, quote, rules, limits and current review |
+| Stage 4 receiving and account application | portfolio_review/handoff.py, pipeline.py, account.py | Adapts the validated receipt before optional local persistence |
+| Future outcome review | portfolio_review/review.py, memory.py | Distinguishes zero fill, reference and actual fill outcomes |
+
+Paths in this table are below src/tradingagents. The integrated pipeline imports the approval bridge locally to avoid a package-initialization cycle. No new top-level state channel is introduced.

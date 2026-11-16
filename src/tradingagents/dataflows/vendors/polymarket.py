@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 import requests
 
 from tradingagents.dataflows.date_window import is_historical
+from tradingagents.reliability import ErrorCategory, classify_error
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,9 @@ def get_prediction_markets(topic: str, limit: int | None = None, as_of_date: str
     try:
         data = _request("public-search", {"q": topic, "limit_per_type": 20})
     except requests.RequestException as e:
+        failure = classify_error(e, component="data_router", operation="get_prediction_markets")
+        if failure.category in {ErrorCategory.AUTHENTICATION, ErrorCategory.SECURITY}:
+            raise
         logger.warning("Polymarket search failed for %r: %s", topic, e)
         return (
             f"Polymarket data is currently unavailable (network error: {e}). "

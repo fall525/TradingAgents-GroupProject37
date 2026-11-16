@@ -19,6 +19,7 @@ so that:
 from __future__ import annotations
 
 from enum import StrEnum
+from math import isfinite
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -46,16 +47,19 @@ def _coerce_optional_float(value):
     validation, and discard the whole decision, losing every field the model got
     right along with the price.
     """
-    if not isinstance(value, str):
-        return value
-    text = value.strip()
-    if text.lower() in _NULLISH_FLOAT or text.endswith("%"):
+    if value is None or isinstance(value, bool):
         return None
-    cleaned = text.replace(",", "").lstrip("$€£¥").strip()
+    cleaned = value
+    if isinstance(value, str):
+        text = value.strip()
+        if text.lower() in _NULLISH_FLOAT or text.endswith("%"):
+            return None
+        cleaned = text.replace(",", "").lstrip("$€£¥").strip()
     try:
-        return float(cleaned)
-    except ValueError:
+        number = float(cleaned)
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if isfinite(number) else None
 
 
 # ---------------------------------------------------------------------------

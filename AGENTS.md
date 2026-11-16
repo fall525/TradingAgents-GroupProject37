@@ -6,8 +6,8 @@
 
 - Project: TradingAgents (multi-agent financial analysis pipeline; `src/` layout).
 - Course: CS5351 Agentic Software Engineering Project.
-- Current scope: **Stage 1 analyst-layer guardrails** for the four upstream analysts (market / sentiment / news / fundamentals).
-- Mainline branch `master`; personal development branch `dev/qiutian`. Pull requests into `master` require CI to pass.
+- Current scope: **Stage 3 Trader and risk integration** with the existing analyst, research, portfolio and audit modules.
+- Mainline branch `master`; personal development branch `dev/zhuohongcun`. Pull requests into `master` require CI to pass.
 
 ## 2. Reading Order
 
@@ -24,7 +24,7 @@
 - Python: CI uses 3.13; local development uses conda environment **`tradingagents37`** (Python 3.13). Activate with `conda activate tradingagents37`; install with `python -m pip install -e ".[dev]"`.
 - Offline tests run with `python -m pytest test/offline` (no API keys). `test/live/` requires real credentials and is not run by default.
 
-## 4. Readable / Writable / Frozen Paths (Current Stage)
+## 4. Original Stage 1 Path Constraints
 
 **Writable (the only allowed area for this stage)**
 
@@ -47,7 +47,7 @@
 - `.github/**`, `prompts/**` (prompt version files are maintained by humans), `docs/**` (human-maintained), `AGENTS.md`, `Prompt.md`;
 - Any path not listed as writable above.
 
-## 5. Module Organization (Current Stage)
+## 5. Original Stage 1 Module Organization
 
 ```
 src/tradingagents/guardrails/
@@ -90,8 +90,8 @@ Import direction: `guardrails` may depend only on the standard library and `trad
 
 - Complete one small feature at a time; run verification; report files, test results, and deviations; **the supervisor (human) reviews and commits**. The coding agent must never run `git commit`, `git push`, force-push, or create a PR.
 - Commit messages follow `feat|test|fix|docs|refactor: <scope> <summary>`. Do not add `Co-Authored-By` or any extra attribution trailer.
-- Every AI-assisted change to `src/**`, `test/**`, `prompts/**`, requirements (`docs/req/**`), or architecture documents (`docs/architecture/**`) requires a matching update to `docs/ai-use-log.yaml` (record `agent: "opencode"`, model, session, changed paths, verification, human review).
-- The supervisor commits to local `dev/qiutian` and pushes to `origin/dev/qiutian` after review.
+- Every AI-assisted change to `src/**`, `test/**`, `prompts/**`, requirements (`docs/req/**`), or architecture documents (`docs/architecture/**`) requires a matching update to `docs/ai-use-log.yaml`. Under the proposed `docs/code-governance/ai-use-provenance.md` policy, record the actual agent, model, session, changed paths, verification and human review. Represent unavailable metadata with its reason and digest-bound provenance. The session_kind field distinguishes workspace references from provider sessions. New or revised records must cover the committed batch.
+- The supervisor commits to local `dev/zhuohongcun` and pushes to `origin/dev/zhuohongcun` after review.
 
 ## 9. Prohibitions
 
@@ -101,3 +101,11 @@ Import direction: `guardrails` may depend only on the standard library and `trad
 4. Do not rewrite or delete existing tests to make new code pass.
 5. Do not invent missing documentation; report documentation gaps to the supervisor.
 6. Do not start writing code before an approved execution plan (see `Prompt.md`).
+
+## Stage 3 integration scope
+
+The Stage 1 writable and frozen lists above describe its original module work. Stage 3 extends the same baseline through the files listed in docs/stage03/governance/file-manifest.json. The module requirements also appear in the central requirement registry and trace matrix.
+
+The active Stage 3 boundary is the existing research plan, guarded Trader proposal, ordered risk discussion and optional final vote. Stage 4 retains quantity calculation, account and price inputs, business review and optional local account application. The graph approval entry supplies saved Stage 3 configuration and requires the validated completed receipt.
+
+Source owners review shared changes to graph, account, approval, audit and reliability code. The declared contribution does not grant blanket access to other files or establish a completed source-owner review. Preserve existing exports, checkpoints and upstream report text.

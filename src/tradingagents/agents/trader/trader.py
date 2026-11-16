@@ -10,6 +10,11 @@ from tradingagents.agents.context import (
     get_portfolio_context_from_state,
 )
 from tradingagents.agents.schemas import TraderProposal, render_trader_proposal
+from tradingagents.agents.stage3_quality import (
+    render_stage3_quality_summary,
+    report_for_stage3,
+)
+from tradingagents.agents.stage3_text import visible_text
 from tradingagents.agents.structured import (
     NO_EXTERNAL_TOOLS,
     bind_structured,
@@ -29,10 +34,10 @@ def create_trader(llm):
         # grounded in real ATR / support-resistance / current price (#1167). The
         # report is empty when the user did not select the market analyst, so
         # only offer it (and the grounding instruction) when it has content.
-        market_report = (state["market_report"] or "").strip()
+        market_report = report_for_stage3(state, "market").strip()
         portfolio_context = get_portfolio_context_from_state(state)
 
-        if market_report:
+        if market_report and not market_report.startswith("[UNAVAILABLE "):
             grounding = (
                 "Ground concrete price levels (entry, stop-loss, position sizing) in the technical "
                 "market report's price structure -- current price, support/resistance, ATR, and "
@@ -41,7 +46,7 @@ def create_trader(llm):
             report_section = f"Technical Market Report:\n{market_report}\n\n"
         else:
             grounding = ""
-            report_section = ""
+            report_section = f"Technical Market Report:\n{market_report}\n\n" if market_report else ""
 
         messages = [
             {
@@ -82,6 +87,10 @@ def create_trader(llm):
             },
         ]
 
+        quality_summary = render_stage3_quality_summary(state)
+        if quality_summary:
+            messages[1]["content"] += quality_summary
+
         trader_plan = invoke_structured_or_freetext(
             structured_llm,
             llm,
@@ -89,6 +98,7 @@ def create_trader(llm):
             render_trader_proposal,
             "Trader",
         )
+        trader_plan = visible_text(trader_plan, actor="Trader", code="TRADER_PLAN_EMPTY")
 
         return {
             "messages": [AIMessage(content=trader_plan)],

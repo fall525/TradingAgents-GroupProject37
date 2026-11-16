@@ -2,6 +2,8 @@
 
 import contextlib
 import re
+from math import isfinite
+from numbers import Real
 from pathlib import Path
 
 from tradingagents.agents.rating import parse_rating
@@ -11,7 +13,7 @@ from tradingagents.dataflows.files import locked
 class TradingMemoryLog:
     """Append-only markdown log of trading decisions and reflections."""
 
-    # HTML comment: cannot appear in LLM prose output, safe as a hard delimiter
+    # The delimiter belongs to the log format, never to a model-written body.
     _SEPARATOR = "\n\n<!-- ENTRY_END -->\n\n"
     # Precompiled patterns — avoids re-compilation on every load_entries() call
     _DECISION_RE = re.compile(r"DECISION:\n(.*?)(?=\nREFLECTION:|\Z)", re.DOTALL)
@@ -50,12 +52,13 @@ class TradingMemoryLog:
             # in past context and in every aggregate over the log.
             if self._log_path.exists():
                 raw = self._log_path.read_text(encoding="utf-8")
-                for line in raw.splitlines():
-                    if line.startswith(f"[{trade_date} | {ticker} |") and line.endswith("]"):
+                for header in self.entry_headers(raw):
+                    if header.startswith(f"[{trade_date} | {ticker} |") and header.endswith("]"):
                         return
             rating = rating or parse_rating(final_trade_decision)
             tag = f"[{trade_date} | {ticker} | {rating} | pending]"
-            entry = f"{tag}\n\nDECISION:\n{final_trade_decision}{self._SEPARATOR}"
+            body = self._escape_body_controls(final_trade_decision)
+            entry = f"{tag}\n\nDECISION:\n{body}{self._SEPARATOR}"
             with open(self._log_path, "a", encoding="utf-8") as f:
                 f.write(entry)
 
@@ -102,7 +105,8 @@ class TradingMemoryLog:
         outcomes that had not happened yet (#1251). ``as_of=None`` disables the
         filter, so live runs and pre-migration entries are unaffected.
         """
-        entries = [e for e in self.load_entries() if not e.get("pending")]
+        entries = [e for e in self.load_entries()
+                   if not e.get("pending") and self._finite_stored_returns(e)]
         if as_of is not None:
             entries = [e for e in entries if e.get("resolved") and e["resolved"] <= as_of]
         if not entries:
@@ -153,6 +157,7 @@ class TradingMemoryLog:
         """
         if not self._log_path or not self._log_path.exists():
             return False
+        self._validate_returns(raw_return, alpha_return)
         with locked(self._log_path):
             text = self._log_path.read_text(encoding="utf-8")
             blocks = text.split(self._SEPARATOR)
@@ -184,7 +189,7 @@ class TradingMemoryLog:
                     )
                     rest = "\n".join(lines[1:])
                     new_blocks.append(
-                        f"{new_tag}\n\n{rest.lstrip()}\n\nREFLECTION:\n{reflection}"
+                        f"{new_tag}\n\n{rest.lstrip()}\n\nREFLECTION:\n{self._escape_body_controls(reflection)}"
                     )
                     updated = True
                 else:
@@ -208,6 +213,8 @@ class TradingMemoryLog:
         """
         if not self._log_path or not self._log_path.exists() or not updates:
             return
+        for update in updates:
+            self._validate_returns(update["raw_return"], update["alpha_return"])
         with locked(self._log_path):
             text = self._log_path.read_text(encoding="utf-8")
             blocks = text.split(self._SEPARATOR)
@@ -238,7 +245,7 @@ class TradingMemoryLog:
                         )
                         rest = "\n".join(lines[1:])
                         new_blocks.append(
-                            f"{new_tag}\n\n{rest.lstrip()}\n\nREFLECTION:\n{upd['reflection']}"
+                            f"{new_tag}\n\n{rest.lstrip()}\n\nREFLECTION:\n{self._escape_body_controls(upd['reflection'])}"
                         )
                         del update_map[(trade_date, ticker)]
                         matched = True
@@ -254,6 +261,44 @@ class TradingMemoryLog:
             tmp_path.replace(self._log_path)
 
     # --- Helpers ---
+
+    @staticmethod
+    def _validate_returns(raw_return, alpha_return) -> None:
+        """Do not resolve an entry using missing, Boolean or nonfinite returns."""
+        for value in (raw_return, alpha_return):
+            try:
+                valid = (isinstance(value, Real) and not isinstance(value, bool)
+                         and isfinite(value) and isfinite(float(value) * 100))
+            except (TypeError, ValueError, OverflowError):
+                valid = False
+            if not valid:
+                raise ValueError("Memory returns must be finite real numbers with finite percentage values")
+
+    @staticmethod
+    def _finite_stored_returns(entry: dict) -> bool:
+        """Keep malformed legacy outcomes visible in the log, outside agent context."""
+        for key in ("raw", "alpha"):
+            value = entry.get(key)
+            if not isinstance(value, str):
+                return False
+            try:
+                if not isfinite(float(value.strip().removesuffix("%"))):
+                    return False
+            except (ValueError, OverflowError):
+                return False
+        return True
+
+    @classmethod
+    def entry_headers(cls, text: str) -> list[str]:
+        """Return only format-owned entry headers, ignoring quoted body lines."""
+        return [block.strip().splitlines()[0].strip()
+                for block in text.split(cls._SEPARATOR) if block.strip()]
+
+    @staticmethod
+    def _escape_body_controls(text: str) -> str:
+        """Keep quoted format markers readable without granting them log authority."""
+        text = text.replace("<!-- ENTRY_END -->", "&lt;!-- ENTRY_END --&gt;")
+        return re.sub(r"(^|[\r\n])(DECISION|REFLECTION):", r"\1\2&#58;", text)
 
     @staticmethod
     def _resolved_tag(

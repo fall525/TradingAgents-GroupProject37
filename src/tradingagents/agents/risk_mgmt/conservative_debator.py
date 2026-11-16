@@ -5,6 +5,11 @@ from tradingagents.agents.context import (
     opponent_argument_or_opening,
     report_or_absent,
 )
+from tradingagents.agents.stage3_quality import (
+    render_stage3_quality_summary,
+    report_for_stage3,
+)
+from tradingagents.agents.stage3_text import visible_text
 
 
 def create_conservative_debator(llm):
@@ -20,10 +25,10 @@ def create_conservative_debator(llm):
             risk_debate_state.get("current_neutral_response", ""), "neutral analyst"
         )
 
-        market_research_report = report_or_absent(state["market_report"], "market")
-        sentiment_report = report_or_absent(state["sentiment_report"], "sentiment")
-        news_report = report_or_absent(state["news_report"], "news")
-        fundamentals_report = report_or_absent(state["fundamentals_report"], "fundamentals")
+        market_research_report = report_or_absent(report_for_stage3(state, "market"), "market")
+        sentiment_report = report_or_absent(report_for_stage3(state, "sentiment"), "sentiment")
+        news_report = report_or_absent(report_for_stage3(state, "news"), "news")
+        fundamentals_report = report_or_absent(report_for_stage3(state, "fundamentals"), "fundamentals")
         instrument_context = get_instrument_context_from_state(state)
         portfolio_context = get_portfolio_context_from_state(state)
 
@@ -45,9 +50,12 @@ Here is the current conversation history: {history} Here is the last response fr
 
 Engage by questioning their optimism and emphasizing the potential downsides they may have overlooked. Address each of their counterpoints to showcase why a conservative stance is ultimately the safest path for the firm's assets. Focus on debating and critiquing their arguments to demonstrate the strength of a low-risk strategy over their approaches. Output conversationally as if you are speaking without any special formatting.""" + get_language_instruction()
 
+        prompt += render_stage3_quality_summary(state)
         response = llm.invoke(prompt)
 
-        argument = f"Conservative Analyst: {response.content}"
+        text = visible_text(response.content, actor="Conservative",
+                            code="RISK_ARGUMENT_EMPTY_OR_INVALID")
+        argument = f"Conservative Analyst: {text}"
 
         new_risk_debate_state = {
             "history": history + "\n" + argument,

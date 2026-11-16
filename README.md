@@ -62,37 +62,74 @@ allowed/frozen paths are in [`AGENTS.md`](AGENTS.md); the launch instruction is
 
 ## Environment and setup
 
-The team uses Python 3.13. Clone the repository and install in the repository
-root.
+This delivery supports Python 3.14 with the recorded dependencies in
+`requirements-py314.lock`. Run from the repository root. On Windows, create
+and use a project virtual environment rather than the user-level Python packages.
 
-### uv
-
-```bash
-uv venv --python 3.13
-source .venv/bin/activate
-uv pip install -e ".[dev]"
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-py314.lock
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .
+.\.venv\Scripts\python.exe --version
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-### Conda
+If an environment already exists, verify its interpreter before reusing it.
+For Linux or macOS, create it with `python3.14 -m venv .venv` and use
+`.venv/bin/python` for the same install commands.
 
-```bash
-conda create -n tradingagents37 python=3.13 -y
-conda activate tradingagents37
-python -m pip install -e ".[dev]"
+### DeepSeek configuration
+
+Create the local configuration only when it does not already exist.
+
+```powershell
+if (-not (Test-Path -LiteralPath '.env')) {
+    Copy-Item -LiteralPath '.env.deepseek.example' -Destination '.env'
+}
 ```
 
-### Verify
+The DeepSeek template selects `deepseek` and `deepseek-flash` for both model
+tiers. Enter a private key locally as `DEEPSEEK_API_KEY`, or set it for the
+current PowerShell session without putting it in command history.
 
-```bash
-python -c "import tradingagents; print(tradingagents)"
-tradingagents --help
+```powershell
+$DeepSeekSecret = Read-Host 'DeepSeek API key' -AsSecureString
+$env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new('', $DeepSeekSecret).Password
+Remove-Variable DeepSeekSecret
 ```
 
-On Windows, if the CLI subprocess hits a UTF-8/GBK encoding error, run
-`set PYTHONUTF8=1` in CMD before retrying. Linux normally needs no such setting.
+Keep `.env` in the repository root and out of Git. Existing process variables
+win over file values. An old provider or tier override can therefore select
+OpenAI even when a DeepSeek key is present. The built-in defaults support other
+providers, so the key and effective provider must agree.
 
-Provider API configuration follows the upstream project. See the upstream
-README and `.env.example`; do not commit real credentials.
+### Verify and start
+
+```powershell
+.\.venv\Scripts\python.exe src/main.py doctor
+.\.venv\Scripts\python.exe src/main.py --help
+.\.venv\Scripts\python.exe src/main.py
+```
+
+Confirm that doctor lists `deepseek` and `deepseek-flash` for both tiers before
+starting a DeepSeek analysis. If it lists a different provider, use the explicit
+session settings in the startup procedure.
+
+Doctor checks local configuration without sending requests. It does not verify
+account validity, balance, model permissions or network access. For a deliberate
+key-free check, use `doctor --offline` and the offline test suite.
+
+The installed `tradingagents` command is equivalent when the environment is
+active. Throughout the remaining commands, `python` means this project's
+virtual-environment executable. Use its explicit path when the environment
+has not been activated.
+
+The full startup procedure, tier override settings and selected data-service
+requirements are in
+[Stage 3 startup](docs/stage03/Stage03_Startup_EN.md). Only the selected provider
+needs its model-service key. FRED tools need their own key when used, and EDGAR
+requests should use the operator's contact identity. Never commit real credentials.
 
 ## Running the tests
 
@@ -129,7 +166,7 @@ unless all steps pass and branch protection requires the `checks` job.
 | 3. Schema | `docs/req/requirements.yaml` validates against `docs/req/req-schema.json`, with unique IDs and resolvable `depends_on` (`scripts/validate_requirements.py`). |
 | 4. Semantic evaluation | A change to `prompts/` must also update `docs/architecture/evaluation-logbook.md` (`scripts/check_semantic_gate.py`). |
 | 5. Regression | The full offline test suite must pass (`python -m pytest test/offline`). |
-| 6. AI-use log | Code/test/prompt/requirements/architecture changes must update `docs/ai-use-log.yaml`; every entry must use the project's opencode agent, model and session (`scripts/check_ai_use_log.py`). |
+| 6. AI-use log | Governed changes must update `docs/ai-use-log.yaml`. The proposed [record policy](docs/code-governance/ai-use-provenance.md) validates actual tool identity, record structure, declared provenance and committed batch coverage. Invalid YAML, Git comparisons or evidence fail closed (`scripts/check_ai_use_log.py`). |
 
 Branch protection settings (required in the GitHub UI, not in the workflow
 file): require the `checks` job, require at least one human approval, dismiss

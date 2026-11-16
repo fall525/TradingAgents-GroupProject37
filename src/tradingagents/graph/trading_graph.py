@@ -10,6 +10,8 @@ from typing import Any
 import tradingagents
 from tradingagents.agents.context import build_instrument_context, resolve_instrument_identity
 from tradingagents.agents.rating import run_rating
+from tradingagents.agents.stage3_approval import approve_stage3_candidate, stage3_review_binding
+from tradingagents.agents.stage3_portfolio import read_stage3_result_handoff
 from tradingagents.dataflows.config import run_config, run_config_context, set_config
 from tradingagents.dataflows.date_window import get_current_date, is_historical
 from tradingagents.dataflows.symbols import safe_ticker_component
@@ -98,6 +100,9 @@ class TradingAgentsGraph:
             self.deep_thinking_llm,
             self.conditional_logic,
             max_tool_rounds,
+            stage3_voting_enabled=self.config.get("stage3_voting_enabled", False),
+            stage3_vote_weights=self.config.get("stage3_vote_weights"),
+            stage3_evidence_policy=self.config.get("stage3_evidence_policy", "compatible"),
         )
 
         self.propagator = Propagator(
@@ -161,6 +166,8 @@ class TradingAgentsGraph:
             # before the Memory Log step would resume without the lessons.
             "analysts=parallel",
             "memory=parallel",
+            "stage3=portable-state-v6",
+            "stage3_checks=interop-v2",
             f"settings={digest}",
         ])
 
@@ -269,10 +276,48 @@ class TradingAgentsGraph:
             "analysts": list(self.selected_analysts),
             "max_debate_rounds": cfg.get("max_debate_rounds"),
             "max_risk_discuss_rounds": cfg.get("max_risk_discuss_rounds"),
+            "stage3_voting_enabled": cfg.get("stage3_voting_enabled", False),
+            "stage3_vote_weights": cfg.get("stage3_vote_weights"),
+            "stage3_evidence_policy": cfg.get("stage3_evidence_policy", "compatible"),
+            "stage3_checks": "interop-v2",
             "output_language": cfg.get("output_language"),
             "data_vendors": dict(cfg.get("data_vendors") or {}),
             "tool_vendors": dict(cfg.get("tool_vendors") or {}),
         }
+
+    def read_stage3_handoff(self, final_state):
+        """Read the original receiving evidence from a completed run or state log."""
+        return read_stage3_result_handoff(
+            final_state, round_limit=self.config["max_risk_discuss_rounds"],
+            voting_enabled=self.config.get("stage3_voting_enabled", False),
+            weights=self.config.get("stage3_vote_weights"),
+            evidence_policy=self.config.get("stage3_evidence_policy", "compatible"),
+        )
+
+    def approve_result(self, final_state, *, snapshot=None, rule=None, limits=None, review=None):
+        """Use the existing Stage 4 simulation with explicit account and review inputs.
+
+        This returns a separate outcome and does not place an order, change the
+        advisory rating or persist an account. It participates in the caller's
+        existing audit scope when one is active.
+        """
+        return approve_stage3_candidate(
+            final_state, round_limit=self.config["max_risk_discuss_rounds"],
+            voting_enabled=self.config.get("stage3_voting_enabled", False),
+            weights=self.config.get("stage3_vote_weights"),
+            evidence_policy=self.config.get("stage3_evidence_policy", "compatible"),
+            snapshot=snapshot, rule=rule, limits=limits, review=review,
+        )
+
+    def stage3_review_binding(self, final_state, *, snapshot, rule, limits):
+        """Identify the exact candidate and account inputs for external business review."""
+        return stage3_review_binding(
+            final_state, round_limit=self.config["max_risk_discuss_rounds"],
+            voting_enabled=self.config.get("stage3_voting_enabled", False),
+            weights=self.config.get("stage3_vote_weights"),
+            evidence_policy=self.config.get("stage3_evidence_policy", "compatible"),
+            snapshot=snapshot, rule=rule, limits=limits,
+        )
 
     def save_reports(self, final_state, ticker, save_path=None, html=True) -> Path:
         """Write the report tree for a completed run, like the CLI does.
@@ -378,6 +423,7 @@ class TradingAgentsGraph:
         *,
         review_status: str | None = None,
         account_store=None,
+        review=None,
     ):
         """Run Stage 4 approval on a completed Portfolio Manager state."""
         from tradingagents.portfolio_review import approve_portfolio_state
@@ -389,6 +435,13 @@ class TradingAgentsGraph:
             limits,
             review_status=review_status,
             account_store=account_store,
+            review=review,
+            stage3_config={
+                "round_limit": self.config["max_risk_discuss_rounds"],
+                "voting_enabled": self.config.get("stage3_voting_enabled", False),
+                "weights": self.config.get("stage3_vote_weights"),
+                "evidence_policy": self.config.get("stage3_evidence_policy", "compatible"),
+            },
         )
 
     def record_future_review(
@@ -482,6 +535,11 @@ class TradingAgentsGraph:
         entry = {
             "company_of_interest": final_state["company_of_interest"],
             "trade_date": final_state["trade_date"],
+            "asset_type": final_state.get("asset_type", "stock"),
+            "instrument_context": final_state.get("instrument_context", ""),
+            "portfolio_context": final_state.get("portfolio_context", ""),
+            "past_context": final_state.get("past_context", ""),
+            "memory_note": final_state.get("memory_note", ""),
             "market_report": final_state["market_report"],
             "sentiment_report": final_state["sentiment_report"],
             "news_report": final_state["news_report"],
@@ -495,12 +553,10 @@ class TradingAgentsGraph:
                 ],
             },
             "trader_investment_plan": final_state["trader_investment_plan"],
-            "risk_debate_state": {
-                "aggressive_history": final_state["risk_debate_state"]["aggressive_history"],
-                "conservative_history": final_state["risk_debate_state"]["conservative_history"],
-                "neutral_history": final_state["risk_debate_state"]["neutral_history"],
-                "history": final_state["risk_debate_state"]["history"],
-            },
+            "stage3_control": final_state.get("stage3_control"),
+            "stage3_vote": final_state.get("stage3_vote"),
+            "analyst_quality": final_state.get("analyst_quality"),
+            "risk_debate_state": dict(final_state["risk_debate_state"]),
             "investment_plan": final_state["investment_plan"],
             "final_trade_decision": final_state["final_trade_decision"],
             "final_rating": run_rating(final_state),
