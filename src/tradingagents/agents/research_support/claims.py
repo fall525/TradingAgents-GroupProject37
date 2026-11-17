@@ -30,6 +30,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
+from langchain_core.exceptions import OutputParserException
 from pydantic import BaseModel, ValidationError
 
 from tradingagents.agents.research_support.research_state import (
@@ -48,6 +49,26 @@ ClaimPriority = Literal["high", "medium", "low"]
 
 _KINDS = {"fact", "opinion"}
 _PRIORITIES = {"high", "medium", "low"}
+
+# Appended to the prompt in text mode so a provider without native structured
+# output returns a parseable claims envelope rather than free-form prose.
+TEXT_CLAIMS_INSTRUCTIONS = (
+    "Respond with a single JSON object and nothing else, in this exact shape:\n"
+    "{\n"
+    '  "claims": [\n'
+    "    {\n"
+    '      "text": "<the claim, one sentence>",\n'
+    '      "kind": "fact" | "opinion",\n'
+    '      "priority": "high" | "medium" | "low",\n'
+    '      "evidence_ids": ["<id from the shared brief, e.g. market_report:0-120>"]\n'
+    "    }\n"
+    "  ]\n"
+    "}\n"
+    "Rules: each claim states its plain text in `text`; `kind` is `fact` or "
+    "`opinion`; `priority` is `high`, `medium` or `low`; `evidence_ids` lists "
+    "the shared-brief ids a fact rests on (a fact must cite at least one, an "
+    "opinion may cite none). Do not add any text outside the JSON object."
+)
 
 
 class OpeningClaim(BaseModel):
@@ -299,28 +320,25 @@ def extract_opening_claims(
         )
 
     if structured_llm is not None:
+        # Structured mode was chosen before invocation. From here on there is
+        # exactly one model request: no text fallback, no retry. A provider
+        # output that fails to parse (OutputParserException) is recorded as a
+        # rejection using whatever raw reply it carries. Every other exception,
+        # including timeout, connection errors and NotImplementedError raised by
+        # invoke, propagates unchanged.
+        mode = "structured"
         try:
             raw = structured_llm.invoke(prompt)
-        except NotImplementedError:
-            # A provider that reports support at bind time but refuses the call
-            # is declaring structured output unsupported; switch to text.
-            structured_llm = None
-        else:
-            mode = "structured"
-            original = _raw_reply(raw)
-            try:
-                drafts = _claims_from_model(raw)
-                _validate_structured_drafts(drafts)
-                result = _parse(drafts)
-            except (ValidationError, ValueError, json.JSONDecodeError, TypeError) as exc:
-                result = {
-                    "accepted": [],
-                    "discussion": [],
-                    "rejected": [
-                        {"index": None, "reason": "malformed_structured_reply",
-                         "detail": type(exc).__name__}
-                    ],
-                }
+        except OutputParserException as exc:
+            original = _raw_reply(exc.llm_output if exc.llm_output is not None else "")
+            result = {
+                "accepted": [],
+                "discussion": [],
+                "rejected": [
+                    {"index": None, "reason": "malformed_structured_reply",
+                     "detail": type(exc).__name__}
+                ],
+            }
             return {
                 "mode": mode,
                 "schema_version": CLAIM_SCHEMA_VERSION,
@@ -331,9 +349,37 @@ def extract_opening_claims(
                 "discussion": result["discussion"],
                 "rejected": result["rejected"],
             }
+        original = _raw_reply(raw)
+        try:
+            drafts = _claims_from_model(raw)
+            _validate_structured_drafts(drafts)
+            result = _parse(drafts)
+        except (ValidationError, ValueError, json.JSONDecodeError, TypeError) as exc:
+            result = {
+                "accepted": [],
+                "discussion": [],
+                "rejected": [
+                    {"index": None, "reason": "malformed_structured_reply",
+                     "detail": type(exc).__name__}
+                ],
+            }
+        return {
+            "mode": mode,
+            "schema_version": CLAIM_SCHEMA_VERSION,
+            "analyst": analyst,
+            "argument": _argument_text(original, result),
+            "original_reply": original,
+            "accepted": result["accepted"],
+            "discussion": result["discussion"],
+            "rejected": result["rejected"],
+        }
 
     mode = "text"
-    reply = llm.invoke(prompt)
+    text_prompt = (
+        f"{prompt}\n\n{TEXT_CLAIMS_INSTRUCTIONS}"
+        if isinstance(prompt, str) else prompt
+    )
+    reply = llm.invoke(text_prompt)
     original = _raw_reply(reply)
     try:
         result = _parse(_claims_from_model(original))

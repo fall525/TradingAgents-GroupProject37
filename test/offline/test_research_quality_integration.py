@@ -170,22 +170,26 @@ def _base_state(quality):
 def _fake_llm(plan=None, text="argument", captured=None):
     """Structured route returns ``plan``; text route returns ``text``.
 
-    Every (route, prompt) is appended to ``captured``.
+    With no ``plan`` the model has no native structured output, so binding the
+    schema raises ``NotImplementedError`` (unsupported before invocation) and
+    the caller takes the text route. Every (route, prompt) is appended to
+    ``captured``.
     """
     captured = captured if captured is not None else []
     llm = MagicMock()
 
     def _structured(prompt):
         captured.append(("structured", prompt))
-        if plan is None:
-            raise NotImplementedError("no structured plan configured")
         return plan
 
     def _text(prompt):
         captured.append(("text", prompt))
         return MagicMock(content=text)
 
-    llm.with_structured_output.return_value = MagicMock(invoke=_structured)
+    if plan is None:
+        llm.with_structured_output.side_effect = NotImplementedError
+    else:
+        llm.with_structured_output.return_value = MagicMock(invoke=_structured)
     llm.invoke.side_effect = _text
     return llm, captured
 

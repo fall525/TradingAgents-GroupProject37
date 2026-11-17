@@ -11,6 +11,7 @@ from tradingagents.agents.research_support.quality import (
 )
 from tradingagents.agents.research_support.research_state import (
     build_research_state,
+    has_opening,
     record_opening,
     render_shared_brief,
     report_material_text,
@@ -114,7 +115,8 @@ Use this information to deliver a compelling bull argument, refute the bear's co
             "fundamentals_report": state.get("fundamentals_report", ""),
         }
         claim_record = None
-        if get_config().get("research_enabled", False) and research_state is not None:
+        is_opening = research_state is not None and not has_opening(research_state, "bull")
+        if get_config().get("research_enabled", False) and is_opening:
             claim_record, research_state = record_opening_turn(
                 llm,
                 prompt,

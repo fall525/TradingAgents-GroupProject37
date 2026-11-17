@@ -399,6 +399,49 @@ def test_malformed_structured_reply_rejected_without_second_call():
     assert llm.text_calls == 0
 
 
+def test_structured_invoke_output_parser_exception_rejected_one_call():
+    """Invoke raising OutputParserException -> rejection, raw reply, one call.
+
+    The structured mode is already chosen, so a parse failure at invoke is
+    recorded as ``malformed_structured_reply`` with the raw reply carried by the
+    exception; there is no second (text) model request.
+    """
+    from langchain_core.exceptions import OutputParserException
+
+    refs = _built_brief()
+    captured = []
+    raw = "model returned this unparseable payload"
+
+    class _ParserFails:
+        def __init__(self):
+            self.text_calls = 0
+
+        def with_structured_output(self, schema):
+            structured = MagicMock()
+
+            def _invoke(prompt):
+                captured.append(("structured", prompt))
+                raise OutputParserException("bad json", llm_output=raw)
+
+            structured.invoke.side_effect = _invoke
+            return structured
+
+        def invoke(self, prompt):  # must never be called
+            self.text_calls += 1
+            captured.append(("text", prompt))
+            return AIMessage(content="never")
+
+    llm = _ParserFails()
+    record = extract_opening_claims(llm, "prompt", refs, analyst="bull")
+
+    assert record["accepted"] == []
+    assert record["rejected"][0]["reason"] == "malformed_structured_reply"
+    assert record["original_reply"] == raw
+    # Exactly one model call, structured only; no text fallback.
+    assert [route for route, _ in captured] == ["structured"]
+    assert llm.text_calls == 0
+
+
 def test_unparseable_text_reply_rejected():
     """A non-JSON text reply is rejected as unparseable, with the reply kept."""
     class _Unsupported:
@@ -423,11 +466,18 @@ def test_unparseable_text_reply_rejected():
 
 
 @pytest.mark.parametrize(
-    "exc", [TimeoutError("slow"), ConnectionError("down"), RuntimeError("boom")],
-    ids=["timeout", "connection", "runtime"],
+    "exc",
+    [TimeoutError("slow"), ConnectionError("down"), RuntimeError("boom"),
+     NotImplementedError("invoke refused")],
+    ids=["timeout", "connection", "runtime", "not-implemented"],
 )
 def test_runtime_exception_propagates(exc):
-    """A runtime error from the model call propagates unchanged (no swallow)."""
+    """A runtime error from the model call propagates unchanged (no swallow).
+
+    ``NotImplementedError`` raised *by invoke* (structured mode already chosen)
+    must propagate too: there is no text fallback once the structured call has
+    started.
+    """
     class _Boom:
         def with_structured_output(self, schema):
             structured = MagicMock()
@@ -531,3 +581,102 @@ def test_disabled_path_writes_no_claim_records():
     assert [route for route, _ in captured] == ["text", "text"]
     for _route, prompt in captured:
         assert "id=" not in prompt
+
+
+# --- F. Opening-only gating over two rounds (S2-S-1 regression) -------------
+
+
+def _two_round_claim_fakes(captured, refs):
+    """Bull and Bear structured fakes for a two-round (four-turn) debate.
+
+    Each researcher's structured reply is a distinct claim so a duplicate
+    opening record would produce a visible duplicate id.
+    """
+    market_id = next(ref["id"] for ref in refs if ref["report"] == "market_report")
+    bull_llm = _fake_structured_llm(
+        _draft("Bull opening claim", evidence_ids=[market_id]), captured
+    )
+    bear_llm = _fake_structured_llm(
+        _draft("Bear opening claim", evidence_ids=[market_id]), captured
+    )
+    return bull_llm, bear_llm
+
+
+def _compiled_two_round_claims(captured, refs):
+    from tradingagents.graph.conditional_logic import ConditionalLogic
+
+    bull_llm, bear_llm = _two_round_claim_fakes(captured, refs)
+    logic = ConditionalLogic(max_debate_rounds=2, max_risk_discuss_rounds=1)
+
+    graph = StateGraph(AgentState)
+    graph.add_node("Bull Researcher", create_bull_researcher(bull_llm))
+    graph.add_node("Bear Researcher", create_bear_researcher(bear_llm))
+    graph.add_edge(START, "Bull Researcher")
+    graph.add_conditional_edges(
+        "Bull Researcher",
+        logic.should_continue_debate,
+        {"Bull Researcher": "Bull Researcher", "Bear Researcher": "Bear Researcher",
+         "Research Manager": END},
+    )
+    graph.add_conditional_edges(
+        "Bear Researcher",
+        logic.should_continue_debate,
+        {"Bull Researcher": "Bull Researcher", "Bear Researcher": "Bear Researcher",
+         "Research Manager": END},
+    )
+    return graph.compile()
+
+
+def test_one_opening_claim_record_per_researcher_over_two_rounds():
+    """Four turns -> exactly one claim record per researcher (opening only)."""
+    captured = []
+    refs = _built_brief()
+    with run_config({"research_enabled": True}):
+        result = _compiled_two_round_claims(captured, refs).invoke(_base_state())
+
+    assert result["investment_debate_state"]["count"] == 4
+    records = result["research_state"]["claim_records"]
+    analysts = [record["analyst"] for record in records]
+    assert analysts.count("bull") == 1
+    assert analysts.count("bear") == 1
+
+    claim_ids = [c["id"] for record in records for c in record["accepted"]]
+    assert len(claim_ids) == len(set(claim_ids)), f"duplicate claim ids: {claim_ids}"
+
+
+# --- G. Text-mode prompt carries explicit JSON instructions -----------------
+
+
+def test_text_route_prompt_contains_json_claims_instructions():
+    """A researcher in text mode sends the JSON claims envelope instructions."""
+    from tradingagents.agents.research_support.claims import TEXT_CLAIMS_INSTRUCTIONS
+
+    captured = []
+
+    class _Unsupported:
+        def with_structured_output(self, schema):
+            raise NotImplementedError("no native structured output")
+
+        def invoke(self, prompt):
+            captured.append(prompt)
+            return AIMessage(content='{"claims": []}')
+
+    # Bind-unavailable at bind time -> text route before any structured call.
+    llm = _Unsupported()
+
+    graph = StateGraph(AgentState)
+    graph.add_node("Bull Researcher", create_bull_researcher(llm))
+    graph.add_node("Bear Researcher", create_bear_researcher(_Unsupported()))
+    graph.add_edge(START, "Bull Researcher")
+    graph.add_edge("Bull Researcher", "Bear Researcher")
+    graph.add_edge("Bear Researcher", END)
+    with run_config({"research_enabled": True}):
+        graph.compile().invoke(_base_state())
+
+    assert captured, "text route must have invoked the model"
+    prompt = captured[0]
+    # The actual prompt sent instructs the JSON claims envelope and each field.
+    assert TEXT_CLAIMS_INSTRUCTIONS in prompt
+    assert '"claims"' in prompt
+    for field in ('"text"', '"kind"', '"priority"', '"evidence_ids"'):
+        assert field in prompt
