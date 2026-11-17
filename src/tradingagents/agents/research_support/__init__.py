@@ -10,6 +10,7 @@ from tradingagents.agents.research_support.research_state import (
     build_research_state,
     has_opening,
     record_opening,
+    record_opening_claims,
     render_shared_brief,
     report_material_text,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "evaluate_analyst_report",
     "has_opening",
     "record_opening",
+    "record_opening_claims",
     "render_report_material",
     "render_shared_brief",
     "report_material_text",

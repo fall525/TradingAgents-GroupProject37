@@ -4,6 +4,7 @@ from tradingagents.agents.context import (
     opponent_argument_or_opening,
     report_or_absent,
 )
+from tradingagents.agents.research_support.claims import record_opening_turn
 from tradingagents.agents.research_support.quality import (
     evaluate_analyst_quality,
     render_report_material,
@@ -105,6 +106,7 @@ Last bull argument: {current_response}
 Use this information to deliver a compelling bear argument, refute the bull's claims, and engage in a dynamic debate that demonstrates the risks and weaknesses of investing in the {target_label}.
 """ + get_language_instruction()
 
+        is_opening = research_state is not None and not has_opening(research_state, "bear")
         if get_config().get("research_enabled", False):
             quality_block = render_quality_summary(state)
             if quality_block:
@@ -113,9 +115,26 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
                 shared_brief = render_shared_brief(research_state["shared_brief"])
                 prompt = f"{prompt}\n\n{shared_brief}"
 
-        response = llm.invoke(prompt)
+        reports = {
+            "market_report": state.get("market_report", ""),
+            "sentiment_report": state.get("sentiment_report", ""),
+            "news_report": state.get("news_report", ""),
+            "fundamentals_report": state.get("fundamentals_report", ""),
+        }
+        if get_config().get("research_enabled", False) and is_opening:
+            claim_record, research_state = record_opening_turn(
+                llm,
+                prompt,
+                research_state,
+                reports,
+                state.get("analyst_quality"),
+                analyst="bear",
+            )
+            argument_text = claim_record["argument"]
+        else:
+            argument_text = llm.invoke(prompt).content
 
-        argument = f"Bear Analyst: {response.content}"
+        argument = f"Bear Analyst: {argument_text}"
 
         new_investment_debate_state = {
             "history": real_history + "\n" + argument,

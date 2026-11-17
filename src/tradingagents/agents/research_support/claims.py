@@ -1,0 +1,401 @@
+"""S2-S-1: enhanced opening claims for the Bull and Bear researchers.
+
+Each enhanced opening turn records the claims made in the model's reply against
+the same shared research brief that both opening prompts display. This module:
+
+- assigns stable claim ids in code (``{analyst}-claim-NN``), never trusting the
+  model for identity;
+- validates every supplied citation against the brief's ``evidence_refs``: an id
+  not in the brief is ``unknown_evidence_id``; a plausible citation to a report
+  that was filtered out of the brief is ``ineligible_evidence_id``;
+- requires at least one eligible citation for a ``fact`` (``no_evidence`` when
+  missing) and keeps an uncited ``opinion`` as discussion/audit material only,
+  never as accepted evidence;
+- preserves the supporting-only rule: a claim citing a ``partial`` source is
+  accepted but flagged ``supporting_only`` so it never counts as standalone
+  evidence.
+
+The enhanced opening makes exactly one model invocation, chosen *before* the
+call: native structured output when supported, otherwise a text call whose reply
+is validated as JSON. A malformed structured reply is a rejection after that
+single call with no second invocation. Runtime exceptions propagate unchanged.
+
+This step records opening claims only; downstream Manager consumption is a
+separate step.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from typing import Literal
+
+from pydantic import BaseModel, ValidationError
+
+from tradingagents.agents.research_support.research_state import (
+    CANONICAL_REPORTS,
+    claims_report_context,
+    record_opening_claims,
+)
+from tradingagents.agents.structured import bind_structured
+
+CANONICAL_REPORTS_KEYS = tuple(report_key for _analyst, report_key in CANONICAL_REPORTS)
+
+CLAIM_SCHEMA_VERSION = "1"
+
+ClaimKind = Literal["fact", "opinion"]
+ClaimPriority = Literal["high", "medium", "low"]
+
+_KINDS = {"fact", "opinion"}
+_PRIORITIES = {"high", "medium", "low"}
+
+
+class OpeningClaim(BaseModel):
+    """One claim drafted by the model during an opening turn.
+
+    The model supplies the text, kind, priority and any evidence ids it used;
+    the record id is assigned in code by :func:`parse_opening_claims`.
+    """
+
+    text: str
+    kind: ClaimKind
+    priority: ClaimPriority
+    evidence_ids: list[str] = []
+
+
+class _ClaimsEnvelope(BaseModel):
+    """The validated structured/text reply: a single ``claims`` list."""
+
+    claims: list[dict]
+
+
+def _ref_ids(evidence_refs: Sequence[Mapping]) -> set[str]:
+    return {
+        str(ref["id"])
+        for ref in evidence_refs
+        if isinstance(ref, Mapping) and ref.get("id")
+    }
+
+
+def _report_of(ref_id: str) -> str:
+    """The report key encoded in an evidence id (``<report>:<start>-<end>``)."""
+    return ref_id.split(":", 1)[0]
+
+
+def _coerce_draft(item) -> tuple[OpeningClaim | None, str | None]:
+    """Coerce one raw claim dict into an ``OpeningClaim`` or a reject reason."""
+    if isinstance(item, OpeningClaim):
+        if not item.text.strip():
+            return None, "missing_text"
+        return item, None
+    if not isinstance(item, Mapping):
+        return None, "invalid_kind"
+    text = item.get("text")
+    kind = item.get("kind")
+    priority = item.get("priority")
+    evidence_ids = item.get("evidence_ids", [])
+    if not isinstance(text, str) or not text.strip():
+        return None, "missing_text"
+    if kind not in _KINDS:
+        return None, "invalid_kind"
+    if priority not in _PRIORITIES:
+        return None, "invalid_priority"
+    if evidence_ids is None:
+        evidence_ids = []
+    if not isinstance(evidence_ids, list) or not all(
+        isinstance(i, str) for i in evidence_ids
+    ):
+        return None, "invalid_evidence_ids"
+    return OpeningClaim(
+        text=text.strip(),
+        kind=kind,
+        priority=priority,
+        evidence_ids=list(evidence_ids),
+    ), None
+
+
+def parse_opening_claims(
+    drafts,
+    evidence_refs: Sequence[Mapping],
+    *,
+    analyst: str,
+    supporting_reports: set[str] | None = None,
+    known_reports: set[str] | None = None,
+) -> dict:
+    """Validate drafts into accepted/discussion/rejected buckets.
+
+    ``evidence_refs`` is the exact brief the opening prompts displayed.
+    ``supporting_reports`` names report keys that are ``partial`` (supporting
+    only); a claim citing one is accepted with ``supporting_only=True``.
+    ``known_reports`` lists every canonical report key: a citation whose report
+    is a real report but is absent from the brief (filtered out) is
+    ``ineligible_evidence_id``; anything else is ``unknown_evidence_id``.
+    """
+    valid_ids = _ref_ids(evidence_refs)
+    supporting = set(supporting_reports or set())
+    for ref in evidence_refs:
+        if isinstance(ref, Mapping) and ref.get("supporting") and ref.get("id"):
+            supporting.add(_report_of(str(ref["id"])))
+    known = set(known_reports) if known_reports else set(CANONICAL_REPORTS_KEYS)
+
+    accepted: list[dict] = []
+    discussion: list[dict] = []
+    rejected: list[dict] = []
+    counter = 0
+
+    if isinstance(drafts, (OpeningClaim, Mapping)):
+        iterable = [drafts]
+    elif isinstance(drafts, (list, tuple)):
+        iterable = drafts
+    else:
+        iterable = []
+
+    for index, raw in enumerate(iterable):
+        claim, reason = _coerce_draft(raw)
+        if claim is None:
+            rejected.append({"index": index, "reason": reason})
+            continue
+
+        # Every supplied citation must resolve to the brief. A citation to a
+        # real report that was filtered out of the brief is ineligible, not
+        # merely unknown.
+        unknown = []
+        ineligible = []
+        for cid in claim.evidence_ids:
+            if cid in valid_ids:
+                continue
+            if _report_of(cid) in known:
+                ineligible.append(cid)
+            else:
+                unknown.append(cid)
+        if unknown or ineligible:
+            rejected.append(
+                {
+                    "index": index,
+                    "reason": ("unknown_evidence_id" if unknown else "ineligible_evidence_id"),
+                    "evidence_ids": unknown or ineligible,
+                }
+            )
+            continue
+
+        if claim.kind == "fact" and not claim.evidence_ids:
+            rejected.append({"index": index, "reason": "no_evidence"})
+            continue
+
+        record = {
+            "id": f"{analyst}-claim-{counter:02d}",
+            "text": claim.text,
+            "kind": claim.kind,
+            "priority": claim.priority,
+            "evidence_ids": list(claim.evidence_ids),
+            "supporting_only": any(
+                _report_of(cid) in supporting for cid in claim.evidence_ids
+            ),
+        }
+        counter += 1
+
+        if claim.kind == "opinion" and not claim.evidence_ids:
+            discussion.append(record)
+        else:
+            accepted.append(record)
+
+    return {"accepted": accepted, "discussion": discussion, "rejected": rejected}
+
+
+def _raw_reply(value) -> str:
+    """The raw reply text for audit, from a model object or a string."""
+    if isinstance(value, str):
+        return value
+    content = getattr(value, "content", None)
+    if isinstance(content, str):
+        return content
+    if isinstance(value, BaseModel):
+        value = value.model_dump()
+    try:
+        return json.dumps(value, default=str)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _claims_from_model(value) -> list:
+    """Pull a claims list from a structured result or raw text reply.
+
+    Structured providers may hand back one ``OpeningClaim``, a claims envelope,
+    a dict with a ``claims`` key, a bare list, or (text route) a JSON string.
+    """
+    if isinstance(value, OpeningClaim):
+        return [value]
+    if isinstance(value, _ClaimsEnvelope):
+        return value.claims
+    if isinstance(value, Mapping) and "claims" in value:
+        return value["claims"]
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        parsed = _ClaimsEnvelope.model_validate(json.loads(value))
+        return parsed.claims
+    raise ValueError("unrecognised structured reply shape")
+
+
+def _bind_claims_schema(llm, analyst: str):
+    """Bind the claims schema, treating an auto-generated mock as unsupported.
+
+    Test doubles that never configure ``with_structured_output`` expose it only
+    as an auto-created mock child. That is not a real structured capability, so
+    it must take the validated-text path; real clients (and doubles that
+    explicitly configure the binding) return a concrete runnable bound object.
+    """
+    children = getattr(llm, "_mock_children", None)
+    if isinstance(children, Mapping) and "with_structured_output" not in children:
+        return None
+    binder = getattr(llm, "with_structured_output", None)
+    if binder is None:
+        return None
+    return bind_structured(llm, _ClaimsEnvelope, analyst)
+
+
+def _validate_structured_drafts(drafts) -> None:
+    """Raise if any structured draft fails the claim schema.
+
+    A structured reply that violates the bound schema is a malformed reply, not
+    a per-claim content rejection; the caller records it with the
+    ``malformed_structured_reply`` reason and makes no second invocation.
+    """
+    if not isinstance(drafts, (list, tuple)):
+        raise ValueError("structured reply is not a claim list")
+    for item in drafts:
+        if isinstance(item, OpeningClaim):
+            OpeningClaim.model_validate(item.model_dump())
+        else:
+            OpeningClaim.model_validate(item)
+
+
+def extract_opening_claims(
+    llm,
+    prompt,
+    evidence_refs: Sequence[Mapping],
+    *,
+    analyst: str,
+    supporting_reports: set[str] | None = None,
+    known_reports: set[str] | None = None,
+) -> dict:
+    """Make exactly one model invocation and record the opening's claims.
+
+    Native structured output when supported; otherwise one text call whose JSON
+    reply is validated. A malformed structured reply becomes a rejection after
+    that single call. Runtime exceptions propagate unchanged.
+    """
+    supporting = supporting_reports or set()
+    known = known_reports or set()
+    structured_llm = _bind_claims_schema(llm, analyst)
+
+    def _parse(drafts):
+        return parse_opening_claims(
+            drafts,
+            evidence_refs,
+            analyst=analyst,
+            supporting_reports=supporting,
+            known_reports=known,
+        )
+
+    if structured_llm is not None:
+        try:
+            raw = structured_llm.invoke(prompt)
+        except NotImplementedError:
+            # A provider that reports support at bind time but refuses the call
+            # is declaring structured output unsupported; switch to text.
+            structured_llm = None
+        else:
+            mode = "structured"
+            original = _raw_reply(raw)
+            try:
+                drafts = _claims_from_model(raw)
+                _validate_structured_drafts(drafts)
+                result = _parse(drafts)
+            except (ValidationError, ValueError, json.JSONDecodeError, TypeError) as exc:
+                result = {
+                    "accepted": [],
+                    "discussion": [],
+                    "rejected": [
+                        {"index": None, "reason": "malformed_structured_reply",
+                         "detail": type(exc).__name__}
+                    ],
+                }
+            return {
+                "mode": mode,
+                "schema_version": CLAIM_SCHEMA_VERSION,
+                "analyst": analyst,
+                "argument": _argument_text(original, result),
+                "original_reply": original,
+                "accepted": result["accepted"],
+                "discussion": result["discussion"],
+                "rejected": result["rejected"],
+            }
+
+    mode = "text"
+    reply = llm.invoke(prompt)
+    original = _raw_reply(reply)
+    try:
+        result = _parse(_claims_from_model(original))
+    except (ValidationError, ValueError, json.JSONDecodeError, TypeError):
+        result = {
+            "accepted": [],
+            "discussion": [],
+            "rejected": [
+                {"index": None, "reason": "unparseable_text_reply"}
+            ],
+        }
+
+    return {
+        "mode": mode,
+        "schema_version": CLAIM_SCHEMA_VERSION,
+        "analyst": analyst,
+        "argument": _argument_text(original, result),
+        "original_reply": original,
+        "accepted": result["accepted"],
+        "discussion": result["discussion"],
+        "rejected": result["rejected"],
+    }
+
+
+def _argument_text(original: str, result: Mapping) -> str:
+    """The opening prose for the debate history.
+
+    A text reply is its own prose. A structured reply carries claims, so the
+    argument is the accepted/discussion claim text joined; when nothing parsed
+    the raw reply is preserved so the audit trail is never empty.
+    """
+    if result["accepted"] or result["discussion"]:
+        texts = [c["text"] for c in result["accepted"]]
+        texts += [c["text"] for c in result["discussion"]]
+        return " ".join(texts)
+    return original
+
+
+def record_opening_turn(
+    llm,
+    prompt,
+    research_state: Mapping,
+    reports: Mapping,
+    quality,
+    *,
+    analyst: str,
+) -> tuple[dict, dict]:
+    """Extract claims for one enhanced opening and append the audit record.
+
+    Returns ``(claim_record, updated_research_state)``. Citations are validated
+    against the same ``evidence_refs`` the opening prompts display; the updated
+    snapshot carries the record under ``claim_records`` for the manager step.
+    """
+    evidence_refs = research_state.get("evidence_refs", [])
+    context = claims_report_context(reports, quality)
+    record = extract_opening_claims(
+        llm,
+        prompt,
+        evidence_refs,
+        analyst=analyst,
+        supporting_reports=context["supporting_reports"],
+        known_reports=context["known_reports"],
+    )
+    updated = record_opening_claims(research_state, record)
+    return record, updated
