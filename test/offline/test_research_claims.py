@@ -501,10 +501,10 @@ def test_bull_and_bear_write_claim_records_with_raw_reply():
     market_id = next(ref["id"] for ref in refs if ref["report"] == "market_report")
 
     bull_llm = _fake_structured_llm(
-        _draft("RSI 58 — Bull raw reply S2-S-1", evidence_ids=[market_id]), captured
+        _draft("RSI 58 — Bull raw reply", evidence_ids=[market_id]), captured
     )
     bear_llm = _fake_structured_llm(
-        _draft("RSI 58 — Bear raw reply S2-S-1", evidence_ids=[market_id]), captured
+        _draft("RSI 58 — Bear raw reply", evidence_ids=[market_id]), captured
     )
 
     with run_config({"research_enabled": True}):
@@ -514,8 +514,8 @@ def test_bull_and_bear_write_claim_records_with_raw_reply():
     by_analyst = {record["analyst"]: record for record in records}
     assert set(by_analyst) == {"bull", "bear"}
     # The raw completed reply is retained for audit for both researchers.
-    assert "Bull raw reply S2-S-1" in by_analyst["bull"]["original_reply"]
-    assert "Bear raw reply S2-S-1" in by_analyst["bear"]["original_reply"]
+    assert "Bull raw reply" in by_analyst["bull"]["original_reply"]
+    assert "Bear raw reply" in by_analyst["bear"]["original_reply"]
     assert by_analyst["bull"]["accepted"][0]["id"].startswith("bull-claim-")
     assert by_analyst["bear"]["accepted"][0]["id"].startswith("bear-claim-")
 

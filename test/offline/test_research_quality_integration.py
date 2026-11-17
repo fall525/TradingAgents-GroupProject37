@@ -307,12 +307,14 @@ def test_d4_error_excluded_from_researchers_and_manager_sees_error_and_partial(m
         assert "excluded" in prompt.lower()
 
     # Bear's opening is assembled from the shared brief (opening independence):
-    # Bull's opening must not reach Bear. Bear's actual output still reaches the
-    # Manager's history.
+    # Bull's opening must not reach Bear. Text replies with no accepted claims
+    # are replaced by a neutral summary, which is what the Manager receives in
+    # its history; the raw prose never reaches it.
     bear_prompt = run["bear_prompts"][0][1]
     assert "Bull Analyst: Bull argument: growth dominates." not in bear_prompt
     manager_prompt = run["manager_prompts"][0][1]
-    assert "Bear Analyst: Bear argument: valuation is stretched." in manager_prompt
+    assert "Bear Analyst: Bear argument: valuation is stretched." not in manager_prompt
+    assert "without any claim that could be accepted" in manager_prompt
 
     low = manager_prompt.lower()
     assert "excluded" in low and "fundamentals" in low

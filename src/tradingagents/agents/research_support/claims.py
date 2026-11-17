@@ -147,6 +147,7 @@ def parse_opening_claims(
     supporting_reports: set[str] | None = None,
     known_reports: set[str] | None = None,
     reports: Mapping | None = None,
+    trade_date: str | None = None,
 ) -> dict:
     """Validate drafts into accepted/discussion/unresolved/rejected buckets.
 
@@ -235,7 +236,7 @@ def parse_opening_claims(
             resolved = resolve_claim_refs(
                 claim.evidence_ids, evidence_refs, original_reports
             )
-            fact_check = check_claim(claim.text, claim.kind, resolved)
+            fact_check = check_claim(claim.text, claim.kind, resolved, trade_date=trade_date)
         else:
             fact_check = {"verdict": "not_checked"}
         record["fact_check"] = fact_check
@@ -343,6 +344,7 @@ def extract_opening_claims(
     supporting_reports: set[str] | None = None,
     known_reports: set[str] | None = None,
     reports: Mapping | None = None,
+    trade_date: str | None = None,
 ) -> dict:
     """Make exactly one model invocation and record the opening's claims.
 
@@ -363,6 +365,7 @@ def extract_opening_claims(
             supporting_reports=supporting,
             known_reports=known,
             reports=reports,
+            trade_date=trade_date,
         )
 
     if structured_llm is not None:
@@ -389,7 +392,7 @@ def extract_opening_claims(
                 "mode": mode,
                 "schema_version": CLAIM_SCHEMA_VERSION,
                 "analyst": analyst,
-                "argument": _argument_text(original, result),
+                "argument": _argument_text(analyst, original, result),
                 "original_reply": original,
                 "accepted": result["accepted"],
                 "discussion": result["discussion"],
@@ -414,7 +417,7 @@ def extract_opening_claims(
             "mode": mode,
             "schema_version": CLAIM_SCHEMA_VERSION,
             "analyst": analyst,
-            "argument": _argument_text(original, result),
+            "argument": _argument_text(analyst, original, result),
             "original_reply": original,
             "accepted": result["accepted"],
             "discussion": result["discussion"],
@@ -444,7 +447,7 @@ def extract_opening_claims(
         "mode": mode,
         "schema_version": CLAIM_SCHEMA_VERSION,
         "analyst": analyst,
-        "argument": _argument_text(original, result),
+        "argument": _argument_text(analyst, original, result),
         "original_reply": original,
         "accepted": result["accepted"],
         "discussion": result["discussion"],
@@ -453,19 +456,40 @@ def extract_opening_claims(
     }
 
 
-def _argument_text(original: str, result: Mapping) -> str:
+def _argument_text(analyst: str, original: str, result: Mapping) -> str:
     """The opening prose for the debate history.
 
-    A text reply is its own prose. A structured reply carries claims, so the
-    argument is the accepted/discussion claim text joined; when nothing parsed
-    the raw reply is preserved so the audit trail is never empty.
+    When the opening yields at least one accepted claim, the argument is the
+    accepted claim text joined (plus discussion/unresolved material). When it
+    yields **no accepted claims**, a neutral summary is emitted instead of the
+    raw reply, so rejected text can never reach the Manager through the debate
+    history. The raw reply is still kept in the audit record separately.
     """
-    if result["accepted"] or result["discussion"] or result.get("unresolved"):
-        texts = [c["text"] for c in result["accepted"]]
-        texts += [c["text"] for c in result["discussion"]]
-        texts += [c["text"] for c in result.get("unresolved", [])]
-        return " ".join(texts)
-    return original
+    if not result["accepted"]:
+        return _neutral_summary(analyst)
+    texts = [c["text"] for c in result["accepted"]]
+    texts += [c["text"] for c in result["discussion"]]
+    texts += [c["text"] for c in result.get("unresolved", [])]
+    return " ".join(texts)
+
+
+_NEUTRAL_SUMMARIES = {
+    "bull": (
+        "The bull analyst opened without any claim that could be accepted as "
+        "evidence this turn."
+    ),
+    "bear": (
+        "The bear analyst opened without any claim that could be accepted as "
+        "evidence this turn."
+    ),
+}
+
+
+def _neutral_summary(analyst: str) -> str:
+    """A neutral, non-evidential summary for an opening with no accepted claims."""
+    return _NEUTRAL_SUMMARIES.get(
+        analyst, "The opening produced no accepted evidence this turn."
+    )
 
 
 def record_opening_turn(
@@ -484,6 +508,7 @@ def record_opening_turn(
     snapshot carries the record under ``claim_records`` for the manager step.
     """
     evidence_refs = research_state.get("evidence_refs", [])
+    trade_date = _research_trade_date(research_state)
     context = claims_report_context(reports, quality)
     record = extract_opening_claims(
         llm,
@@ -493,6 +518,17 @@ def record_opening_turn(
         supporting_reports=context["supporting_reports"],
         known_reports=context["known_reports"],
         reports=reports,
+        trade_date=trade_date,
     )
     updated = record_opening_claims(research_state, record)
     return record, updated
+
+
+def _research_trade_date(research_state: Mapping) -> str | None:
+    """The trade date recorded in the research snapshot, if any."""
+    brief = research_state.get("shared_brief")
+    if isinstance(brief, Mapping) and brief.get("trade_date"):
+        return str(brief["trade_date"])
+    if research_state.get("trade_date"):
+        return str(research_state["trade_date"])
+    return None

@@ -484,10 +484,13 @@ def test_openings_are_tracked_and_recorded_in_history():
     assert all(o["phase"] == "opening" for o in openings)
 
     debate = result["investment_debate_state"]
-    assert _BULL_UNIQUE in debate["history"]
-    assert _BEAR_UNIQUE in debate["history"]
-    assert _BULL_UNIQUE in debate["bull_history"]
-    assert _BEAR_UNIQUE in debate["bear_history"]
+    # A text reply that is not a validated claims envelope leaves no accepted
+    # claims, so a neutral summary stands in for it in the audit history; the
+    # raw prose never reaches the history.
+    assert _BULL_UNIQUE not in debate["history"]
+    assert _BEAR_UNIQUE not in debate["history"]
+    assert "without any claim that could be accepted" in debate["bull_history"]
+    assert "without any claim that could be accepted" in debate["bear_history"]
     # One increment per completed turn: Bull then Bear.
     assert debate["count"] == 2
 
