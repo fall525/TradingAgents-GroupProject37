@@ -1103,3 +1103,17 @@ entries:
       - "ruff check --no-cache . -> All checks passed"
     human_review: "Reviewed by supervisor; REQ-GOV-003 is now verified by the gate tests and the v1.1 baseline record."
     notes: "The removed cost requirement is no longer present in active requirements, trace matrix, debt register or planning documents. Prompt text is unchanged in this iteration."
+  - id: AIU-2026-11-17-001
+    date: "2026-11-17"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e21daed88ffea9m6x266Pzldvd"
+    supervisor: "shizhongqi"
+    task: "Reviewed the Stage 5 Portfolio Manager structured-output fallback wiring on dev/shizhongqi. Confirmed: record_fallback() is called exactly once at the single structured->free_text switch point; STRUCTURED_UNSUPPORTED is used when structured_llm is None and SCHEMA_PARSE for empty/unparseable structured output; timeout, authentication, rate-limit, network and unknown exceptions propagate unchanged (invoke_structured only suppresses SCHEMA_PARSE); prompt, final_trade_decision, final_rating and AgentState are not modified beyond the manager's normal output; the same fallback is recorded only once."
+    changed_paths:
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "pytest test/offline/test_m1_reliability.py test/offline/test_structured_agents.py test/offline/test_pm_approval.py test/offline/test_stage4_full.py -q -> 124 passed"
+      - "ruff check --no-cache src/tradingagents/agents/managers/portfolio_manager.py test/offline/test_m1_reliability.py -> All checks passed"
+    human_review: "Review-only session; no source changes. Supervisor to confirm before commit."
+    notes: "Review performed with the school DeepSeek V4 Flash model (cityu/CS5351/DeepSeek-V4-Flash) via OpenCode session ses_e21daed88ffea9m6x266Pzldvd. No code, prompt or state changes were made."
