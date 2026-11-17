@@ -913,19 +913,24 @@
   },
   "record_gate": {
     "policy": "unchanged master scripts/check_ai_use_log.py",
-    "status": "passes",
-    "inherited_entries": 63,
+    "status": "pending_genuine_stage3_session_record",
+    "inherited_entries": 68,
     "appended_entries": 0,
-    "original_log_prefix_sha256": "fbe30725a4736ff08ba58d7d8dff5b3cc450fd9e5dd2ec1b785bcc30c92faa4b",
+    "original_log_prefix_sha256": "bda900be007f576ad319cd846d8e51ab615c065209cd4e0ec3af2828c75412fc",
     "original_log_bytes_preserved": true,
     "stage3_detailed_history": "docs/stage03/governance/ai-use-log.yaml",
-    "exit_code": 0,
-    "reason_codes": [],
+    "exit_code": 1,
+    "reason_codes": [
+      "AI_USE_LOG_UNCHANGED_FOR_TRIGGERING_PATHS",
+      "STAGE3_SESSION_EVIDENCE_MISSING"
+    ],
     "shared_log_diff": {
       "added_lines": 0,
       "deleted_lines": 0
     },
-    "observed_failures": [],
+    "observed_failures": [
+      "The proposed workspace changes triggering paths but has no genuine appended Stage 3 record in the shared AI-use log."
+    ],
     "original_log_entries_preserved": true,
     "cleanup_note": "On 2026-11-17 the owner attested that the imported Stage 3 provider records were erroneous and requested their removal. Those imported records were removed; no replacement session, model or human approval is claimed. All 63 retained entries satisfy the fixed agent, model and session identity."
   },
@@ -960,7 +965,7 @@
     "archive/upstream/assets/schema.png": "4d1656ae6d5954228a9090a0d2af1ff584a4ec0d8788beb2e77ada67b9f020bf",
     "archive/upstream/assets/trader.png": "f4498d77cdab4e8ac43427f2d54bcb6f37139ffe94c9461e429c7bfef1e9c5b0",
     "docker-compose.yml": "fc5b2fe2d49c377ee07207c2cb9859c79b71bab00b892e4fb29d5e3a496e80f9",
-    "docs/ai-use-log.yaml": "0aae78de33e844ab9e8b2645b554f67eae089c6e5b437cd8f82a3f9f9aee9908",
+    "docs/ai-use-log.yaml": "bda900be007f576ad319cd846d8e51ab615c065209cd4e0ec3af2828c75412fc",
     "docs/architecture/adr/001-initial-architecture.md": "f1ea68dac7d57db2d4a3ac1e9125470f5215289ce65770844db6da159a6b35f9",
     "docs/architecture/adr/002-analyst-guardrails.md": "c85130b277a4bd53b0e086d7ad5e37c1689876f600a1006ed82ef3f8f8dbd024",
     "docs/architecture/adr/003-stage3-integration.md": "db1d1b403fa1029de77e8c5c90c13494e9ad5ec97c1ab9753446121dae157bdc",
@@ -988,7 +993,7 @@
     "docs/experiments/stage5/baseline/baseline_manifest.json": "757c43a9f6289747b34be224c4745880b870039238935486db15da1887e025dd",
     "docs/experiments/stage5/baseline/baseline_summary.md": "d6c93a7e3dcf9964afca2002e00616e9bc0c0ebf5fcdd8b68e98e17bf098080c",
     "docs/req/req-schema.json": "82d534635b6e5468c1d6a986f6d62155ee73e1559c0f0fb2454cc2a57bd9df99",
-    "docs/req/requirements.yaml": "eb5c3f2b876d9e7e5763ba587099882b9305f3346004febe82bd3e808846d4ac",
+    "docs/req/requirements.yaml": "bef04950da3721047f9280d67a5340da2aea4106d19aadad5b8ef74517fbd35d",
     "docs/review-memo.md": "666483300a17a39f4d4f7eed0231c2f6e4159e15d7c3469f5794bd296b1df388",
     "docs/stage03/End_to_End_Review_EN.md": "e63c54153730b2b83b4f733050e0c65c56b9d37b7f3f1a3d2628392804bc852d",
     "docs/stage03/Stage02_Stage03_Interface_EN.md": "0d36e403181d03cfce6deb5855b654b6d5d01addd3a320233805125f5a87a7f7",
@@ -1002,7 +1007,7 @@
     "docs/stage03/Stage03_Startup_EN.md": "5144b51b35442432820bd7358f58efa51daa91827921a057e5b56cc4fd718b97",
     "docs/stage03/Stage03_Validation_EN.md": "6f4b37e353479c11bd58b7122c5d81e285a804e809d07f06fb94d770034febac",
     "docs/stage03/governance/adr-stage3.md": "84edf78ce671264e2a05b738efef5ef8a1d0d98acd8c2712dfe1747c82c5f2bf",
-    "docs/stage03/governance/ai-use-log.yaml": "81ace2815917378c5036e984975bd19b3ed8c5447e32e8ebf30f912e169b8104",
+    "docs/stage03/governance/ai-use-log.yaml": "ce43bd639711f39d9dffc78206c1db2c3975ee6a603c185200e3c5af4bcc90c9",
     "docs/stage03/governance/architecture-blueprint.md": "63ab14291ddd58db058a0261291b0dc8b0f080bd284b8f8dac8cb0a7f500c8c2",
     "docs/stage03/governance/course-delivery-status.md": "39231c3bb5db52c71a743ca275b4406a1bddefe1bfa3e4d79eded873f24c21d5",
     "docs/stage03/governance/evaluation-table.md": "9ea30cbc6c8800f217f6797c95d33aec82a001cb547e4c14a082bd98354ac726",
@@ -1453,5 +1458,46 @@
     "commit_created_at_validation": false,
     "remote_write_performed_at_validation": false,
     "publication_authorization": "On 2026-11-17 the owner requested submission of dev/zhuohongcun as a pull request. Merging the pull request into master remains subject to separate owner approval."
+  },
+  "append_only_requirements_review": {
+    "date": "2026-11-17",
+    "comparison_base": "c98c015839371f4fe28c2e1085d6abe52c7306da",
+    "baseline_requirements": 24,
+    "appended_stage3_requirements": 18,
+    "total_requirements": 42,
+    "original_requirement_file_bytes_preserved_as_prefix": true,
+    "original_project_and_updated_metadata_preserved": true,
+    "original_requirement_values_unchanged": true,
+    "stage3_requirement_values_unchanged": true,
+    "requirement_diff_against_master": {
+      "added_lines": 342,
+      "deleted_lines": 0
+    },
+    "shared_ai_use_log_byte_identical_to_master": true,
+    "new_ai_use_records": 0,
+    "genuine_stage3_session_evidence": "pending",
+    "workspace_ai_use_gate": {
+      "exit_code": 1,
+      "status": "expected_failure_without_genuine_stage3_record"
+    },
+    "requirements_schema": {
+      "exit_code": 0,
+      "valid": 42
+    },
+    "lint": {
+      "exit_code": 0
+    },
+    "publication_status": "publication_authorized_with_usage_evidence_pending",
+    "prior_ci_results": "Historical results for published commits; they do not establish the gate result for this proposed workspace.",
+    "offline_suite": {
+      "command": ".venv/Scripts/python.exe -X utf8 -B -m pytest test/offline -q -p no:cacheprovider --tb=short",
+      "process_environment": "TEMP and TMP below %SystemRoot%/Temp, outside the user home",
+      "exit_code": 0,
+      "passed": 2643,
+      "skipped": 4,
+      "warnings": 21,
+      "subtests_passed": 108
+    },
+    "publication_authorization": "On 2026-11-17 the owner explicitly requested updating the existing pull request and running CI. Genuine Stage 3 session evidence remains pending; merging into master is not authorized."
   }
 }
