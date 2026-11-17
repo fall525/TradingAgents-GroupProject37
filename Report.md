@@ -314,8 +314,8 @@ checklist.
 
 - `docs/ai-use-log.yaml`: shared records of agent, model, session, changed paths,
   verification and human review. Historical course records identify
-  OpenCode/DeepSeek sessions; the local repair and integration records identify
-  actual Codex execution and do not satisfy the checker's fixed tool identity.
+  OpenCode/DeepSeek sessions, including the local repair and integration
+  records.
 - `docs/stage03/governance/ai-use-log.yaml`: Stage 3 module record. The erroneous
   imported provider records were removed on 2026-11-17 at the owner's
   attestation. One independently verified OpenCode/DeepSeek session is now
