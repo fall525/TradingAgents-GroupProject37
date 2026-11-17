@@ -1,0 +1,555 @@
+{
+  "schema_version": "stage3.requirements.v2",
+  "scope": "Stage3",
+  "requirements": [
+    {
+      "id": "S3-F-1",
+      "type": "functional",
+      "statement": "The Trader produces one explicit action and a matching proposal message.",
+      "priority": "Must",
+      "tradeoff": "An ambiguous proposal is rejected instead of inferring its action from general reasoning.",
+      "fit_criterion": {
+        "metric": "proposal_message_mismatches",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_guard.py",
+      "tests": [
+        "test/offline/test_stage3_contract.py"
+      ],
+      "runtime_monitor": "Input and proposal validation before committed state",
+      "rationale": "The existing graph and downstream manager need an unambiguous candidate that matches the committed message.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#7-1-existing-node-factories",
+        "docs/stage03/Stage03_Group37_EN.md#7-2-trader-proposal"
+      ],
+      "depends_on": [],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/agents/trader/trader.py",
+        "src/tradingagents/agents/schemas.py",
+        "src/tradingagents/agents/state.py"
+      ]
+    },
+    {
+      "id": "S3-D-1",
+      "type": "invariant",
+      "statement": "Risk speeches follow Aggressive, Conservative and Neutral order without erasing history.",
+      "priority": "Must",
+      "tradeoff": "Strict turn and history checks stop malformed updates rather than skipping a risk role.",
+      "fit_criterion": {
+        "metric": "order_or_history_violations_accepted",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_guard.py",
+      "tests": [
+        "test/offline/test_stage3_contract.py",
+        "test/offline/test_stage3_graph.py"
+      ],
+      "runtime_monitor": "Turn records and risk fingerprint",
+      "rationale": "A complete ordered discussion lets every risk viewpoint respond to the same proposal and preserves its review trail.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#6-1-discussion-and-voting",
+        "docs/stage03/Stage03_Group37_EN.md#7-3-risk-dictionary"
+      ],
+      "depends_on": [
+        "S3-F-1"
+      ],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/agents/risk_mgmt/aggressive_debator.py",
+        "src/tradingagents/agents/risk_mgmt/conservative_debator.py",
+        "src/tradingagents/agents/risk_mgmt/neutral_debator.py",
+        "src/tradingagents/graph/conditional_logic.py"
+      ]
+    },
+    {
+      "id": "S3-V-1",
+      "type": "invariant",
+      "statement": "When voting is enabled, each risk role commits one ballot after the complete debate.",
+      "priority": "Must",
+      "tradeoff": "Ballots add model requests but remain separate from repeated discussion rounds.",
+      "fit_criterion": {
+        "metric": "duplicate_or_premature_ballots_accepted",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_voting.py",
+      "tests": [
+        "test/offline/test_stage3_voting.py"
+      ],
+      "runtime_monitor": "Ballot order and completed debate count",
+      "rationale": "A final ballot must reflect the completed discussion and cannot give a role extra voting influence.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#6-1-discussion-and-voting",
+        "docs/stage03/Stage03_Group37_EN.md#7-5-vote-dictionary"
+      ],
+      "depends_on": [
+        "S3-D-1"
+      ],
+      "applicability": "voting_enabled",
+      "status": "implemented",
+      "baseline_sources": []
+    },
+    {
+      "id": "S3-V-2",
+      "type": "functional",
+      "statement": "When voting is enabled, ordinary code uses fixed positive role weights and requires a unique highest score.",
+      "priority": "Must",
+      "tradeoff": "A tied result stops handoff for review rather than selecting a recovery action.",
+      "fit_criterion": {
+        "metric": "tied_results_forwarded",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_voting.py",
+      "tests": [
+        "test/offline/test_stage3_voting.py",
+        "test/offline/test_stage3_state_integrity.py"
+      ],
+      "runtime_monitor": "Tally and VOTE_TIE error",
+      "rationale": "Deterministic counting makes the advisory result reproducible and prevents a tied score from becoming a fabricated action.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#6-1-discussion-and-voting",
+        "docs/stage03/Stage03_Group37_EN.md#7-5-vote-dictionary"
+      ],
+      "depends_on": [
+        "S3-V-1"
+      ],
+      "applicability": "voting_enabled",
+      "status": "implemented",
+      "baseline_sources": []
+    },
+    {
+      "id": "S3-Q-1",
+      "type": "invariant",
+      "statement": "Missing, failed and mismatched direct reports are excluded from usable model context and cannot support ballots when voting is enabled.",
+      "priority": "Must",
+      "tradeoff": "The consumer preserves original reports while restricting their direct use. It does not verify every repeated natural-language claim.",
+      "fit_criterion": {
+        "metric": "unavailable_evidence_accepted",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_quality.py",
+      "tests": [
+        "test/offline/test_stage3_quality.py",
+        "test/offline/test_stage3_compatibility.py",
+        "test/offline/test_stage3_interfaces.py",
+        "test/offline/test_stage3_state_integrity.py"
+      ],
+      "runtime_monitor": "Effective quality and report exclusion",
+      "rationale": "Unavailable or mismatched direct evidence must not become usable support simply because its original text remains in state.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#4-2-quality-envelope",
+        "docs/stage03/Stage03_Group37_EN.md#5-evidence-use-and-limits"
+      ],
+      "depends_on": [],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": []
+    },
+    {
+      "id": "S3-Q-2",
+      "type": "invariant",
+      "statement": "When voting is enabled and compatible policy accepts a genuinely absent quality channel, directional ballots require two available report channels and remain unverified.",
+      "priority": "Must",
+      "tradeoff": "Compatibility preserves advisory operation with portfolio review. Separate report fields do not prove independent underlying sources.",
+      "fit_criterion": {
+        "metric": "legacy_direction_without_corroboration_accepted",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_voting.py",
+      "tests": [
+        "test/offline/test_stage3_compatibility.py"
+      ],
+      "runtime_monitor": "Evidence mode, policy and portfolio review flag",
+      "rationale": "Legacy compatibility must not promote missing quality metadata into verified evidence or permit a directional ballot based on one report field.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#5-evidence-use-and-limits",
+        "docs/stage03/Stage03_Group37_EN.md#8-2-review-conditions"
+      ],
+      "depends_on": [
+        "S3-Q-1",
+        "S3-Q-3"
+      ],
+      "applicability": "voting_enabled",
+      "status": "implemented",
+      "baseline_sources": []
+    },
+    {
+      "id": "S3-Q-3",
+      "type": "security",
+      "statement": "Malformed or supplied unknown metadata cannot use the absence-only legacy path.",
+      "priority": "Must",
+      "tradeoff": "Unknown or malformed supplied metadata excludes affected evidence instead of silently entering the legacy path.",
+      "fit_criterion": {
+        "metric": "malformed_metadata_bypasses",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_quality.py",
+      "tests": [
+        "test/offline/test_stage3_compatibility.py"
+      ],
+      "runtime_monitor": "Envelope validation and explicit absence classification",
+      "rationale": "Malformed supplied metadata must not gain the more permissive treatment reserved for genuine absence.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#4-2-quality-envelope",
+        "docs/stage03/Stage03_Group37_EN.md#5-evidence-use-and-limits"
+      ],
+      "depends_on": [],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": []
+    },
+    {
+      "id": "S3-H-1",
+      "type": "invariant",
+      "statement": "A complete discussion and, when enabled, a finalized valid vote precede portfolio handoff.",
+      "priority": "Must",
+      "tradeoff": "Disabling voting removes ballots but does not remove the complete-discussion and state-consistency guards.",
+      "fit_criterion": {
+        "metric": "incomplete_handoffs_accepted",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_portfolio.py",
+      "tests": [
+        "test/offline/test_stage3_voting.py",
+        "test/offline/test_stage3_compatibility.py",
+        "test/offline/test_stage3_interfaces.py",
+        "test/offline/test_stage3_state_integrity.py",
+        "test/offline/test_stage3_portfolio.py",
+        "test/offline/test_stage3_examples.py"
+      ],
+      "runtime_monitor": "READY control in both routes and FINALIZED valid vote when voting is enabled",
+      "rationale": "The Portfolio Manager must receive a complete consistent advisory candidate in either configured route.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#7-4-control-dictionary",
+        "docs/stage03/Stage03_Group37_EN.md#8-1-fields-delivered",
+        "docs/stage03/Stage03_Group37_EN.md#8-2-review-conditions"
+      ],
+      "depends_on": [
+        "S3-F-1",
+        "S3-D-1",
+        "S3-I-1"
+      ],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/graph/setup.py",
+        "src/tradingagents/agents/managers/portfolio_manager.py",
+        "src/tradingagents/agents/state.py"
+      ]
+    },
+    {
+      "id": "S3-O-1",
+      "type": "functional",
+      "statement": "When voting is enabled, the existing proposal text carries evidence quality and review requirements without granting execution authority.",
+      "priority": "Must",
+      "tradeoff": "Textual review information supports advisory continuation but cannot approve quantity, account or price prerequisites.",
+      "fit_criterion": {
+        "metric": "missing_required_handoff_sections",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_voting.py",
+      "tests": [
+        "test/offline/test_stage3_compatibility.py"
+      ],
+      "runtime_monitor": "Evidence Mode, Evidence Quality and Portfolio Review Required sections",
+      "rationale": "The existing text-only manager must receive the voting result and its limitations without a new execution contract.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#8-2-review-conditions",
+        "docs/stage03/Stage03_Group37_EN.md#8-3-quantity-account-and-market-data"
+      ],
+      "depends_on": [
+        "S3-V-2",
+        "S3-Q-1"
+      ],
+      "applicability": "voting_enabled",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/agents/trader/trader.py",
+        "src/tradingagents/agents/managers/portfolio_manager.py"
+      ]
+    },
+    {
+      "id": "S3-R-1",
+      "type": "invariant",
+      "statement": "Checkpoint recovery retains completed speeches and, when voting is enabled, committed ballots.",
+      "priority": "Must",
+      "tradeoff": "Committed state is retained, but a request that failed before commitment can be repeated.",
+      "fit_criterion": {
+        "metric": "committed_votes_repeated_on_resume",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_voting.py",
+      "tests": [
+        "test/offline/test_stage3_graph.py",
+        "test/offline/test_stage3_voting.py",
+        "test/offline/test_stage3_compatibility.py"
+      ],
+      "runtime_monitor": "Saved state, evidence policy and version checks",
+      "rationale": "A compatible restart must continue from committed work rather than duplicating completed participation.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#10-checkpoints-logging-and-audit-compatibility"
+      ],
+      "depends_on": [
+        "S3-I-1"
+      ],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/graph/trading_graph.py",
+        "src/tradingagents/graph/checkpointer.py"
+      ]
+    },
+    {
+      "id": "S3-I-1",
+      "type": "invariant",
+      "statement": "Changed inputs, proposals, quality or debate state cannot be silently reused.",
+      "priority": "Must",
+      "tradeoff": "Consistency digests reject changed snapshots but are not authorization signatures for an untrusted state store.",
+      "fit_criterion": {
+        "metric": "inconsistent_snapshots_accepted",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_guard.py",
+      "tests": [
+        "test/offline/test_stage3_contract.py",
+        "test/offline/test_stage3_quality.py",
+        "test/offline/test_stage3_voting.py",
+        "test/offline/test_stage3_interfaces.py",
+        "test/offline/test_stage3_state_integrity.py"
+      ],
+      "runtime_monitor": "Input, risk, proposal, quality and vote digests",
+      "rationale": "A later step must use the same protected research, proposal, evidence and discussion basis as its committed predecessors.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#7-4-control-dictionary",
+        "docs/stage03/Stage03_Group37_EN.md#7-5-vote-dictionary"
+      ],
+      "depends_on": [],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": []
+    },
+    {
+      "id": "S3-COST-1",
+      "type": "cost",
+      "statement": "When voting is enabled, Trader vote finalization has no extra model call.",
+      "priority": "Must",
+      "tradeoff": "The finalizer adds no model request, while ballot collection still adds requests. No net cost saving is claimed.",
+      "fit_criterion": {
+        "metric": "finalizer_model_calls",
+        "threshold": 0,
+        "verification": "Declared negative and clean-control offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_voting.py",
+      "tests": [
+        "test/offline/test_stage3_voting.py",
+        "test/offline/test_stage3_compatibility.py"
+      ],
+      "runtime_monitor": "Scripted call counts and deterministic finalizer",
+      "rationale": "Ballot counting and proposal formatting are deterministic operations and need no additional model judgment.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#6-1-discussion-and-voting"
+      ],
+      "depends_on": [
+        "S3-V-2"
+      ],
+      "applicability": "voting_enabled",
+      "status": "implemented",
+      "baseline_sources": []
+    },
+    {
+      "id": "S3-SHARED-1",
+      "type": "invariant",
+      "statement": "Applying Stage 3 preserves independent shared configuration and rejects conflicts before writing.",
+      "priority": "Must",
+      "tradeoff": "A conflict requires a reviewed merge instead of replacing a complete shared file.",
+      "fit_criterion": {
+        "metric": "cross_stage_contract_violations_accepted",
+        "threshold": 0,
+        "verification": "Boundary contract and negative offline tests"
+      },
+      "enforcement": "tools/apply_stage03.py",
+      "tests": [
+        "test/offline/test_stage3_shared_config.py",
+        "test/offline/test_stage3_patch_portability.py"
+      ],
+      "runtime_monitor": "Clean-tree applicability check and preservation of independent configuration",
+      "rationale": "The module must integrate without overwriting independently owned shared configuration or accepting a conflicting patch.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#3-responsibilities-and-ownership",
+        "docs/stage03/Stage03_Group37_EN.md#13-integration-and-submission"
+      ],
+      "depends_on": [],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/default_config.py"
+      ]
+    },
+    {
+      "id": "S3-AUDIT-1",
+      "type": "invariant",
+      "statement": "Stage 3 preserves model callbacks, helper results and terminal failure semantics under optional observation.",
+      "priority": "Must",
+      "tradeoff": "Callback preservation supports the supplied CLI audit and usage-coverage facilities without moving lifecycle ownership into Stage 3 or inventing unavailable usage.",
+      "fit_criterion": {
+        "metric": "cross_stage_contract_violations_accepted",
+        "threshold": 0,
+        "verification": "Boundary contract and negative offline tests"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_voting.py",
+      "tests": [
+        "test/offline/test_stage3_runtime_contract.py",
+        "test/offline/test_stage3_latest_compatibility.py"
+      ],
+      "runtime_monitor": "Physical callbacks, optional observation and preserved terminal exceptions",
+      "rationale": "Optional runtime observation must not change model results, supported fallback behavior or terminal failures.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#9-failure-handling",
+        "docs/stage03/Stage03_Group37_EN.md#10-checkpoints-logging-and-audit-compatibility"
+      ],
+      "depends_on": [],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/agents/structured.py",
+        "src/cli/stats_handler.py"
+      ]
+    },
+    {
+      "id": "S3-H-2",
+      "type": "functional",
+      "statement": "The completed Portfolio Manager result preserves a revalidatable Stage 3 receiving record without adding a graph node or a top-level state channel.",
+      "priority": "Must",
+      "tradeoff": "The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently clearing review.",
+      "fit_criterion": {
+        "metric": "completed_receipts_lost_or_changed",
+        "threshold": 0,
+        "verification": "Independent defect reproductions and actual-module offline integration checks"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_portfolio.py",
+      "tests": [
+        "test/offline/test_stage3_approval_bridge.py"
+      ],
+      "runtime_monitor": "Versioned receiving record and preserved original risk snapshot after manager judgment",
+      "rationale": "Completed results retain the original receiving boundary for direct reads and saved-state replay.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#8-1-fields-delivered"
+      ],
+      "depends_on": [
+        "S3-H-1"
+      ],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/graph/trading_graph.py"
+      ]
+    },
+    {
+      "id": "S3-A-1",
+      "type": "invariant",
+      "statement": "Numerical approval requires a completed portfolio decision and matching supported account and quote inputs. Any required business review must be accepted and bound to the current evidence.",
+      "priority": "Must",
+      "tradeoff": "The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently clearing review.",
+      "fit_criterion": {
+        "metric": "invalid_or_review_restricted_candidates_approved",
+        "threshold": 0,
+        "verification": "Independent defect reproductions and actual-module offline integration checks"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_approval.py",
+      "tests": [
+        "test/offline/test_stage3_approval_bridge.py"
+      ],
+      "runtime_monitor": "Completed judgment, explicit valid inputs and a matching accepted disposition when review is required",
+      "rationale": "The bridge separates unrestricted valid inputs from candidates whose risk or direction changes require a current review disposition.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#8-2-review-conditions",
+        "docs/stage03/Stage03_Group37_EN.md#8-4-completed-result-and-approval-calls"
+      ],
+      "depends_on": [
+        "S3-H-2"
+      ],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/graph/trading_graph.py"
+      ]
+    },
+    {
+      "id": "S3-TEXT-1",
+      "type": "invariant",
+      "statement": "Trader, risk and voting nodes consume only visible message text and reject empty or ambiguous outputs.",
+      "priority": "Must",
+      "tradeoff": "The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently clearing review.",
+      "fit_criterion": {
+        "metric": "hidden_or_empty_content_accepted",
+        "threshold": 0,
+        "verification": "Independent defect reproductions and actual-module offline integration checks"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_text.py",
+      "tests": [
+        "test/offline/test_stage3_content_blocks.py"
+      ],
+      "runtime_monitor": "Visible-text extraction, nonblank replies and explicit-action validation before commitment",
+      "rationale": "Only visible supported content can become a proposal, speech or ballot.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#9-failure-handling"
+      ],
+      "depends_on": [
+        "S3-F-1"
+      ],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/message_content.py",
+        "src/tradingagents/agents/trader/trader.py"
+      ]
+    },
+    {
+      "id": "S3-E2E-1",
+      "type": "functional",
+      "statement": "The actual analyst, research, trading, portfolio approval and audit components operate through one tested integration route.",
+      "priority": "Must",
+      "tradeoff": "The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently clearing review.",
+      "fit_criterion": {
+        "metric": "cross_stage_acceptance_mismatches",
+        "threshold": 0,
+        "verification": "Independent defect reproductions and actual-module offline integration checks"
+      },
+      "enforcement": "src/tradingagents/agents/stage3_approval.py",
+      "tests": [
+        "test/offline/test_stage3_full_pipeline.py"
+      ],
+      "runtime_monitor": "Four analyst outputs, retained receipt, separate simulated approval and audit events across graph and CLI entry points",
+      "rationale": "The end-to-end route must preserve evidence and keep advisory completion separate from numerical approval.",
+      "sources": [
+        "docs/stage03/Stage03_Group37_EN.md#10-checkpoints-logging-and-audit-compatibility"
+      ],
+      "depends_on": [
+        "S3-A-1",
+        "S3-TEXT-1"
+      ],
+      "applicability": "always",
+      "status": "implemented",
+      "baseline_sources": [
+        "src/tradingagents/graph/setup.py",
+        "src/tradingagents/agents/stage3_approval.py",
+        "src/cli/run.py",
+        "src/cli/audit.py"
+      ]
+    }
+  ],
+  "status_note": "Implemented means that module code and declared offline verification are present. It does not record stakeholder approval, live semantic evaluation or group acceptance."
+}

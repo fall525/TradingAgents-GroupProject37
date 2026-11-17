@@ -1,0 +1,294 @@
+{
+  "schema_version": "BAS-001.normalized.1",
+  "publication_profile": "repository-summary; reduced from the accepted M5-B6 provenance manifest",
+  "batch_id": "stage5-m5-formal-audit-only-baseline-six-cases",
+  "git_commit": "861d522c397f91cdc2efc90b4e777059be204a3c",
+  "baseline": {
+    "name": "Original TradingAgents + Passive Audit",
+    "original_declared_version": "0.6.0",
+    "accepted_components": "M5-A1/A2 passive Audit + M5-B1 DeepSeek request compatibility",
+    "execution": "Six real TradingAgents Graph runs using the official DeepSeek API; not Fake LLM runs",
+    "functional_scope": "Original business behavior retained; passive observations and request spelling compatibility only",
+    "implementation_sha256": {
+      "passive_audit_observer": "ad0d211d2dc9a02876b3e010ad502b9b97d09d38ec64780d1cd3045a6619a13d",
+      "original_cli_observation_wiring": "8503550205e0a41e710604ba636e0ffe5dab238572a2e534318a1d2512190955",
+      "deepseek_request_parameter_adapter": "5ad21314671fe1e36c921e80e4689e03bd4223834aba0999e77080c63c2e8b0e",
+      "metrics_exporter": "9228bf6f23b4257f10c25eabc3a6ed825d04609ec5ba8da12b245cd5b2508bbd",
+      "version_and_data_isolation_runner": "3eec436cfa625a640a184be12cf66973df8976366cc6b0b70941627df551308a",
+      "common_duration_collector": "7c34ae1cddcc9bacd3914944113dd5f07292f399963a0d8692b55335b382cb58"
+    }
+  },
+  "config": {
+    "analysts": [
+      "market",
+      "social",
+      "news",
+      "fundamentals"
+    ],
+    "asset_type": "stock",
+    "benchmark": "SPY",
+    "checkpoint_policy": "disabled",
+    "decision_log_seed": "empty-per-case",
+    "holding_period_trading_days": 5,
+    "language": "English",
+    "llm_max_retries": null,
+    "llm_timeout_seconds": null,
+    "model": {
+      "deep": "deepseek-flash",
+      "quick": "deepseek-flash"
+    },
+    "provider": "deepseek",
+    "research_rounds": 1,
+    "risk_rounds": 1,
+    "vendor": {
+      "core_stock_apis": "yfinance",
+      "fundamental_data": "sec_edgar,yfinance",
+      "macro_data": "fred",
+      "news_data": "yfinance",
+      "prediction_markets": "polymarket",
+      "technical_indicators": "yfinance"
+    }
+  },
+  "native_policy_details": {
+    "api_base_url": "https://api.deepseek.com",
+    "configured_sdk_max_retries": null,
+    "inherited_sdk_default_max_retries": 2,
+    "max_tokens": null,
+    "sdk_default_retry_source": "B4 frozen environment/configuration evidence; policy default, not observed attempts",
+    "temperature": null,
+    "thinking": "native omitted; service default",
+    "timeout_seconds": null,
+    "tool_vendors": {}
+  },
+  "model_alias_is_dynamic": true,
+  "immutable_backend_revision": null,
+  "duration_boundary": "run_analysis_body_excluding_observer_io_v1",
+  "settlement": {
+    "kind": "Derived Offline Settlement",
+    "source_stage": "M5-B5",
+    "native_decision_log_status": "pending",
+    "derived_settlement_status": "resolved",
+    "native_logs_updated": false,
+    "returns_unit": "fraction",
+    "method": "Accepted independent read-only 5-trading-day / SPY settlement; no Reflection LLM"
+  },
+  "native_aggregator": {
+    "strict_manifest_validation_passed": false,
+    "actual_error": "ValueError: Invalid manifest fields",
+    "limitations": [
+      "Publication uses the extended BAS-001.normalized.1 schema, not native schema_version=1",
+      "Original configured Timeout and Retry remain unset; native audit-bound validation requires non-null values",
+      "Native aggregation reads Pending logs and does not ingest derived Settlement Sidecars"
+    ]
+  },
+  "repository_files": {
+    "cases": "baseline_cases.csv",
+    "summary": "baseline_summary.md"
+  },
+  "archive_provenance": {
+    "storage": "Retained in the project owner's offline D-drive experiment archive; raw evidence is intentionally not included in this repository",
+    "source_id_semantics": "Opaque archive identifiers and content hashes only; not repository paths or downloadable URLs",
+    "B6_manifest_sha256": "d58e2bfcd941858ce0dbd6f6d9b06c134d4bf16b67d25671e5556a82a72bdec6",
+    "B6_cases_sha256": "a9e7f3f8332307af758163ea90e8e8e360f28ac5992e08f2d608e3815026cf27",
+    "B6_summary_sha256": "fa38def26d88a08666417f77d042d76484b413dc1aee62434fe319902c6ceb18"
+  },
+  "cases": [
+    {
+      "case_id": "AAPL_2024-03-15",
+      "run_id": "00731bde4ee44541b86d263a30fcb67d",
+      "ticker": "AAPL",
+      "trade_date": "2024-03-15",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "M5:audit:AAPL_2024-03-15:00731bde4ee44541b86d263a30fcb67d",
+          "sha256": "2f65ef0ac290bcd4efb00a8abf26cd018baaf302a34d6e97f33a2aaf21f02717"
+        },
+        "metrics": {
+          "archive_source_id": "M5:metrics:AAPL_2024-03-15:00731bde4ee44541b86d263a30fcb67d",
+          "sha256": "bb0005218be99e4423b7ccc3f71bc06701727a8e78eb207e9d3ce72695d3759b"
+        },
+        "configuration": {
+          "archive_source_id": "M5:configuration:AAPL_2024-03-15:00731bde4ee44541b86d263a30fcb67d",
+          "sha256": "6a2bec08c25d491ed7d99a63e9372147d0252fd3bacbf4a34075f189b9d2184f"
+        },
+        "common_duration": {
+          "archive_source_id": "M5:common_duration:AAPL_2024-03-15:00731bde4ee44541b86d263a30fcb67d",
+          "sha256": "338a9801c79207cf491054eb1005bcddf0e5d82531e985929b7eaf45f862895f"
+        },
+        "decision_log": {
+          "archive_source_id": "M5:decision_log:AAPL_2024-03-15:00731bde4ee44541b86d263a30fcb67d",
+          "sha256": "78f44ef1d3e51b911a3f3e546d70040fd96055738f158dfd38066156e2e29d67"
+        },
+        "derived_settlement": {
+          "archive_source_id": "M5:derived_settlement:AAPL_2024-03-15:00731bde4ee44541b86d263a30fcb67d",
+          "sha256": "c32828bfb796d1dad81b489d70ca33f27a90dcaab4f5d81462a0f77b87d2f214"
+        }
+      }
+    },
+    {
+      "case_id": "AAPL_2024-09-16",
+      "run_id": "2c641985683b4400bfbe57099f4d556a",
+      "ticker": "AAPL",
+      "trade_date": "2024-09-16",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "M5:audit:AAPL_2024-09-16:2c641985683b4400bfbe57099f4d556a",
+          "sha256": "8ac5ae520c9166580071a7ef71c89822b489aa5b06f3b594bda6619c07a343cd"
+        },
+        "metrics": {
+          "archive_source_id": "M5:metrics:AAPL_2024-09-16:2c641985683b4400bfbe57099f4d556a",
+          "sha256": "c10202d33e42d72100f900a3f0e78f787bcfda7d6184d25f84c5cf90d3d54dce"
+        },
+        "configuration": {
+          "archive_source_id": "M5:configuration:AAPL_2024-09-16:2c641985683b4400bfbe57099f4d556a",
+          "sha256": "f0ec774676e7e62c19db660ff8345e7367f34c4763632888703c21be49a04903"
+        },
+        "common_duration": {
+          "archive_source_id": "M5:common_duration:AAPL_2024-09-16:2c641985683b4400bfbe57099f4d556a",
+          "sha256": "62a4f1cc0562052d28c2c794a168b5d2c1af1efb17a578204e7de0a697e0b874"
+        },
+        "decision_log": {
+          "archive_source_id": "M5:decision_log:AAPL_2024-09-16:2c641985683b4400bfbe57099f4d556a",
+          "sha256": "5d6fc690e16efef4dd151165a90b56abe4dccbcbbd3e63ec64a60e9d65154e6c"
+        },
+        "derived_settlement": {
+          "archive_source_id": "M5:derived_settlement:AAPL_2024-09-16:2c641985683b4400bfbe57099f4d556a",
+          "sha256": "c449ac4423119c31414b490e48062acb8ccc8a51e57c14b23e40749957a8963e"
+        }
+      }
+    },
+    {
+      "case_id": "GOOGL_2024-03-15",
+      "run_id": "7f45949ff82d4c5aadcf0e07533f2459",
+      "ticker": "GOOGL",
+      "trade_date": "2024-03-15",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "M5:audit:GOOGL_2024-03-15:7f45949ff82d4c5aadcf0e07533f2459",
+          "sha256": "9c93e78c772fff52b90416fd9913f3fa30ac02c97e634ee1a250740f4cac54f9"
+        },
+        "metrics": {
+          "archive_source_id": "M5:metrics:GOOGL_2024-03-15:7f45949ff82d4c5aadcf0e07533f2459",
+          "sha256": "d21adea6b38cde63223630407490ef04f15e37acb43da89c4eb9925e62297378"
+        },
+        "configuration": {
+          "archive_source_id": "M5:configuration:GOOGL_2024-03-15:7f45949ff82d4c5aadcf0e07533f2459",
+          "sha256": "bb47780243d7df1c055254a8807bd065abf08b141f30056bdf6e4406b721766a"
+        },
+        "common_duration": {
+          "archive_source_id": "M5:common_duration:GOOGL_2024-03-15:7f45949ff82d4c5aadcf0e07533f2459",
+          "sha256": "d25b4a41e5c6adeb56a05ea36aaab16c4df8d8cd8ae4a195e788db5a7144801a"
+        },
+        "decision_log": {
+          "archive_source_id": "M5:decision_log:GOOGL_2024-03-15:7f45949ff82d4c5aadcf0e07533f2459",
+          "sha256": "401d0f11253d3007c5b488748c53da752a6a6f231d0407301125d2205ac21ee0"
+        },
+        "derived_settlement": {
+          "archive_source_id": "M5:derived_settlement:GOOGL_2024-03-15:7f45949ff82d4c5aadcf0e07533f2459",
+          "sha256": "7314cd46f3d455bf7c38a7e172d7e8ed4f32dd7c1e42b8a227f667a243f1b6bb"
+        }
+      }
+    },
+    {
+      "case_id": "GOOGL_2024-09-16",
+      "run_id": "cf69547e0e0446e7997fcd60ea35cc2a",
+      "ticker": "GOOGL",
+      "trade_date": "2024-09-16",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "M5:audit:GOOGL_2024-09-16:cf69547e0e0446e7997fcd60ea35cc2a",
+          "sha256": "65ff726881942e673934ecde0a723fd9c1d4b27a4e87c890c2f6d2c80cfe08ce"
+        },
+        "metrics": {
+          "archive_source_id": "M5:metrics:GOOGL_2024-09-16:cf69547e0e0446e7997fcd60ea35cc2a",
+          "sha256": "72244fd306299ed78c7e4bbf3ef682e326e089286aab086e6a067d1bc0997ee4"
+        },
+        "configuration": {
+          "archive_source_id": "M5:configuration:GOOGL_2024-09-16:cf69547e0e0446e7997fcd60ea35cc2a",
+          "sha256": "f90acb86fe2384d662dba1d47c06a92f3ac5528670be7807cd160ffc54a1d9a4"
+        },
+        "common_duration": {
+          "archive_source_id": "M5:common_duration:GOOGL_2024-09-16:cf69547e0e0446e7997fcd60ea35cc2a",
+          "sha256": "01bbdd10e4b6c2cfc31edc29fe078b59577bfda4418fc7bfb59814065f681d2a"
+        },
+        "decision_log": {
+          "archive_source_id": "M5:decision_log:GOOGL_2024-09-16:cf69547e0e0446e7997fcd60ea35cc2a",
+          "sha256": "d9d2507bac995310f6823c2dd2e1a68e1fcb5b4518a9beb7112db88c32c2604d"
+        },
+        "derived_settlement": {
+          "archive_source_id": "M5:derived_settlement:GOOGL_2024-09-16:cf69547e0e0446e7997fcd60ea35cc2a",
+          "sha256": "71ade373b51a978eb65cf238664f63742fa85d4518199a58770fa9ee2887dc16"
+        }
+      }
+    },
+    {
+      "case_id": "AMZN_2024-03-15",
+      "run_id": "efbd5540bfc7426fb4a873d87ce0f237",
+      "ticker": "AMZN",
+      "trade_date": "2024-03-15",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "M5:audit:AMZN_2024-03-15:efbd5540bfc7426fb4a873d87ce0f237",
+          "sha256": "cdc30190bf3dd4d04a7598f38a2c6e1b82808a6ece7ad33dd1aaf6ed848a5895"
+        },
+        "metrics": {
+          "archive_source_id": "M5:metrics:AMZN_2024-03-15:efbd5540bfc7426fb4a873d87ce0f237",
+          "sha256": "f2494ccfa3a8750df231e4f5d368473990d9a07394153f318e3e3a6b6c8fdfa0"
+        },
+        "configuration": {
+          "archive_source_id": "M5:configuration:AMZN_2024-03-15:efbd5540bfc7426fb4a873d87ce0f237",
+          "sha256": "86285aed173285cdc8bb88102c0c67592a3b9f3df386d29cc23d9a12cbec34fa"
+        },
+        "common_duration": {
+          "archive_source_id": "M5:common_duration:AMZN_2024-03-15:efbd5540bfc7426fb4a873d87ce0f237",
+          "sha256": "5df966daa2c7f2dbd62785e7ea85f4837eba932ae8825ffbe7739296ea1eec7f"
+        },
+        "decision_log": {
+          "archive_source_id": "M5:decision_log:AMZN_2024-03-15:efbd5540bfc7426fb4a873d87ce0f237",
+          "sha256": "4a56cf2e49aeb5ef3f50b77aa96446f757a99417b6fe2b22db83dc24c658c85b"
+        },
+        "derived_settlement": {
+          "archive_source_id": "M5:derived_settlement:AMZN_2024-03-15:efbd5540bfc7426fb4a873d87ce0f237",
+          "sha256": "f0c43116ce141538bedb6d356a76e3208597e85ace800fd7d8bb03825a19997f"
+        }
+      }
+    },
+    {
+      "case_id": "AMZN_2024-09-16",
+      "run_id": "34218c41d2b64ada89cb782ef4ec08b2",
+      "ticker": "AMZN",
+      "trade_date": "2024-09-16",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "M5:audit:AMZN_2024-09-16:34218c41d2b64ada89cb782ef4ec08b2",
+          "sha256": "a67fe4dadbded8ea4bb4c5e96ab41e344b20085cb3f7fb1737044f40daf884f8"
+        },
+        "metrics": {
+          "archive_source_id": "M5:metrics:AMZN_2024-09-16:34218c41d2b64ada89cb782ef4ec08b2",
+          "sha256": "cfa8dc45b7abb30660b985b9c0120a3429658290400165a15bf90e2706527e16"
+        },
+        "configuration": {
+          "archive_source_id": "M5:configuration:AMZN_2024-09-16:34218c41d2b64ada89cb782ef4ec08b2",
+          "sha256": "29533885213577c9ab1d88eb08a713b6a9d3a53d9c1359d7fda88b8971100dff"
+        },
+        "common_duration": {
+          "archive_source_id": "M5:common_duration:AMZN_2024-09-16:34218c41d2b64ada89cb782ef4ec08b2",
+          "sha256": "0c080f450c3cebb1c93f45b471aabb4d7501671ceebf7283e283003185178691"
+        },
+        "decision_log": {
+          "archive_source_id": "M5:decision_log:AMZN_2024-09-16:34218c41d2b64ada89cb782ef4ec08b2",
+          "sha256": "505b69cccf28abf2cbca27cda5387043cac20a0f1786bcb38704575e47439c48"
+        },
+        "derived_settlement": {
+          "archive_source_id": "M5:derived_settlement:AMZN_2024-09-16:34218c41d2b64ada89cb782ef4ec08b2",
+          "sha256": "bfae65cf1e299167cfe0554089e20f3050c627b8e024f2788272f122a1bca18a"
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Six cases are a fixed regression baseline, not statistical-significance or future-return evidence",
+    "SDK HTTP attempts, actual retries, technical fallback and application retry counts remain unavailable rather than zero",
+    "Dynamic model alias, historical data availability and adjusted-price snapshot limitations are unchanged from accepted B4/B5/B6"
+  ]
+}

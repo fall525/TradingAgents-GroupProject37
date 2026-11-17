@@ -1,0 +1,14 @@
+version: "1.0"
+status: superseded
+effective: "2026-10-09"
+superseded: "2026-11-11"
+description: >
+  Initial course-project prompt baseline. Prompt text is embedded in the
+  analyst modules; this file records the version boundary and the evaluation
+  policy. It is superseded by prompt_v1.1.yaml.
+prompt_sources:
+  - src/tradingagents/agents/analysts/market_analyst.py
+  - src/tradingagents/agents/analysts/news_analyst.py
+  - src/tradingagents/agents/analysts/fundamentals_analyst.py
+  - src/tradingagents/agents/analysts/sentiment_analyst.py
+policy: "Any prompt text change must bump the version and record a PASS evaluation in docs/architecture/evaluation-logbook.md."

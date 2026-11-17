@@ -1,0 +1,39 @@
+// opencode file-level permission model (project level)
+// Rule: default deny (no read, no write); every path is explicitly whitelisted.
+// Enforced together with AGENTS.md section 4 and human supervision.
+// This file is a course governance artifact; actual execution still follows human approval and AGENTS.md.
+{
+  "schema_version": "1.0",
+  "project": "TradingAgents-GroupProject37",
+  "default": {
+    "read": "deny",
+    "write": "deny"
+  },
+  "rules": [
+    // ---- Writable in this stage (Stage 1 analyst layer) ----
+    { "path": "src/tradingagents/guardrails/**", "read": "allow", "write": "allow" },
+    { "path": "src/tradingagents/agents/analysts/**", "read": "allow", "write": "allow" },
+    { "path": "test/offline/test_guardrails_*.py", "read": "allow", "write": "allow" },
+
+    // ---- Additive wiring only per ADR-002 (human review required) ----
+    { "path": "src/tradingagents/agents/state.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/graph/setup.py", "read": "allow", "write": "ask" },
+
+    // ---- Read-only (frozen; writes denied) ----
+    { "path": "src/tradingagents/**", "read": "allow", "write": "deny" },
+    { "path": "src/cli/**", "read": "allow", "write": "deny" },
+    { "path": "test/**", "read": "allow", "write": "deny" },
+    { "path": "docs/**", "read": "allow", "write": "deny" },
+    { "path": "prompts/**", "read": "allow", "write": "deny" },
+    { "path": "AGENTS.md", "read": "allow", "write": "deny" },
+    { "path": "Prompt.md", "read": "allow", "write": "deny" },
+    { "path": ".github/**", "read": "allow", "write": "deny" },
+    { "path": ".opencode/**", "read": "allow", "write": "deny" },
+    { "path": ".agent/**", "read": "allow", "write": "deny" },
+    { "path": "pyproject.toml", "read": "allow", "write": "deny" },
+    { "path": "default_config.py", "read": "allow", "write": "deny" },
+
+    // ---- Everything else is denied ----
+    { "path": "**", "read": "deny", "write": "deny" }
+  ]
+}

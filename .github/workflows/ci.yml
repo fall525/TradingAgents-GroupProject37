@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # PRs diff against the base SHA; pushes diff against the previous master SHA.
+  # Scripts fall back to HEAD^ when this is empty (e.g. workflow_dispatch).
+  BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+jobs:
+  checks:
+    name: Python checks and blocking gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # gate scripts diff against the base ref
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          python -m pip install jsonschema pyyaml
+
+      # D7 gate 2: lint, dependency, and compile checks.
+      - name: Static analysis
+        run: |
+          ruff check .
+          python -m pip check
+          python -m compileall -q src scripts
+
+      # D7 gate 2 (contract / API surface).
+      - name: Export-surface contract
+        run: python scripts/check_exports.py
+
+      # D7 gate 3: requirements registry validates against its JSON schema.
+      - name: Requirements schema gate
+        run: python scripts/validate_requirements.py
+
+      # D7 gates 1, 4, 6: test approval, semantic evaluation, AI-use log.
+      - name: Test approval gate
+        run: python scripts/check_test_approval.py --base "${BASE_REF:-HEAD^}"
+
+      - name: Prompt semantic-evaluation gate
+        run: python scripts/check_semantic_gate.py --base "${BASE_REF:-HEAD^}"
+
+      - name: AI-use log gate
+        run: python scripts/check_ai_use_log.py --base "${BASE_REF:-HEAD^}"
+
+      # D7 gate 2 (permission/security boundary) and the ADR rule for frozen paths.
+      - name: Permission and frozen-path gate
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # Compare only this PR's contribution to the checked-out merge result.
+            permission_base_ref="$(git rev-parse HEAD^1)"
+          else
+            permission_base_ref="${BASE_REF:-HEAD^}"
+          fi
+          python scripts/check_permissions.py --base "$permission_base_ref"
+
+      # D7 gate 5: regression suite.
+      - name: Run offline tests
+        # New tests in this directory are collected automatically; no API keys needed.
+        run: python -m pytest test/offline
+
+      - name: Check CLI
+        run: tradingagents --help
