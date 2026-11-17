@@ -2,18 +2,21 @@
 
 A claim is a duplicate only when its stance, evidence-id set and normalized text
 all match an already-accepted claim. Normalization folds casing and insignificant
-whitespace/punctuation but preserves negation, numbers and units, so "not 58"
-never collapses onto "58" and "5%" never matches "5". A duplicate stays in the
-accepted list for audit and records ``duplicate_of`` (the first claim's id); it
-never counts as new evidence. The parse result also exposes separate counts for
-unique evidence ids and total citations.
+whitespace/punctuation but preserves negation, numbers, units, signs and
+comparison operators, so "not 58" never collapses onto "58", "5%" never matches
+"5", and "RSI > 58" never collapses onto "RSI < 58". A repeat is kept in the
+``duplicates`` audit bucket with ``duplicate_of`` (the original's id); only the
+original is exposed as accepted evidence and emitted once in the debate text.
+The parse result also exposes separate counts for unique evidence ids and total
+citation occurrences (repeats still count toward total occurrences).
 
 Coverage:
 
 - identical claims are duplicates;
 - opposite stances are not duplicates;
 - different conclusions citing the same evidence are not duplicates;
-- normalized-but-distinct text (negation/numbers/units) is not a duplicate;
+- normalized-but-distinct text (negation/numbers/units/operators) is not a
+  duplicate;
 - ``unique_evidence_ids`` and ``total_citations`` are separate counts.
 """
 
@@ -64,6 +67,14 @@ def test_normalization_preserves_numbers_and_units():
     )
 
 
+def test_normalization_preserves_comparison_operators_and_signs():
+    assert normalize_claim_text("RSI > 58") != normalize_claim_text("RSI < 58")
+    assert normalize_claim_text("RSI > 58") != normalize_claim_text("RSI = 58")
+    assert normalize_claim_text("change of +3%") != normalize_claim_text(
+        "change of -3%"
+    )
+
+
 # --- Identical claims ------------------------------------------------------
 
 
@@ -75,9 +86,13 @@ def test_identical_claims_second_is_duplicate_of_first():
         ]
     )
     accepted = result["accepted"]
-    assert len(accepted) == 2
+    # Only the original is accepted evidence...
+    assert len(accepted) == 1
     assert "duplicate_of" not in accepted[0]
-    assert accepted[1]["duplicate_of"] == accepted[0]["id"]
+    # ...the repeat is kept in the audit bucket, linked to the original.
+    duplicates = result["duplicates"]
+    assert len(duplicates) == 1
+    assert duplicates[0]["duplicate_of"] == accepted[0]["id"]
 
 
 def test_evidence_id_order_does_not_defeat_duplicate_detection():
@@ -87,7 +102,7 @@ def test_evidence_id_order_does_not_defeat_duplicate_detection():
             _claim("Trend holds", [OTHER_ID, MARKET_ID]),
         ]
     )
-    assert result["accepted"][1]["duplicate_of"] == result["accepted"][0]["id"]
+    assert result["duplicates"][0]["duplicate_of"] == result["accepted"][0]["id"]
 
 
 # --- Opposite stances ------------------------------------------------------
@@ -171,13 +186,16 @@ def test_counts_exclude_rejected_claims():
 
 
 def test_duplicate_still_counts_its_citations():
-    """A duplicate stays in accepted for audit, so its citation is counted."""
+    """A repeat's citations still count toward total occurrences, even though
+    the repeat is kept in the duplicates bucket, not accepted."""
     result = _parse(
         [
             _claim("Trend holds", [MARKET_ID]),
             _claim("trend holds", [MARKET_ID]),
         ]
     )
+    assert len(result["accepted"]) == 1
+    assert len(result["duplicates"]) == 1
     assert result["total_citations"] == 2
     assert result["unique_evidence_ids"] == 1
 
@@ -190,8 +208,8 @@ def test_duplicate_does_not_consume_budget_and_keeps_later_unique_claim():
 
     A=unique, duplicate of A, B=unique, with max_new_claims_per_turn=2:
     A and B consume the two budget slots; the duplicate does not, so B is
-    accepted while A, the duplicate (with duplicate_of=A) and B all remain in
-    accepted for audit.
+    accepted while A and B are accepted evidence and the duplicate (with
+    duplicate_of=A) is kept in the audit bucket.
     """
     result = parse_opening_claims(
         [
@@ -208,13 +226,15 @@ def test_duplicate_does_not_consume_budget_and_keeps_later_unique_claim():
     )
 
     accepted = result["accepted"]
-    texts = [c["text"] for c in accepted]
-    assert texts == ["Trend holds", "trend holds", "Volume expands"]
+    assert [c["text"] for c in accepted] == ["Trend holds", "Volume expands"]
 
-    a, dup_a, b = accepted
+    a, b = accepted
     assert "duplicate_of" not in a
     assert "duplicate_of" not in b
-    assert dup_a["duplicate_of"] == a["id"]
+
+    duplicates = result["duplicates"]
+    assert len(duplicates) == 1
+    assert duplicates[0]["duplicate_of"] == a["id"]
 
     # Only A and B are new claims; B is not rejected as over budget.
     assert result["rejected"] == []
@@ -251,5 +271,53 @@ def test_budget_rejected_claim_is_not_registered_as_duplicate_origin():
     assert all(r["reason"] == "over_claim_budget" for r in rejected)
     # B was never accepted, so no accepted claim references it.
     assert all("duplicate_of" not in c for c in accepted)
+
+
+# --- Comparison operators keep claims distinct -----------------------------
+
+
+def test_greater_than_and_less_than_same_evidence_are_not_duplicates():
+    """\"RSI > 58\" and \"RSI < 58\" cite the same evidence but are distinct."""
+    result = _parse(
+        [
+            _claim("RSI > 58", [MARKET_ID]),
+            _claim("RSI < 58", [MARKET_ID]),
+        ]
+    )
+    assert [c["text"] for c in result["accepted"]] == ["RSI > 58", "RSI < 58"]
+    assert result["duplicates"] == []
+
+
+def test_less_than_then_greater_than_same_evidence_are_not_duplicates():
+    """Order-independent: \"RSI < 58\" then \"RSI > 58\" stay distinct."""
+    result = _parse(
+        [
+            _claim("RSI < 58", [MARKET_ID]),
+            _claim("RSI > 58", [MARKET_ID]),
+        ]
+    )
+    assert [c["text"] for c in result["accepted"]] == ["RSI < 58", "RSI > 58"]
+    assert result["duplicates"] == []
+
+
+# --- Repeats stay in the audit record but emit once ------------------------
+
+
+def test_repeat_kept_in_audit_but_emitted_once_in_debate_text():
+    """The original is the sole accepted claim and appears once in the argument;
+    the repeat is retained in the duplicates bucket with its duplicate_of link."""
+    from tradingagents.agents.research_support.claims import _argument_text
+
+    result = _parse(
+        [
+            _claim("Trend holds", [MARKET_ID]),
+            _claim("trend holds", [MARKET_ID]),
+        ]
+    )
+    assert [c["text"] for c in result["accepted"]] == ["Trend holds"]
+    assert result["duplicates"][0]["duplicate_of"] == result["accepted"][0]["id"]
+
+    argument = _argument_text("bull", "raw", result)
+    assert argument.count("Trend holds") == 1
 
 

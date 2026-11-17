@@ -169,18 +169,22 @@ def _stance_of(analyst: str) -> str:
 
 
 # Characters that carry meaning and must survive normalization: numbers, units,
-# currency symbols, the percent sign and the decimal point are all preserved.
-_NORMALIZE_STRIP = re.compile(r"[^\w\s%.$€£¥-]", re.UNICODE)
+# currency symbols, the percent sign and the decimal point are preserved, as are
+# comparison operators and signs (``<`` ``>`` ``=`` ``+`` ``-`` ``≤`` ``≥``) so
+# that "RSI > 58" and "RSI < 58" stay distinct.
+_NORMALIZE_STRIP = re.compile(r"[^\w\s%.$€£¥<>=+\-≤≥/]", re.UNICODE)
 _WHITESPACE = re.compile(r"\s+")
 
 
 def normalize_claim_text(text: str) -> str:
-    """Normalize claim text for duplicate comparison, preserving meaning.
+    """Normalize claim text for duplicate comparison, conservatively.
 
-    Only casing and insignificant whitespace/punctuation are folded. Negation
-    words (``not``, ``no``, ``never`` ...), numbers (``58``, ``100.5``), and units
-    (``%``, currency symbols) are *kept verbatim*, so "RSI was not 58" never
-    collapses onto "RSI was 58" and "5%" never matches "5".
+    Only casing and insignificant whitespace/in-word punctuation are folded.
+    Negation words (``not``, ``no``, ``never`` ...), numbers (``58``, ``100.5``),
+    units (``%``, currency symbols), signs (``+``/``-``) and comparison operators
+    (``<`` ``>`` ``=`` ``≤`` ``≥``) are *kept verbatim*, so "RSI > 58" never
+    collapses onto "RSI < 58", "RSI was not 58" never matches "RSI was 58", and
+    "5%" never matches "5".
     """
     lowered = str(text).lower()
     kept = _NORMALIZE_STRIP.sub(" ", lowered)
@@ -240,7 +244,7 @@ def parse_opening_claims(
     max_new_claims_per_turn: int = DEFAULT_MAX_NEW_CLAIMS_PER_TURN,
     max_claim_chars: int = DEFAULT_MAX_CLAIM_CHARS,
 ) -> dict:
-    """Validate drafts into accepted/discussion/unresolved/rejected buckets.
+    """Validate drafts into accepted/duplicates/discussion/unresolved/rejected.
 
     ``evidence_refs`` is the exact brief the opening prompts displayed.
     ``supporting_reports`` names report keys that are ``partial`` (supporting
@@ -251,6 +255,10 @@ def parse_opening_claims(
     ``reports`` maps report keys to their original text so facts can be checked
     against the cited span. A ``conflict`` fact is excluded from accepted and
     rejected; an ``unverifiable`` fact is retained in ``unresolved``.
+
+    A repeat of an accepted claim (same stance, evidence-id set and normalized
+    text) is kept in ``duplicates`` with ``duplicate_of``, so only the original
+    is exposed as accepted evidence and emitted once in the debate text.
 
     ``max_new_claims_per_turn`` bounds how many *new* claims are accepted this
     turn (default 3); every further claim is rejected with ``over_claim_budget``
@@ -274,6 +282,7 @@ def parse_opening_claims(
     can_fact_check = isinstance(reports, Mapping) and bool(reports)
 
     accepted: list[dict] = []
+    duplicates: list[dict] = []
     discussion: list[dict] = []
     unresolved: list[dict] = []
     rejected: list[dict] = []
@@ -412,23 +421,32 @@ def parse_opening_claims(
             discussion.append(record)
         elif is_unresolved:
             unresolved.append(record)
+        elif duplicate_of is not None:
+            # S2-D-2: a repeat is kept in the audit record (with ``duplicate_of``)
+            # but is exposed only as a duplicate, never as accepted evidence, so
+            # the original claim is the sole accepted entry and is emitted once in
+            # the debate text.
+            record["duplicate_of"] = duplicate_of
+            duplicates.append(record)
         else:
-            if duplicate_of is not None:
-                record["duplicate_of"] = duplicate_of
             accepted.append(record)
 
+    counted = (accepted, duplicates, discussion, unresolved)
     all_evidence_ids: set[str] = set()
-    for bucket in (accepted, discussion, unresolved):
+    for bucket in counted:
         for entry in bucket:
             all_evidence_ids.update(entry.get("evidence_ids", []))
+    # Total citation occurrences include repeat citations from duplicate claims;
+    # unique evidence ids above count each id once.
     total_citations = sum(
         len(entry.get("evidence_ids", []))
-        for bucket in (accepted, discussion, unresolved)
+        for bucket in counted
         for entry in bucket
     )
 
     return {
         "accepted": accepted,
+        "duplicates": duplicates,
         "discussion": discussion,
         "unresolved": unresolved,
         "rejected": rejected,
@@ -571,6 +589,7 @@ def extract_opening_claims(
                 "argument": _argument_text(analyst, original, result),
                 "original_reply": original,
                 "accepted": result["accepted"],
+                "duplicates": result.get("duplicates", []),
                 "discussion": result["discussion"],
                 "unresolved": result.get("unresolved", []),
                 "rejected": result["rejected"],
@@ -596,6 +615,7 @@ def extract_opening_claims(
             "argument": _argument_text(analyst, original, result),
             "original_reply": original,
             "accepted": result["accepted"],
+            "duplicates": result.get("duplicates", []),
             "discussion": result["discussion"],
             "unresolved": result.get("unresolved", []),
             "rejected": result["rejected"],
@@ -626,6 +646,7 @@ def extract_opening_claims(
         "argument": _argument_text(analyst, original, result),
         "original_reply": original,
         "accepted": result["accepted"],
+        "duplicates": result.get("duplicates", []),
         "discussion": result["discussion"],
         "unresolved": result.get("unresolved", []),
         "rejected": result["rejected"],
@@ -636,10 +657,12 @@ def _argument_text(analyst: str, original: str, result: Mapping) -> str:
     """The opening prose for the debate history.
 
     When the opening yields at least one accepted claim, the argument is the
-    accepted claim text joined (plus discussion/unresolved material). When it
-    yields **no accepted claims**, a neutral summary is emitted instead of the
-    raw reply, so rejected text can never reach the Manager through the debate
-    history. The raw reply is still kept in the audit record separately.
+    accepted claim text joined (plus discussion/unresolved material). Repeat
+    claims live in ``duplicates`` (not ``accepted``), so each original claim is
+    emitted exactly once and its repeats never appear here. When it yields **no
+    accepted claims**, a neutral summary is emitted instead of the raw reply, so
+    rejected text can never reach the Manager through the debate history. The raw
+    reply is still kept in the audit record separately.
     """
     if not result["accepted"]:
         return _neutral_summary(analyst)
