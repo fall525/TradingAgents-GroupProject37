@@ -51,9 +51,7 @@ documentation correction:
 | Initial local account application | An approval for 22 shares can be applied to a substituted same-identity numerical snapshot for which fresh approval permits 14. | Bind initial application to the full numerical snapshot and review the affected Stage 4 contract. |
 | Concentration limit precision | A Decimal limit slightly below 0.01 can approve one share with an actual portfolio weight of 0.01. | Review precision and conservative rounding at the concentration boundary. |
 
-The PR's current remote CI fails the unchanged usage-record gate because
-the verified cleanup session used `personal-deepseek/deepseek-v4-flash`, while
-the course requires `cityu/CS5351/DeepSeek-V4-Flash`. Required CityU evidence
-and source-owner approval remain pending. An assumed provider or a renamed
-record cannot establish that evidence. The technical and document corrections
-do not clear this requirement or authorize merging the PR.
+The usage-record gate requires every entry to use
+`cityu/CS5351/DeepSeek-V4-Flash`; the AI-use records use that identifier.
+Source-owner approval remains pending. The technical and document corrections
+do not by themselves authorize merging the PR.

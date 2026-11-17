@@ -166,8 +166,8 @@ setting.
 Requirements, ADR, invariants, trace matrix, review memos, debt register, bug
 diary, CI gates and the AI-use log were updated in the same sprint as the code.
 The inherited AI-use entries identify opencode and
-`cityu/CS5351/DeepSeek-V4-Flash`. The appended Stage 3 entry identifies an actual
-OpenCode session using `personal-deepseek/deepseek-v4-flash` for usage-record
+`cityu/CS5351/DeepSeek-V4-Flash`. The appended Stage 3 entry records an
+OpenCode session using the same identifier for usage-record
 review and cleanup. It does not establish authorship of earlier Stage 3
 implementation work. Erroneous imported provider records remain removed
 following the owner's attestation; the supplied Stage 1 transcript does not

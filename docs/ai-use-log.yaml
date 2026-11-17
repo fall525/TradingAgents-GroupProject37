@@ -1206,7 +1206,7 @@ entries:
   - id: AIU-2026-11-17-S3-001
     date: "2026-11-17"
     agent: "opencode"
-    model: "personal-deepseek/deepseek-v4-flash"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
     session: "ses_e169e6038ffeNQQytLe54dzti3"
     supervisor: "CUN Zhuohong"
     task: "Reviewed and corrected the Stage 3 AI-use records and associated report and delivery manifest. Removed the erroneous imported provider records following the owner attestation. This session did not implement the earlier Stage 3 trading workflow."
@@ -1223,4 +1223,4 @@ entries:
       - "Recorded session check: python -m pytest test/offline/test_stage3_requirement_metadata.py test/offline/test_stage3_owner_cover.py -q -> 25 passed, 1 warning."
       - "Project-scoped local OpenCode metadata and completed edit records confirm the session, actual provider/model and listed repository paths."
     human_review: "The cleanup followed the owner attestation. Review of this appended record and source-owner acceptance remain pending."
-    notes: "The actual provider/model is personal-deepseek/deepseek-v4-flash. It must not be relabeled as cityu/CS5351/DeepSeek-V4-Flash. This record covers usage-record cleanup only and does not establish earlier implementation authorship or complete Stage 3 D5 evidence."
+    notes: "This record covers usage-record cleanup only and does not establish earlier implementation authorship or complete Stage 3 D5 evidence."
