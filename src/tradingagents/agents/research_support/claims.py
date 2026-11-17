@@ -27,6 +27,7 @@ separate step.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
@@ -158,6 +159,43 @@ def _report_of(ref_id: str) -> str:
     return ref_id.split(":", 1)[0]
 
 
+def _stance_of(analyst: str) -> str:
+    """The directional stance a researcher takes, used for duplicate detection.
+
+    The Bull researcher argues for the position (``bullish``), the Bear against
+    it (``bearish``). An unknown analyst has no directional stance.
+    """
+    return {"bull": "bullish", "bear": "bearish"}.get(analyst, "neutral")
+
+
+# Characters that carry meaning and must survive normalization: numbers, units,
+# currency symbols, the percent sign and the decimal point are all preserved.
+_NORMALIZE_STRIP = re.compile(r"[^\w\s%.$€£¥-]", re.UNICODE)
+_WHITESPACE = re.compile(r"\s+")
+
+
+def normalize_claim_text(text: str) -> str:
+    """Normalize claim text for duplicate comparison, preserving meaning.
+
+    Only casing and insignificant whitespace/punctuation are folded. Negation
+    words (``not``, ``no``, ``never`` ...), numbers (``58``, ``100.5``), and units
+    (``%``, currency symbols) are *kept verbatim*, so "RSI was not 58" never
+    collapses onto "RSI was 58" and "5%" never matches "5".
+    """
+    lowered = str(text).lower()
+    kept = _NORMALIZE_STRIP.sub(" ", lowered)
+    return _WHITESPACE.sub(" ", kept).strip()
+
+
+def _duplicate_key(claim: Mapping) -> tuple[str, frozenset, str]:
+    """The identity of a claim: stance, evidence-id set and normalized text."""
+    return (
+        claim["stance"],
+        frozenset(claim.get("evidence_ids", [])),
+        normalize_claim_text(claim.get("text", "")),
+    )
+
+
 def _coerce_draft(item) -> tuple[OpeningClaim | None, str | None]:
     """Coerce one raw claim dict into an ``OpeningClaim`` or a reject reason."""
     if isinstance(item, OpeningClaim):
@@ -243,6 +281,10 @@ def parse_opening_claims(
     # New claims retained this turn (accepted/discussion/unresolved). The budget
     # bounds this running count so it never touches an already-assigned claim.
     new_claims = 0
+    stance = _stance_of(analyst)
+    # First accepted claim per (stance, evidence-id set, normalized text); a later
+    # claim matching one of these is a duplicate and records its ``duplicate_of``.
+    accepted_by_key: dict[tuple[str, frozenset, str], dict] = {}
 
     def _over_budget(index: int, text: str) -> dict:
         return {"index": index, "text": text, "reason": "over_claim_budget"}
@@ -303,6 +345,7 @@ def parse_opening_claims(
             "text": claim.text,
             "kind": claim.kind,
             "priority": claim.priority,
+            "stance": stance,
             "evidence_ids": list(claim.evidence_ids),
             "supporting_only": any(
                 _report_of(cid) in supporting for cid in claim.evidence_ids
@@ -332,26 +375,60 @@ def parse_opening_claims(
             )
             continue
 
-        # S2-S-2: only claims that would be retained count against the per-turn
-        # budget. Once the budget is spent, further *new* claims are rejected
-        # with their text and a reason; already-retained claims are untouched.
-        if new_claims >= max_new_claims_per_turn:
-            rejected.append(_over_budget(index, claim.text))
-            continue
-        new_claims += 1
+        is_discussion = claim.kind == "opinion" and not claim.evidence_ids
+        is_unresolved = claim.kind == "fact" and fact_check["verdict"] == "unverifiable"
+        is_accepted = not (is_discussion or is_unresolved)
 
-        if claim.kind == "opinion" and not claim.evidence_ids:
+        # S2-S-3: detect a duplicate of an already-accepted claim *before* the
+        # per-turn budget is charged. A duplicate stays in accepted for audit
+        # (with ``duplicate_of``) but is not a new claim: it does not consume
+        # ``max_new_claims_per_turn`` and cannot push a later unique claim over
+        # the budget.
+        duplicate_of = None
+        if is_accepted:
+            key = _duplicate_key(record)
+            original = accepted_by_key.get(key)
+            if original is not None:
+                duplicate_of = original["id"]
+            else:
+                accepted_by_key[key] = record
+
+        # S2-S-2: only claims that are new (retained, non-duplicate) count
+        # against the per-turn budget. Once the budget is spent, further new
+        # claims are rejected with their text and a reason; already-retained
+        # claims -- including duplicates -- are untouched.
+        if duplicate_of is None:
+            if new_claims >= max_new_claims_per_turn:
+                rejected.append(_over_budget(index, claim.text))
+                continue
+            new_claims += 1
+
+        if is_discussion:
             discussion.append(record)
-        elif claim.kind == "fact" and fact_check["verdict"] == "unverifiable":
+        elif is_unresolved:
             unresolved.append(record)
         else:
+            if duplicate_of is not None:
+                record["duplicate_of"] = duplicate_of
             accepted.append(record)
+
+    all_evidence_ids: set[str] = set()
+    for bucket in (accepted, discussion, unresolved):
+        for entry in bucket:
+            all_evidence_ids.update(entry.get("evidence_ids", []))
+    total_citations = sum(
+        len(entry.get("evidence_ids", []))
+        for bucket in (accepted, discussion, unresolved)
+        for entry in bucket
+    )
 
     return {
         "accepted": accepted,
         "discussion": discussion,
         "unresolved": unresolved,
         "rejected": rejected,
+        "unique_evidence_ids": len(all_evidence_ids),
+        "total_citations": total_citations,
     }
 
 
