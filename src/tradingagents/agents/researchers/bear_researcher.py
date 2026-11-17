@@ -4,9 +4,16 @@ from tradingagents.agents.context import (
     opponent_argument_or_opening,
     report_or_absent,
 )
+from tradingagents.agents.research_support.claims import record_opening_turn
 from tradingagents.agents.research_support.quality import (
     evaluate_analyst_quality,
     render_report_material,
+)
+from tradingagents.agents.research_support.research_state import (
+    has_opening,
+    record_opening,
+    render_shared_brief,
+    report_material_text,
 )
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
@@ -17,24 +24,27 @@ def _report_material(state) -> dict:
 
     Enhanced mode only. Reads ``analyst_quality`` read-only; a report-level
     error, a missing/empty report, or absent quality metadata is not supplied
-    as directional evidence.
+    as directional evidence. Each report's future-dated passages are masked
+    out (S2-B-1) so a filtered passage cannot re-enter through this section.
     """
-    results = evaluate_analyst_quality(
-        state.get("analyst_quality"),
-        {
-            "market_report": state.get("market_report", ""),
-            "sentiment_report": state.get("sentiment_report", ""),
-            "news_report": state.get("news_report", ""),
-            "fundamentals_report": state.get("fundamentals_report", ""),
-        },
-    )
+    trade_date = state.get("trade_date", "")
+    reports = {
+        "market_report": report_material_text(state.get("market_report", ""), trade_date),
+        "sentiment_report": report_material_text(state.get("sentiment_report", ""), trade_date),
+        "news_report": report_material_text(state.get("news_report", ""), trade_date),
+        "fundamentals_report": report_material_text(state.get("fundamentals_report", ""), trade_date),
+    }
+    results = evaluate_analyst_quality(state.get("analyst_quality"), reports)
     return render_report_material(results)
 
 
 def create_bear_researcher(llm):
     def bear_node(state) -> dict:
         investment_debate_state = state["investment_debate_state"]
-        history = investment_debate_state.get("history", "")
+        # The audit history is always the real one; only the *prompt* history is
+        # neutralised for Bear's opening (opening independence).
+        real_history = investment_debate_state.get("history", "")
+        history = real_history
         bear_history = investment_debate_state.get("bear_history", "")
 
         current_response = opponent_argument_or_opening(
@@ -63,6 +73,17 @@ def create_bear_researcher(llm):
                 state["fundamentals_report"], "fundamentals"
             )
 
+        research_state = None
+        shared_brief = ""
+        if get_config().get("research_enabled", False):
+            research_state = state.get("research_state")
+            # Opening independence: on Bear's first completed turn the opening is
+            # assembled from the shared brief alone, not from Bull's opening,
+            # current_response, or the debate history.
+            if not has_opening(research_state or {}, "bear"):
+                history = "(The debate is opening; no prior turns to draw on.)"
+                current_response = "(The bull analyst has not spoken yet — open with your own case.)"
+
         prompt = f"""You are a Bear Analyst making the case against investing in the {target_label}. Your goal is to present a well-reasoned argument emphasizing risks, challenges, and negative indicators. Leverage the provided research and data to highlight potential downsides and counter bullish arguments effectively.
 
 Key points to focus on:
@@ -85,23 +106,47 @@ Last bull argument: {current_response}
 Use this information to deliver a compelling bear argument, refute the bull's claims, and engage in a dynamic debate that demonstrates the risks and weaknesses of investing in the {target_label}.
 """ + get_language_instruction()
 
+        is_opening = research_state is not None and not has_opening(research_state, "bear")
         if get_config().get("research_enabled", False):
             quality_block = render_quality_summary(state)
             if quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
+            if research_state:
+                shared_brief = render_shared_brief(research_state["shared_brief"])
+                prompt = f"{prompt}\n\n{shared_brief}"
 
-        response = llm.invoke(prompt)
+        reports = {
+            "market_report": state.get("market_report", ""),
+            "sentiment_report": state.get("sentiment_report", ""),
+            "news_report": state.get("news_report", ""),
+            "fundamentals_report": state.get("fundamentals_report", ""),
+        }
+        if get_config().get("research_enabled", False) and is_opening:
+            claim_record, research_state = record_opening_turn(
+                llm,
+                prompt,
+                research_state,
+                reports,
+                state.get("analyst_quality"),
+                analyst="bear",
+            )
+            argument_text = claim_record["argument"]
+        else:
+            argument_text = llm.invoke(prompt).content
 
-        argument = f"Bear Analyst: {response.content}"
+        argument = f"Bear Analyst: {argument_text}"
 
         new_investment_debate_state = {
-            "history": history + "\n" + argument,
+            "history": real_history + "\n" + argument,
             "bear_history": bear_history + "\n" + argument,
             "bull_history": investment_debate_state.get("bull_history", ""),
             "current_response": argument,
             "count": investment_debate_state["count"] + 1,
         }
 
-        return {"investment_debate_state": new_investment_debate_state}
+        result = {"investment_debate_state": new_investment_debate_state}
+        if research_state is not None:
+            result["research_state"] = record_opening(research_state, "bear")
+        return result
 
     return bear_node

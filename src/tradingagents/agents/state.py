@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, NotRequired
 
 from langgraph.graph import MessagesState
 from typing_extensions import TypedDict
@@ -60,6 +60,11 @@ class AgentState(MessagesState):
     fundamentals_report: Annotated[str, "Report from the Fundamentals Analyst"]
 
     analyst_quality: Annotated[dict, _merge_analyst_quality]
+
+    # Serial Stage 2 research snapshot (S2-B-1). Optional; the Bull writes it
+    # whole on its first turn and the Bear reads it. Serial writes need no
+    # reducer, so LangGraph's default whole-value update applies.
+    research_state: NotRequired[dict]
 
     # researcher team discussion step
     investment_debate_state: Annotated[
