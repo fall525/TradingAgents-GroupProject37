@@ -538,3 +538,85 @@ def test_disabled_path_tracks_no_openings_and_keeps_debate_behavior():
     # Disabled mode is unchanged: Bull's answer still reaches Bear as usual.
     assert _BULL_UNIQUE in captured[1]
 
+
+# --- S2-D-1: each researcher's opening is recorded exactly once -------------
+
+_FOLLOWUP_MARKER = "BEAR_FOLLOWUP_MARKER_5d2e"
+
+
+def _two_round_debate_llm(captured):
+    """Bull and Bear fake models for a two-round (four-turn) debate.
+
+    Bull answers once per visit; Bear's first (opening) answer and its
+    follow-up answer are distinct so the test can tell the turns apart.
+    """
+    bull_llm = _recording_llm(captured, _BULL_UNIQUE)
+    bear_calls = {"n": 0}
+
+    def _bear(prompt):
+        captured.append(prompt)
+        bear_calls["n"] += 1
+        text = _BEAR_UNIQUE if bear_calls["n"] == 1 else _FOLLOWUP_MARKER
+        return AIMessage(content=text)
+
+    bear_llm = MagicMock()
+    bear_llm.invoke.side_effect = _bear
+    return bull_llm, bear_llm
+
+
+def _compiled_two_round_debate(captured):
+    """Bull -> Bear -> Bull -> Bear using the real debate routing."""
+    from tradingagents.graph.conditional_logic import ConditionalLogic
+
+    bull_llm, bear_llm = _two_round_debate_llm(captured)
+    logic = ConditionalLogic(max_debate_rounds=2, max_risk_discuss_rounds=1)
+
+    graph = StateGraph(AgentState)
+    graph.add_node("Bull Researcher", create_bull_researcher(bull_llm))
+    graph.add_node("Bear Researcher", create_bear_researcher(bear_llm))
+    graph.add_edge(START, "Bull Researcher")
+    graph.add_conditional_edges(
+        "Bull Researcher",
+        logic.should_continue_debate,
+        {"Bull Researcher": "Bull Researcher", "Bear Researcher": "Bear Researcher",
+         "Research Manager": END},
+    )
+    graph.add_conditional_edges(
+        "Bear Researcher",
+        logic.should_continue_debate,
+        {"Bull Researcher": "Bull Researcher", "Bear Researcher": "Bear Researcher",
+         "Research Manager": END},
+    )
+    return graph.compile()
+
+
+@pytest.mark.unit
+def test_each_opening_recorded_once_over_two_rounds():
+    """S2-D-1: four completed turns -> exactly two opening records (bull, bear)."""
+    captured = []
+    with run_config({"research_enabled": True}):
+        result = _compiled_two_round_debate(captured).invoke(_base_state())
+
+    debate = result["investment_debate_state"]
+    assert debate["count"] == 4
+    # Four completed turns in the audit history: two bull, two bear.
+    assert debate["history"].count("Bull Analyst: ") == 2
+    assert debate["history"].count("Bear Analyst: ") == 2
+
+    openings = result["research_state"]["openings"]
+    assert [o["analyst"] for o in openings] == ["bull", "bear"]
+
+
+@pytest.mark.unit
+def test_bear_sees_bull_argument_on_followup_turn():
+    """S2-D-1: only the opening is independent; the follow-up sees Bull's case."""
+    captured = []
+    with run_config({"research_enabled": True}):
+        _compiled_two_round_debate(captured).invoke(_base_state())
+
+    assert len(captured) == 4
+    bear_opening_prompt = captured[1]
+    bear_followup_prompt = captured[3]
+    # The opening does not carry Bull's answer; the follow-up does.
+    assert _BULL_UNIQUE not in bear_opening_prompt
+    assert _BULL_UNIQUE in bear_followup_prompt

@@ -287,13 +287,16 @@ def build_research_state(state: Mapping, phase: str = "opening") -> dict:
 
 
 def record_opening(research_state: Mapping, analyst: str, phase: str = "opening") -> dict:
-    """Return a copy of ``research_state`` with one completed opening appended.
+    """Return a copy of ``research_state`` recording ``analyst``'s opening once.
 
-    ``openings`` records each completed opening turn in order (bull, then bear)
-    alongside the shared snapshot; the input mapping is never mutated.
+    ``openings`` records each researcher's completed opening turn exactly once
+    (bull first, then bear). A second call for an analyst already recorded is a
+    no-op, so a multi-round debate cannot duplicate the opening record (S2-D-1).
+    The input mapping is never mutated.
     """
     openings = list(research_state.get("openings", []))
-    openings.append({"analyst": analyst, "phase": phase})
+    if not has_opening(research_state, analyst):
+        openings.append({"analyst": analyst, "phase": phase})
     return {**research_state, "openings": openings}
 
 

@@ -209,16 +209,12 @@ def _run_pipeline(state, manager_plan):
     manager_llm, manager_prompts = _fake_llm(plan=manager_plan)
 
     bull_out = create_bull_researcher(bull_llm)(state)
-    state_after_bull = {
-        **state,
-        "investment_debate_state": bull_out["investment_debate_state"],
-    }
+    # Thread the complete node update (debate state *and* research_state), the
+    # way the compiled graph merges each node's returned keys into the state.
+    state_after_bull = {**state, **bull_out}
 
     bear_out = create_bear_researcher(bear_llm)(state_after_bull)
-    state_after_bear = {
-        **state_after_bull,
-        "investment_debate_state": bear_out["investment_debate_state"],
-    }
+    state_after_bear = {**state_after_bull, **bear_out}
 
     manager_out = create_research_manager(manager_llm)(state_after_bear)
     return {
