@@ -335,7 +335,11 @@ def test_t11_real_callers_keep_one_owner_for_fallback(monkeypatch, stage):
         result = build(llm)(state())
     assert result[field] == "**Rating**: Hold"
     llm.invoke.assert_called_once()
+    # S4 owns its local recording point. The low-level invoke_structured must
+    # not record on behalf of that caller, so this remains one event.
     assert len(records) == 1
+    assert records[0]["reason_category"] == "structured_unsupported"
+    assert records[0]["guarantee_degraded"] is True
 
 
 @pytest.mark.parametrize("base_url,model,endpoint", [

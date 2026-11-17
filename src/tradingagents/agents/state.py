@@ -65,6 +65,11 @@ class AgentState(MessagesState):
 
     analyst_quality: Annotated[dict, _merge_analyst_quality]
 
+    # Serial Stage 2 research snapshot (S2-B-1). Optional; the Bull writes it
+    # whole on its first turn and the Bear reads it. Serial writes need no
+    # reducer, so LangGraph's default whole-value update applies.
+    research_state: NotRequired[dict]
+
     # researcher team discussion step
     investment_debate_state: Annotated[
         InvestDebateState, "Current state of the debate on if to invest or not"

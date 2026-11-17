@@ -10,6 +10,7 @@ from typing import Any
 import tradingagents
 from tradingagents.agents.context import build_instrument_context, resolve_instrument_identity
 from tradingagents.agents.rating import run_rating
+from tradingagents.agents.research_support.research_state import RESEARCH_SCHEMA_VERSION
 from tradingagents.agents.stage3_approval import approve_stage3_candidate, stage3_review_binding
 from tradingagents.agents.stage3_portfolio import read_stage3_result_handoff
 from tradingagents.dataflows.config import run_config, run_config_context, set_config
@@ -154,7 +155,7 @@ class TradingAgentsGraph:
         """
         settings = {k: v for k, v in self.config.items() if k not in _NOT_IN_SIGNATURE}
         digest = hashlib.sha256(json.dumps(settings, sort_keys=True, default=str).encode()).hexdigest()[:12]
-        return "|".join([
+        signature = [
             "analysts=" + ",".join(self.selected_analysts),
             f"debate={self.config['max_debate_rounds']}",
             f"risk={self.config['max_risk_discuss_rounds']}",
@@ -169,7 +170,13 @@ class TradingAgentsGraph:
             "stage3=portable-state-v6",
             "stage3_checks=interop-v2",
             f"settings={digest}",
-        ])
+        ]
+        if self.config.get("research_enabled", False):
+            # S2-B-1: an older enhanced checkpoint predates research_state, so a
+            # resume would skip its initialization. Fold the enhanced research
+            # schema version into the signature to force a fresh start.
+            signature.append(f"research_schema={RESEARCH_SCHEMA_VERSION}")
+        return "|".join(signature)
 
     def propagate(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
         """Run the trading agents graph for a company on a specific date.

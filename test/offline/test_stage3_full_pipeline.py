@@ -21,6 +21,7 @@ from cli.models import AnalystType
 from cli.run import _execute_analysis
 from cli.stats_handler import StatsCallbackHandler
 from tradingagents.agents.analysts import sentiment_analyst
+from tradingagents.agents.research_support.claims import _ClaimsEnvelope
 from tradingagents.agents.schemas import (
     PortfolioDecision,
     ResearchPlan,
@@ -72,6 +73,9 @@ class ReplayModel(Runnable):
 
         def reply(value):
             self.calls[schema.__name__] += 1
+            if schema is _ClaimsEnvelope:
+                # Unavailable replay evidence supports no opening factual claim.
+                return schema(claims=[])
             if schema is SentimentReport:
                 return schema(overall_band="Neutral", overall_score=5, confidence="low",
                               narrative="Replay sources are unavailable. No market sentiment is asserted.")
@@ -153,6 +157,21 @@ def test_real_pipeline_retains_evidence_and_requires_bound_approval(
         assert len(list((directory / "quality").rglob("*.quality.json"))) == 4
         assert state["investment_plan"] == render_research_plan(model.plan)
         assert model.calls["ResearchPlan"] == 1
+        research_state = deepcopy(state["research_state"])
+        assert research_state["schema_version"] == "1"
+        assert research_state["openings"] == [
+            {"analyst": "bull", "phase": "opening"},
+            {"analyst": "bear", "phase": "opening"},
+        ]
+        claim_records = research_state["claim_records"]
+        assert [record["analyst"] for record in claim_records] == ["bull", "bear"]
+        assert model.calls["_ClaimsEnvelope"] == 2
+        for record in claim_records:
+            assert record["mode"] == "structured"
+            assert json.loads(record["original_reply"]) == {"claims": []}
+            assert all(record[bucket] == [] for bucket in (
+                "accepted", "discussion", "unresolved", "rejected",
+            ))
         assert model.trader_inputs and state["investment_plan"] in model.trader_inputs[0]
         assert state["stage3_control"]["status"] == "READY"
         assert state["risk_debate_state"]["latest_speaker"] == "Judge"
@@ -206,6 +225,7 @@ def test_real_pipeline_retains_evidence_and_requires_bound_approval(
         assert wrong.approval.status is missing.approval.status is DecisionStatus.BLOCKED
         assert state == before
         assert state["analyst_quality"] == quality
+        assert state["research_state"] == research_state
 
         facts = audit.finish(status="success", final_state=state)
         assert facts["portfolio_approval"] == {

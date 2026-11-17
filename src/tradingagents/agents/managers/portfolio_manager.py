@@ -86,11 +86,14 @@ Write these sections, in this order, starting with the rating on its own line:
         else:
             record_fallback(
                 component="Portfolio Manager",
-                operation="invoke_structured_or_freetext",
+                operation="structured_generation",
                 from_target="structured",
                 to_target="free_text",
-                reason_category=(ErrorCategory.STRUCTURED_UNSUPPORTED
-                                 if structured_llm is None else ErrorCategory.SCHEMA_PARSE),
+                reason_category=(
+                    ErrorCategory.STRUCTURED_UNSUPPORTED
+                    if structured_llm is None
+                    else ErrorCategory.SCHEMA_PARSE
+                ),
                 guarantee_degraded=True,
             )
             final_trade_decision = extract_visible_text(llm.invoke(prompt).content)

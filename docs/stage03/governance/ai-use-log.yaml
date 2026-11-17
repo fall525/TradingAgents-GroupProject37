@@ -1,6 +1,26 @@
-{
-  "scope": "Stage3",
-  "records": [],
-  "project_log_entries": [],
-  "notes": "No Stage 3 provider records are retained. The imported historical records were erroneous and were removed on 2026-11-17 at the owner's attestation. No replacement session, model or human approval is claimed."
-}
+schema_version: "1.0"
+project: "CS5351 TradingAgents Group Project 37"
+maintainer: "zhuohongcun"
+notes: >
+  No Stage 3 provider records are retained. The imported historical records
+  were erroneous and were removed on 2026-11-17 at the owner's attestation.
+  No replacement session, model or human approval is claimed.
+
+entries: []
+
+# Entry format follows the Stage 2 and Stage 4 examples in docs/ai-use-log.yaml.
+# For a genuine recorded session, replace entries: [] with entries: and add
+# an entry in this order. This commented template is not a usage record.
+#   - id: AIU-YYYY-MM-DD-S3-NNN
+#     date: "<YYYY-MM-DD>"
+#     agent: "<actual agent>"
+#     model: "<actual model>"
+#     session: "<actual session ID>"
+#     supervisor: "<human supervisor>"
+#     task: "<concrete work completed in the session>"
+#     changed_paths:
+#       - "<changed repository path>"
+#     verification:
+#       - "<command> -> <actual result>"
+#     human_review: "<actual review outcome, or pending review>"
+#     notes: "<session evidence or limitations>"

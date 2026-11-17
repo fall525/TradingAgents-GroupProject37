@@ -113,7 +113,7 @@ Verification has three tiers:
 
 - **Structural**: `ruff --no-cache`, `pip check`, `compileall`, the
   export-surface gate and the permission/frozen-path gate.
-- **Regression**: `python -m pytest test/offline` (1592 tests). The only local
+- **Regression**: `python -m pytest test/offline` (1715 tests). The only local
   failures are the three known macOS-only `test_cache_writes` cases caused by
   the missing `errno.EDEADLOCK` (DEBT-001); Linux CI is unaffected.
 - **Behavioural**: fixed-sample positive/negative tests for every requirement
@@ -232,6 +232,6 @@ Template:
 ## Appendix B — Verification snapshot
 
 - `ruff check --no-cache .`: pass
-- `python -m pytest test/offline`: 1592 passed; 3 known macOS-only failures
+- `python -m pytest test/offline`: 1715 passed; 3 known macOS-only failures
 - D7 gate scripts: schema (24 requirements), exports, test approval, semantic
   gate, AI-use log, permissions — all pass locally

@@ -11,6 +11,10 @@ from langchain_core.runnables import RunnableLambda
 from tradingagents.agents.analysts.turn import WRAP_UP, _as_text, take_turn
 from tradingagents.agents.managers.portfolio_manager import create_portfolio_manager
 from tradingagents.agents.managers.research_manager import create_research_manager
+from tradingagents.agents.research_support.research_state import (
+    build_research_state,
+    record_opening,
+)
 from tradingagents.agents.researchers.bear_researcher import create_bear_researcher
 from tradingagents.agents.researchers.bull_researcher import create_bull_researcher
 from tradingagents.agents.structured import invoke_structured_or_freetext
@@ -111,7 +115,24 @@ def test_non_pydantic_response_copy_retains_attributes_without_source_mutation()
 ])
 @pytest.mark.parametrize("enhanced", [False, True])
 def test_researcher_history_contains_visible_text_only(factory, role, enhanced):
+    """Plain debate turns retain visible text in legacy and enhanced modes."""
     value = state()
+    if enhanced:
+        # Enhanced first turns validate opening claims. Exercise the subsequent
+        # prose route after both openings, retaining the shared brief snapshot.
+        snapshot = build_research_state(value)
+        for analyst in ("bull", "bear"):
+            snapshot = record_opening(snapshot, analyst)
+        value["research_state"] = snapshot
+        bull_opening = "Bull Analyst: Earlier visible bull case"
+        bear_opening = "Bear Analyst: Earlier visible bear case"
+        value["investment_debate_state"].update(
+            history=f"{bull_opening}\n{bear_opening}",
+            bull_history=bull_opening,
+            bear_history=bear_opening,
+            current_response=bear_opening,
+            count=2,
+        )
     original = deepcopy(value)
     model = ReplyModel(blocks(VISIBLE))
     with run_config({"research_enabled": enhanced}):
@@ -122,6 +143,8 @@ def test_researcher_history_contains_visible_text_only(factory, role, enhanced):
     assert model.calls == 1
     assert model.reply.content == blocks(VISIBLE)
     assert value == original
+    if enhanced:
+        assert result["research_state"] == original["research_state"]
 
 
 def test_public_structured_fallback_returns_text_and_records_one_switch():

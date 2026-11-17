@@ -170,22 +170,26 @@ def _base_state(quality):
 def _fake_llm(plan=None, text="argument", captured=None):
     """Structured route returns ``plan``; text route returns ``text``.
 
-    Every (route, prompt) is appended to ``captured``.
+    With no ``plan`` the model has no native structured output, so binding the
+    schema raises ``NotImplementedError`` (unsupported before invocation) and
+    the caller takes the text route. Every (route, prompt) is appended to
+    ``captured``.
     """
     captured = captured if captured is not None else []
     llm = MagicMock()
 
     def _structured(prompt):
         captured.append(("structured", prompt))
-        if plan is None:
-            raise NotImplementedError("no structured plan configured")
         return plan
 
     def _text(prompt):
         captured.append(("text", prompt))
         return MagicMock(content=text)
 
-    llm.with_structured_output.return_value = MagicMock(invoke=_structured)
+    if plan is None:
+        llm.with_structured_output.side_effect = NotImplementedError
+    else:
+        llm.with_structured_output.return_value = MagicMock(invoke=_structured)
     llm.invoke.side_effect = _text
     return llm, captured
 
@@ -209,16 +213,12 @@ def _run_pipeline(state, manager_plan):
     manager_llm, manager_prompts = _fake_llm(plan=manager_plan)
 
     bull_out = create_bull_researcher(bull_llm)(state)
-    state_after_bull = {
-        **state,
-        "investment_debate_state": bull_out["investment_debate_state"],
-    }
+    # Thread the complete node update (debate state *and* research_state), the
+    # way the compiled graph merges each node's returned keys into the state.
+    state_after_bull = {**state, **bull_out}
 
     bear_out = create_bear_researcher(bear_llm)(state_after_bull)
-    state_after_bear = {
-        **state_after_bull,
-        "investment_debate_state": bear_out["investment_debate_state"],
-    }
+    state_after_bear = {**state_after_bull, **bear_out}
 
     manager_out = create_research_manager(manager_llm)(state_after_bear)
     return {
@@ -286,8 +286,9 @@ def test_stage1_statuses_are_genuine(monkeypatch):
 def test_d4_error_excluded_from_researchers_and_manager_sees_error_and_partial(monkeypatch):
     """A real D-4 error report is excluded; Manager sees error + partial limitation.
 
-    Bull runs first; its actual output is passed to Bear; the Bear's actual output
-    is passed to the Manager. The upstream analyst_quality object must be
+    Bull runs first; Bear's opening is assembled from the shared brief (opening
+    independence, so Bull's opening does not reach Bear); the Bear's actual
+    output is passed to the Manager. The upstream analyst_quality object must be
     unchanged after the run.
     """
     monkeypatch.setenv("GUARDRAILS_PERSIST", "false")
@@ -305,11 +306,15 @@ def test_d4_error_excluded_from_researchers_and_manager_sees_error_and_partial(m
         assert excluded_body not in prompt
         assert "excluded" in prompt.lower()
 
-    # Bull's actual argument was handed to Bear, and Bear's to the Manager.
+    # Bear's opening is assembled from the shared brief (opening independence):
+    # Bull's opening must not reach Bear. Text replies with no accepted claims
+    # are replaced by a neutral summary, which is what the Manager receives in
+    # its history; the raw prose never reaches it.
     bear_prompt = run["bear_prompts"][0][1]
-    assert "Bull Analyst: Bull argument: growth dominates." in bear_prompt
+    assert "Bull Analyst: Bull argument: growth dominates." not in bear_prompt
     manager_prompt = run["manager_prompts"][0][1]
-    assert "Bear Analyst: Bear argument: valuation is stretched." in manager_prompt
+    assert "Bear Analyst: Bear argument: valuation is stretched." not in manager_prompt
+    assert "without any claim that could be accepted" in manager_prompt
 
     low = manager_prompt.lower()
     assert "excluded" in low and "fundamentals" in low
