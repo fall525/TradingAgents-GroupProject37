@@ -89,13 +89,20 @@ For checks that deliberately do not require provider credentials, use the explic
 
 ```powershell
 .\.venv\Scripts\python.exe src/main.py doctor --offline
-.\.venv\Scripts\python.exe -m pytest test/offline
+$Stage3TestTemp = Join-Path $env:SystemRoot 'Temp'
+$env:TEMP = $Stage3TestTemp
+$env:TMP = $Stage3TestTemp
+.\.venv\Scripts\python.exe -X utf8 -m pytest test/offline
 .\.venv\Scripts\python.exe examples/stage03_handoff.py --case normal
 .\.venv\Scripts\python.exe examples/stage03_handoff.py --case review
 .\.venv\Scripts\python.exe examples/stage03_handoff.py --case disabled
 ```
 
 The examples use fixed model replies with actual module functions. They are deterministic interface checks, rather than authenticated online analysis.
+
+UTF-8 mode avoids the default GBK decoding used by some Windows installations.
+The test temporary directory must be writable and outside the user profile,
+because an existing cache-isolation assertion rejects paths beneath that profile.
 
 ## 5 Start an analysis
 

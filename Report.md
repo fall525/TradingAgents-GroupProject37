@@ -56,9 +56,11 @@ We used a machine-readable requirements registry
 entry follows the course's Appendix M catalogue: official ID prefixes
 (`REQ-FR-*`, `REQ-INV-*`, `ARCH-EA-*`, `REQ-COST-*`, `REQ-GOV-*`), a fit
 criterion of the form **metric + threshold + verification**, a MoSCoW priority,
-an explicit `depends_on` list and an explicit trade-off. The registry currently
-contains 24 requirements: 10 functional, 1 cost, 8 invariant, 2 architectural
-constraint and 3 governance entries.
+an explicit `depends_on` list and an explicit trade-off. The original Stage 1
+registry contains 24 requirements: 10 functional, 1 cost, 8 invariant,
+2 architectural constraint and 3 governance entries. The shared registry now
+retains those entries and appends 18 Stage 3 requirements, for 42 in total.
+Appendix A retains the Stage 1 counts.
 
 The requirements were not written once and frozen. A structured audit against
 the design report, the team's Stage 2–5 documents and the Appendix M review
@@ -113,11 +115,13 @@ cached local `ruff check .` can mask issues; the team now uses
 
 Verification has three tiers:
 
-- **Structural**: `ruff --no-cache`, `pip check`, `compileall`, the
+- **Structural**: `ruff check --no-cache .`, `pip check`, `compileall`, the
   export-surface gate and the permission/frozen-path gate.
-- **Regression**: `python -m pytest test/offline` (1715 tests). The only local
-  failures are the three known macOS-only `test_cache_writes` cases caused by
-  the missing `errno.EDEADLOCK` (DEBT-001); Linux CI is unaffected.
+- **Regression**: the complete offline suite. The historical Stage 1 snapshot
+  recorded 1715 passed and three known macOS-only `test_cache_writes` failures
+  caused by the missing `errno.EDEADLOCK` (DEBT-001). Current integrated-source
+  results, interpreter versions and platform qualifications are recorded
+  separately in `docs/stage03/governance/delivery-manifest.json`.
 - **Behavioural**: fixed-sample positive/negative tests for every requirement
   and invariant, including a full offline scripted graph run that asserts four
   quality envelopes and four persisted quality files.
@@ -140,7 +144,7 @@ setting.
 
 ### 4.1 Requirement volatility and ambiguity
 
-- 24 requirements are verified; the cost requirement is REQ-COST-001 (send-time compaction).
+- The 24 Stage 1 requirements retain their verified registry status; the Stage 1 cost requirement is REQ-COST-001 (send-time compaction). The 18 appended Stage 3 requirements have their own implementation and verification references.
 - The audit split one ambiguous requirement (D-1) into recording and
   classification, and removed D-5 after evidence showed the observed stall was a
   provider issue rather than a code defect.
@@ -234,9 +238,14 @@ incomplete until those accounts are supplied by the team.
 | Governance (`REQ-GOV-*`) | 3 |
 | **Total** | **24** |
 
-## Appendix B — Verification snapshot
+## Appendix B — Historical Stage 1 verification snapshot
 
 - `ruff check --no-cache .`: pass
 - `python -m pytest test/offline`: 1715 passed; 3 known macOS-only failures
-- D7 gate scripts: schema (24 requirements), exports, test approval, semantic
-  gate, AI-use log, permissions — all pass locally
+- D7 gate scripts at that baseline: schema (24 requirements), exports, test
+  approval, semantic gate, AI-use log and permissions passed locally.
+
+These retained results describe the Stage 1 baseline. They do not establish
+acceptance of the current integrated branch. Current run records and the
+actual pull-request checks must be read separately, including the outstanding
+course-session and source-owner review requirements described in section 6.

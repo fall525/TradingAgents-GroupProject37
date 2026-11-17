@@ -23,3 +23,37 @@ The Stage 3 bridge returns simulated approval. The Stage 4 entry can also apply 
 ## Disposition
 
 The shared use-record checker retains the original fixed agent, model and session rules. Existing log entries remain unchanged, and Stage 3 records are appended. Genuine required session evidence must accompany the contribution. The functional PR targets master and is created ready for review with automatic merge disabled. The existing Python checks and blocking gates job must run on the current commit, followed by source-owner review. The functional PR changes neither CI workflows nor governance checkers. The course delivery checklist assigns the team submission artifacts.
+
+## Current branch preflight on 18 November 2026
+
+The technical review compared commit `2d3f538e5a3d454ba9fb3db4ac4a8e1f55099db6`
+with master `c98c015839371f4fe28c2e1085d6abe52c7306da`. It covered the
+Stage 3 modules, shared runtime changes, tests, configuration and submitted
+documents. No new runtime regression was confirmed. The original requirement
+registry and shared use-log bytes remain unchanged prefixes, followed by the
+Stage 3 additions.
+
+A fresh isolated Python 3.14.8 environment passed dependency consistency and
+the complete offline suite with both the declared development dependencies
+and `requirements-py314.lock`: 2643 passed and 4 platform skips in each run.
+The Windows runs enabled UTF-8 and used a temporary directory outside the
+user profile. The main Word report was exported read-only through Word;
+all 13 pages were visually checked, and its normalized visible text matches
+the Markdown report. These local results do not establish a current Python
+3.13 CI pass or completed human review.
+
+The review reproduced two inherited Stage 4 issues on both this commit and
+the current master. They require source-owner decisions outside this Stage 3
+documentation correction:
+
+| Area | Reproduced behavior | Required follow-up |
+| --- | --- | --- |
+| Initial local account application | An approval for 22 shares can be applied to a substituted same-identity numerical snapshot for which fresh approval permits 14. | Bind initial application to the full numerical snapshot and review the affected Stage 4 contract. |
+| Concentration limit precision | A Decimal limit slightly below 0.01 can approve one share with an actual portfolio weight of 0.01. | Review precision and conservative rounding at the concentration boundary. |
+
+The PR's current remote CI fails the unchanged usage-record gate because
+the verified cleanup session used `personal-deepseek/deepseek-v4-flash`, while
+the course requires `cityu/CS5351/DeepSeek-V4-Flash`. Required CityU evidence
+and source-owner approval remain pending. An assumed provider or a renamed
+record cannot establish that evidence. The technical and document corrections
+do not clear this requirement or authorize merging the PR.

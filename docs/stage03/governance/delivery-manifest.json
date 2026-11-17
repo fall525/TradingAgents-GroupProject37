@@ -709,7 +709,7 @@
     }
   ],
   "validation": {
-    "environment": "fresh_local_source_recheck",
+    "environment": "historical_pre_merge_source_snapshot",
     "python313": {
       "version": "3.13.5",
       "tests_passed": 2559,
@@ -785,7 +785,7 @@
       "exit_code": 0
     },
     "central_requirements": 42,
-    "current_tree_remote_ci": "not_verified",
+    "current_tree_remote_ci": "failed_required_cityu_model_identifier_on_2d3f538",
     "local_committed_comparison_checks": [
       {
         "name": "check_ai_use_log.py",
@@ -828,7 +828,8 @@
       },
       "independent_original_code_negative_control": "confirmed both duplicate and distinct request races",
       "current_full_suite": "included in both complete offline runs"
-    }
+    },
+    "evidence_scope": "Retained validation from the supplied pre-merge source. The Python 3.13.5 and 3.14.10 results below are historical evidence, not fresh checks of the current Git branch. Current checks and their limits are recorded in current_preflight."
   },
   "documents": {
     "visible_text_match": true,
@@ -876,10 +877,10 @@
       "docs/stage03/Stage03_Validation_EN.md": "6f4b37e353479c11bd58b7122c5d81e285a804e809d07f06fb94d770034febac",
       "docs/stage03/End_to_End_Review_EN.md": "e63c54153730b2b83b4f733050e0c65c56b9d37b7f3f1a3d2628392804bc852d",
       "docs/stage03/governance/course-delivery-status.md": "39231c3bb5db52c71a743ca275b4406a1bddefe1bfa3e4d79eded873f24c21d5",
-      "docs/stage03/governance/review-memo.md": "391918810cfd75d3d9c4f8eeb2fca6d1d512df2195dafea9efd6fe4ac7f149d7",
+      "docs/stage03/governance/review-memo.md": "569d165243e93344760cd6fbe1aa7752419c2f389dc5ba9b1698d2b705278c75",
       "docs/stage03/stage3-trader-risk-design-report.md": "50ac60e1cddd2d1835ec6fd04454e482aeeab6eac735879751de2c0d1237d87e",
       "docs/stage03/Stage03_Group37_EN.docx": "089b0342ce50c0682f59fd8f4769533467426245415ddb88339e88ef596b31e3",
-      "docs/stage03/Stage03_Startup_EN.md": "5144b51b35442432820bd7358f58efa51daa91827921a057e5b56cc4fd718b97"
+      "docs/stage03/Stage03_Startup_EN.md": "11de0bb2981276885a603c6bbf164eb15b77d0b7deb10cd047641f40f0296ca0"
     },
     "main_markdown_sha256": "e132da51ee9d9692097649ae0fd539814220a30383f184fa873d68c1c4aae0c9",
     "main_word_sha256": "089b0342ce50c0682f59fd8f4769533467426245415ddb88339e88ef596b31e3",
@@ -898,7 +899,36 @@
       "functional_pr_changes_ci_or_governance_checkers": false,
       "required_session_evidence": "Genuine designated-tool session remains required under unchanged fixed rules"
     },
-    "old_draft_or_policy_proposal_scan": "passed"
+    "old_draft_or_policy_proposal_scan": "passed",
+    "current_read_only_review": {
+      "date": "2026-11-18",
+      "source_docx_unchanged": true,
+      "renderer": "Microsoft Word read-only PDF export; bundled pypdfium2 page rasterization",
+      "packaged_renderer_limit": "render_docx.py could not render because soffice.exe was unavailable; Word export was used after diagnosis",
+      "rendered_pages": 13,
+      "all_pages_visually_reviewed": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "body_paragraphs": 94,
+      "body_tables": 14,
+      "word_text_parts": 484,
+      "markdown_word_tokens": 5411,
+      "normalized_visible_text_match": true,
+      "tracked_revisions": 0,
+      "visual_result": "No clipping, overlap, unreadable glyphs or broken table layout observed"
+    }
   },
   "runtime_comparison": {
     "six_core_stage3_modules": "unchanged_from_preceding_reviewed_delivery",
@@ -949,8 +979,8 @@
     "Dockerfile": "c7a5ae4aa978dde81aa0629981c08f3a5692a17581886c0477b890767d9896ba",
     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "Prompt.md": "4f3def9e6810a4f8a52a6c7109c5a37334e239c9032a748b253f0b1f502fbbad",
-    "README.md": "75f7aa87d09595028ac3a437dab562f7cf94ee2ccbce119f99248c2da09515d0",
-    "Report.md": "8d35814c117e84989f562dd207dc2e38e529ef368a391f8f62e59f891b67e6b3",
+    "README.md": "22b9a0e88589fa58b320c129b4b481d819a04975ccdf5872e79f68f049193684",
+    "Report.md": "05ae5040cc025e4182da9ad1c32fdbaf4769d01622d7ffc83de2c1c40a5977e7",
     "architecture-blueprint.md": "d61917d7064cc8412c5a08064dd70c0c8dc830166c0b5fd40e5d30abf5900f4a",
     "archive/upstream/CHANGELOG.md": "a30f79871490823795332a8563aa356f722459089a8516200f4a86188df38a13",
     "archive/upstream/assets/TauricResearch.png": "43832f43a5a3ad75b0d94a9315c85c59183f75dd1af19182e9f42f8f8ad1d85a",
@@ -1003,20 +1033,20 @@
     "docs/stage03/Stage03_Interface_Checklist_EN.md": "ee923a1836c5fe257a5449d7d9306e43b6b95a54ff3f1dc2d38188e122db16e1",
     "docs/stage03/Stage03_Push_Guide_EN.md": "de584617256b7d782b13002943d05fab182bfd210863797616f2e9491f5f4e8d",
     "docs/stage03/Stage03_Stage04_Interface_EN.md": "bbf36779448d204956a41b944bb47e75f2289cc3ed9c8a6fa4136e7c165cbe42",
-    "docs/stage03/Stage03_Startup_EN.md": "5144b51b35442432820bd7358f58efa51daa91827921a057e5b56cc4fd718b97",
+    "docs/stage03/Stage03_Startup_EN.md": "11de0bb2981276885a603c6bbf164eb15b77d0b7deb10cd047641f40f0296ca0",
     "docs/stage03/Stage03_Validation_EN.md": "6f4b37e353479c11bd58b7122c5d81e285a804e809d07f06fb94d770034febac",
     "docs/stage03/governance/adr-stage3.md": "84edf78ce671264e2a05b738efef5ef8a1d0d98acd8c2712dfe1747c82c5f2bf",
     "docs/stage03/governance/ai-use-log.yaml": "7d329122e93388fce485afcb75d55e90216dec314e67238d64130d1c49480a70",
     "docs/stage03/governance/architecture-blueprint.md": "63ab14291ddd58db058a0261291b0dc8b0f080bd284b8f8dac8cb0a7f500c8c2",
     "docs/stage03/governance/course-delivery-status.md": "39231c3bb5db52c71a743ca275b4406a1bddefe1bfa3e4d79eded873f24c21d5",
     "docs/stage03/governance/evaluation-table.md": "9ea30cbc6c8800f217f6797c95d33aec82a001cb547e4c14a082bd98354ac726",
-    "docs/stage03/governance/file-manifest.json": "17f581eebc3910f11a9c37220639231d52fbcbf1e795c66888537644bd319e28",
+    "docs/stage03/governance/file-manifest.json": "a6e9b9be6b9652588106d3f22e358fd4eebdd062e4dff8a3bd3f7fde6a67cf60",
     "docs/stage03/governance/invariants.md": "3b4578c420908c6a9a2356007f9a8eb999692d42d94b1084e7b3b1c6278a2726",
     "docs/stage03/governance/memory-design.md": "e5515082fa0b0cf1d3097ee2d859bd1261152c78391cdcec66c10d59df8fcf2e",
-    "docs/stage03/governance/permission-model.md": "e6884f507050b115a00a9858787c0e3adde8545bda8346bd8b22590b67218734",
+    "docs/stage03/governance/permission-model.md": "1e80feed9638913350907ee9fe21fd530c59df620a472b96da78c312cfa1a998",
     "docs/stage03/governance/req-schema.json": "334568697ecefb2593c7d9aa820f09b631dfad52a5200b7f3d7bd89daa9c9e12",
     "docs/stage03/governance/requirements.yaml": "c64dab9897837ff2783029e0e4c4c0fdb83eba9230b01957d5418d30a22d1a38",
-    "docs/stage03/governance/review-memo.md": "391918810cfd75d3d9c4f8eeb2fca6d1d512df2195dafea9efd6fe4ac7f149d7",
+    "docs/stage03/governance/review-memo.md": "569d165243e93344760cd6fbe1aa7752419c2f389dc5ba9b1698d2b705278c75",
     "docs/stage03/governance/runtime-policy-catalog.md": "c552b9cf371a1a6051f0df82f3652ee169ffb7ed3376bd0a6daa904327b19393",
     "docs/stage03/governance/trace-matrix.md": "77ef519f87b879eb40456c92e6253da96721e1b27d68541d78d4b8c6d5222b4b",
     "docs/stage03/stage3-trader-risk-design-report.md": "50ac60e1cddd2d1835ec6fd04454e482aeeab6eac735879751de2c0d1237d87e",
@@ -1379,7 +1409,8 @@
         "status": "passes_with_retained_opencode_entries",
         "history_coverage_verified": false
       }
-    }
+    },
+    "evidence_context": "Historical cleanup-session record. Its no-.git limitation and earlier counts describe that session, not this current repository checkout. See current_preflight for the current Git comparison and validation."
   },
   "merge_resolution": {
     "date": "2026-11-17",
@@ -1518,5 +1549,104 @@
     "current_ci_gate_policy": "Fixed CityU identifier; actual personal-provider identifier is not accepted",
     "cityu_provider_configuration_check": "opencode models cityu returned Provider not found: cityu",
     "human_review": "pending"
+  },
+  "current_preflight": {
+    "date": "2026-11-18",
+    "reviewed_branch": "dev/zhuohongcun",
+    "reviewed_source_commit": "2d3f538e5a3d454ba9fb3db4ac4a8e1f55099db6",
+    "comparison_base": "c98c015839371f4fe28c2e1085d6abe52c7306da",
+    "runtime_source_matches_reviewed_commit": true,
+    "documentation_corrections": "Prepared locally; current source tests do not establish remote CI acceptance of a new commit",
+    "environment": {
+      "python": "3.14.8",
+      "platform": "Windows",
+      "isolated": true,
+      "include_system_site_packages": false
+    },
+    "offline_runs": [
+      {
+        "dependencies": "fresh python -m pip install -e \".[dev]\"",
+        "command": "python -X utf8 -m pytest test/offline",
+        "command_scope": "Core suite invocation; reporting and cache flags omitted",
+        "exit_code": 0,
+        "passed": 2643,
+        "skipped": 4,
+        "warnings": 21,
+        "subtests_passed": 108,
+        "dependency_consistency_exit_code": 0
+      },
+      {
+        "dependencies": "requirements-py314.lock installed into the same isolated environment after the declared-development-dependency run",
+        "command": "python -X utf8 -m pytest test/offline",
+        "exit_code": 0,
+        "passed": 2643,
+        "skipped": 4,
+        "warnings": 21,
+        "dependency_consistency_exit_code": 0
+      }
+    ],
+    "windows_process_environment": "UTF-8 mode enabled; TEMP and TMP set below SystemRoot/Temp, outside the user profile",
+    "default_encoding_probe": {
+      "command": "python -m pytest test/offline",
+      "exit_code": 1,
+      "phase": "collection",
+      "reason": "Default GBK decoding of UTF-8 source in test_stage3_shared_config.py; documented UTF-8 invocation passes"
+    },
+    "python313_current_full_suite": "Not run locally; no usable local interpreter. Current Python 3.13 remote job stops at the usage-record gate before tests.",
+    "local_checks": {
+      "ruff_check_no_cache": 0,
+      "pip_check": 0,
+      "compileall_src_scripts": 0,
+      "export_surface": 0,
+      "requirements_schema_42": 0,
+      "stage3_registry_18": 0,
+      "test_approval_against_master": 0,
+      "semantic_gate_against_master": 0,
+      "permission_gate_against_master": 0,
+      "cli_help": 0,
+      "ai_use_log_against_master": 1
+    },
+    "append_only_baseline_bytes": {
+      "requirements": true,
+      "shared_ai_use_log": true,
+      "trace_matrix": true,
+      "structural_constraints": true
+    },
+    "declared_pr_paths": {
+      "count": 129,
+      "matches_current_diff_against_master": true,
+      "report_included": true,
+      "unchanged_master_reliability_test_excluded": true
+    },
+    "inherited_stage4_findings": [
+      {
+        "area": "initial account application",
+        "reproduced_on_reviewed_commit_and_master": true,
+        "result": "Same-identity numerical snapshot substitution accepts stale 22-share approval where fresh approval permits 14",
+        "disposition": "Source-owner review pending; no Stage 4 change in this documentation correction"
+      },
+      {
+        "area": "concentration limit precision",
+        "reproduced_on_reviewed_commit_and_master": true,
+        "result": "One share approved with weight 0.01 above Decimal cap 0.009999999999999999999999999999999",
+        "disposition": "Source-owner review pending; no Stage 4 change in this documentation correction"
+      }
+    ],
+    "remote_ci": {
+      "run": "https://github.com/fall525/TradingAgents-GroupProject37/actions/runs/44119011009",
+      "head_commit": "2d3f538e5a3d454ba9fb3db4ac4a8e1f55099db6",
+      "conclusion": "failure",
+      "failed_step": "AI-use log gate",
+      "reason": "AIU-2026-11-17-S3-001 actual model identifier differs from required cityu/CS5351/DeepSeek-V4-Flash",
+      "subsequent_steps": "Permission gate, offline tests and CLI skipped"
+    },
+    "required_cityu_session_evidence": "Unavailable; user confirmed CityU provider is required and reported no access. No assumed or renamed provider record is claimed.",
+    "gate_policy_changed": false,
+    "source_owner_review": "pending",
+    "submission_status": "blocked_missing_required_cityu_evidence",
+    "all_required_checks_passed": false,
+    "pull_request": "https://github.com/fall525/TradingAgents-GroupProject37/pull/21",
+    "auto_merge_enabled": false,
+    "master_merge_authorized": false
   }
 }
