@@ -778,3 +778,38 @@ def test_uncertain_claims_excluded_from_accepted():
     assert "RSI 58 and revenue fell" not in accepted_texts
     assert any(r["reason"] == "fact_conflict" for r in result["rejected"])
     assert [c["text"] for c in result["unresolved"]] == ["RSI 58 and revenue fell"]
+
+
+@pytest.mark.unit
+def test_ambiguous_claim_date_is_unverifiable_even_when_value_matches():
+    """A claim with two competing dates is unverifiable though the value matches.
+
+    "2026-01-05 RSI 58 on 2026-01-12" cannot pin the RSI to one date; the cited
+    report confirms "RSI 58" but the claim must still be unverifiable and kept
+    out of accepted evidence.
+    """
+    report = {"market_report": "The RSI was 58 on strong volume."}
+    ref = {
+        "id": "market_report:0-30",
+        "report": "market_report",
+        "char_span": [0, len(report["market_report"])],
+        "date": None,
+        "supporting": False,
+    }
+    resolved = [resolve_evidence(ref, report)]
+    claim = "2026-01-05 RSI 58 on 2026-01-12"
+    verdict = check_fact(claim, resolved, trade_date="2026-01-09")
+    assert verdict["verdict"] == "unverifiable"
+    assert verdict["reason"] == "ambiguous_date"
+
+    # It also stays out of accepted evidence when routed through the parser.
+    result = parse_opening_claims(
+        {"text": claim, "kind": "fact", "priority": "high",
+         "evidence_ids": ["market_report:0-30"]},
+        [dict(ref)],
+        analyst="bull",
+        reports=report,
+        trade_date="2026-01-09",
+    )
+    assert result["accepted"] == []
+    assert [c["text"] for c in result["unresolved"]] == [claim]

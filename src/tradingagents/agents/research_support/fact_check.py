@@ -381,6 +381,12 @@ def check_fact(claim_text: str, resolved: Sequence[Mapping], *, trade_date: str 
     if any(_is_future(d, trade_date) for d in claim_dates):
         return {"verdict": "conflict", "reason": "future_date"}
 
+    # A claim whose own date cannot be pinned to one observation (e.g. two
+    # competing markers) must not match evidence or count as consistent, even
+    # when its numeric value matches. It stays unverifiable and out of accepted.
+    if any(o.get("ambiguous_date") for o in claim_obs):
+        return {"verdict": "unverifiable", "reason": "ambiguous_date"}
+
     # Gather every span observation; future-dated ones are kept for reason
     # reporting but excluded from matching.
     all_span_obs: list[dict] = []
