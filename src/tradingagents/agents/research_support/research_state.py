@@ -1,0 +1,267 @@
+"""S2-B-1 shared research brief for the serial Bull -> Bear researchers.
+
+The Bull researcher builds one snapshot on its first turn, stores it whole in
+``state["research_state"]``, and the Bear reads that same snapshot. Because the
+two run serially, ``research_state`` uses LangGraph's default whole-value update
+(no reducer).
+
+The snapshot is deterministic and model-free:
+
+- ``schema_version`` (initial ``"1"``), ``snapshot_id`` (a SHA-256 of the ticker,
+  trade date and the original report contents in the canonical analyst order,
+  so it stays the same across debate phases), ``phase`` and ``shared_brief``;
+- ``evidence_refs``: one entry per eligible report, each naming its source
+  report and a half-open ``[start, end)`` Python character span into the
+  original report, with a deterministically selected literal excerpt and a
+  per-excerpt ``date`` (explicitly ``None`` when unknown).
+
+Eligibility: a report the shared evaluator classifies ``excluded`` or
+``unverified`` (a report-level error, a missing report, or unreadable quality
+metadata — read here from the original ``analyst_quality`` channel) is dropped.
+The date rule is applied per source passage: a passage carrying an explicit date
+after ``trade_date`` is filtered out *before* excerpt selection, so a past
+passage in the same report (or the same excerpt window) survives. Unknown dates
+are kept and recorded as ``None``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Mapping
+
+from tradingagents.agents.research_support.quality import evaluate_analyst_quality
+
+CANONICAL_REPORTS = (
+    ("market", "market_report"),
+    ("sentiment", "sentiment_report"),
+    ("news", "news_report"),
+    ("fundamentals", "fundamentals_report"),
+)
+
+RESEARCH_SCHEMA_VERSION = "1"
+
+# One leading literal excerpt per report keeps the brief compact and stable.
+_EXCERPT_MIN_CHARS = 120
+_EXCERPT_MAX_CHARS = 400
+_DATE_RE = re.compile(r"\(\s*(\d{4})-(\d{2})-(\d{2})\s*\)")
+_BOUNDARY_RE = re.compile(r"[.!?](?:\s|$)")
+_FIELD_SEP = "\x1f"
+
+
+def compute_snapshot_id(ticker: str, trade_date: str, reports: Mapping) -> str:
+    """SHA-256 over ticker + trade date + original report contents (fixed order)."""
+    parts = [str(ticker), str(trade_date)]
+    for _analyst, report_key in CANONICAL_REPORTS:
+        text = reports.get(report_key)
+        parts.append(text if isinstance(text, str) else "")
+    return hashlib.sha256(_FIELD_SEP.join(parts).encode()).hexdigest()
+
+
+def _passage_spans(text: str) -> list[tuple[int, int]]:
+    """Split ``text`` into half-open ``[start, end)`` passages at sentence ends.
+
+    A passage runs from one sentence boundary to the next, so an explicit date
+    marker it carries applies only to that passage, not the whole report.
+    """
+    spans = []
+    start = 0
+    for match in _BOUNDARY_RE.finditer(text):
+        end = match.end()
+        spans.append((start, end))
+        start = end
+    if start < len(text):
+        spans.append((start, len(text)))
+    return spans
+
+
+def _passage_date(passage: str) -> str | None:
+    """The passage's explicit date (``YYYY-MM-DD``) from a marker, or None."""
+    match = _DATE_RE.search(passage)
+    if not match:
+        return None
+    return f"{match.group(1)}-{match.group(2)}-{match.group(3)}"
+
+
+def _future_spans(report: str, trade_date: str) -> list[tuple[int, int]]:
+    """Half-open spans of passages explicitly dated after ``trade_date``."""
+    spans = []
+    if not isinstance(report, str) or not report:
+        return spans
+    for start, end in _passage_spans(report):
+        date = _passage_date(report[start:end])
+        if date is not None and date > str(trade_date):
+            spans.append((start, end))
+    return spans
+
+
+def filter_future_passages(report: str, trade_date: str) -> str:
+    """Return ``report`` with future-dated passages masked, length preserved.
+
+    Each passage explicitly dated after ``trade_date`` is replaced by spaces of
+    the same length, so every surviving character keeps its original index and
+    the masked text cannot re-enter a prompt.
+    """
+    if not isinstance(report, str) or not report:
+        return report
+    chars = list(report)
+    for start, end in _future_spans(report, trade_date):
+        for i in range(start, end):
+            if chars[i] != "\n":
+                chars[i] = " "
+    return "".join(chars)
+
+
+def _eligible_reports(reports: Mapping, quality: Mapping) -> set[str]:
+    """Report keys whose report the shared evaluator treats as material.
+
+    Only ``evidence`` and ``supporting`` decisions are eligible; ``excluded``
+    and ``unverified`` are not supplied as material (REQ-FR-004, REQ-INV-007).
+    """
+    results = evaluate_analyst_quality(quality, reports)
+    return {
+        f"{entry['analyst']}_report"
+        for entry in results
+        if entry["decision"] in {"evidence", "supporting"}
+    }
+
+
+def _eligible_run(report: str, future_spans: list[tuple[int, int]]) -> tuple[int, int]:
+    """The first maximal run of text not covered by a filtered passage.
+
+    A run ends where the next future-dated passage begins, so an excerpt chosen
+    inside the run never straddles a filtered passage: its literal
+    ``original[start:end]`` slice cannot contain the future text.
+    """
+    start = len(report) - len(report.lstrip())
+    end = len(report)
+    for span_start, _span_end in future_spans:
+        if span_start >= start:
+            end = span_start
+            break
+    if end <= start:
+        return 0, 0
+    return start, end
+
+
+def _select_excerpt(
+    report: str, run_start: int, run_end: int
+) -> tuple[int, int, str]:
+    """Deterministically pick a literal excerpt from an eligible run.
+
+    ``report`` is the original. The span is half-open ``[start, end)`` into the
+    original and ``excerpt`` is its literal slice (no character fabricated).
+    Whole sentences are preferred up to ``_EXCERPT_MIN_CHARS``.
+    """
+    if run_end <= run_start:
+        return 0, 0, ""
+    run = report[run_start:run_end]
+    end = 0
+    for match in _BOUNDARY_RE.finditer(run):
+        end = run_start + match.end()
+        if end - run_start >= _EXCERPT_MIN_CHARS:
+            break
+    if end == 0 or end - run_start < _EXCERPT_MIN_CHARS:
+        end = min(run_end, run_start + _EXCERPT_MIN_CHARS)
+    end = min(end, run_start + _EXCERPT_MAX_CHARS, run_end)
+    excerpt = report[run_start:end].rstrip()
+    return run_start, run_start + len(excerpt), excerpt
+
+
+def _excerpt_date(report: str, start: int, end: int) -> str | None:
+    """The explicit date of the excerpt's first passage, or None when unknown."""
+    if start >= end:
+        return None
+    first_passage_end = end
+    for boundary in _BOUNDARY_RE.finditer(report, start, end):
+        first_passage_end = boundary.end()
+        break
+    return _passage_date(report[start:first_passage_end])
+
+
+def build_evidence_refs(reports: Mapping, quality: Mapping, trade_date: str) -> list[dict]:
+    """Deterministic, quality- and passage-date-filtered evidence references.
+
+    The date rule runs per passage before excerpt selection: future-dated
+    passages are masked out so they can never enter an excerpt, while a past
+    passage in the same report or window is kept. Spans index the original
+    report and ``excerpt`` is its literal slice.
+    """
+    eligible = _eligible_reports(reports, quality)
+    refs = []
+    for _analyst, report_key in CANONICAL_REPORTS:
+        if report_key not in eligible:
+            continue
+        original = reports.get(report_key)
+        if not isinstance(original, str):
+            continue
+        future_spans = _future_spans(original, trade_date)
+        run_start, run_end = _eligible_run(original, future_spans)
+        start, end, excerpt = _select_excerpt(original, run_start, run_end)
+        if not excerpt.strip():
+            continue
+        date = _excerpt_date(original, start, end)
+        refs.append(
+            {
+                "id": f"{report_key}:{start}-{end}",
+                "report": report_key,
+                "char_span": [start, end],
+                "excerpt": excerpt,
+                "date": date,
+            }
+        )
+    return refs
+
+
+def report_material_text(report: str, trade_date: str) -> str:
+    """The report with future-dated passages masked out, length preserved.
+
+    The researchers use this for their report sections, so a filtered passage
+    can never re-enter through the report text even if the shared brief omits it.
+    """
+    return filter_future_passages(report, trade_date)
+
+
+
+def render_shared_brief(brief: Mapping) -> str:
+    """Render the brief block embedded identically in both researcher prompts."""
+    refs = brief.get("evidence_refs", [])
+    lines = [
+        "Shared research brief",
+        f"ticker: {brief.get('ticker')} | trade date: {brief.get('trade_date')}",
+        "",
+    ]
+    if not refs:
+        lines.append("(no eligible evidence references for this run)")
+    for ref in refs:
+        date = ref["date"] if ref["date"] is not None else "unknown"
+        lines.append(
+            f"- [{ref['report']}] chars [{ref['char_span'][0]}, {ref['char_span'][1]}) "
+            f"date={date}: {ref['excerpt']}"
+        )
+    return "\n".join(lines)
+
+
+def build_research_state(state: Mapping, phase: str = "opening") -> dict:
+    """Build the full ``research_state`` snapshot from the run state.
+
+    Reads ``analyst_quality`` (the original Stage 1 channel) read-only.
+    """
+    ticker = str(state.get("company_of_interest", ""))
+    trade_date = str(state.get("trade_date", ""))
+    reports = {report_key: state.get(report_key, "") for _a, report_key in CANONICAL_REPORTS}
+    quality = state.get("analyst_quality")
+
+    evidence_refs = build_evidence_refs(reports, quality, trade_date)
+    brief = {
+        "ticker": ticker,
+        "trade_date": trade_date,
+        "evidence_refs": evidence_refs,
+    }
+    return {
+        "schema_version": RESEARCH_SCHEMA_VERSION,
+        "snapshot_id": compute_snapshot_id(ticker, trade_date, reports),
+        "phase": phase,
+        "shared_brief": {**brief, "rendered": render_shared_brief(brief)},
+        "evidence_refs": evidence_refs,
+    }

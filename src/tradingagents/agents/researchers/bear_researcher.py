@@ -8,6 +8,10 @@ from tradingagents.agents.research_support.quality import (
     evaluate_analyst_quality,
     render_report_material,
 )
+from tradingagents.agents.research_support.research_state import (
+    render_shared_brief,
+    report_material_text,
+)
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
 
@@ -17,17 +21,17 @@ def _report_material(state) -> dict:
 
     Enhanced mode only. Reads ``analyst_quality`` read-only; a report-level
     error, a missing/empty report, or absent quality metadata is not supplied
-    as directional evidence.
+    as directional evidence. Each report's future-dated passages are masked
+    out (S2-B-1) so a filtered passage cannot re-enter through this section.
     """
-    results = evaluate_analyst_quality(
-        state.get("analyst_quality"),
-        {
-            "market_report": state.get("market_report", ""),
-            "sentiment_report": state.get("sentiment_report", ""),
-            "news_report": state.get("news_report", ""),
-            "fundamentals_report": state.get("fundamentals_report", ""),
-        },
-    )
+    trade_date = state.get("trade_date", "")
+    reports = {
+        "market_report": report_material_text(state.get("market_report", ""), trade_date),
+        "sentiment_report": report_material_text(state.get("sentiment_report", ""), trade_date),
+        "news_report": report_material_text(state.get("news_report", ""), trade_date),
+        "fundamentals_report": report_material_text(state.get("fundamentals_report", ""), trade_date),
+    }
+    results = evaluate_analyst_quality(state.get("analyst_quality"), reports)
     return render_report_material(results)
 
 
@@ -89,6 +93,10 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
             quality_block = render_quality_summary(state)
             if quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
+            research_state = state.get("research_state")
+            if research_state:
+                shared_brief = render_shared_brief(research_state["shared_brief"])
+                prompt = f"{prompt}\n\n{shared_brief}"
 
         response = llm.invoke(prompt)
 
