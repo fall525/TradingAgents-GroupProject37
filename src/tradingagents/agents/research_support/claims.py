@@ -385,13 +385,12 @@ def parse_opening_claims(
         # ``max_new_claims_per_turn`` and cannot push a later unique claim over
         # the budget.
         duplicate_of = None
+        key = None
         if is_accepted:
             key = _duplicate_key(record)
             original = accepted_by_key.get(key)
             if original is not None:
                 duplicate_of = original["id"]
-            else:
-                accepted_by_key[key] = record
 
         # S2-S-2: only claims that are new (retained, non-duplicate) count
         # against the per-turn budget. Once the budget is spent, further new
@@ -402,6 +401,11 @@ def parse_opening_claims(
                 rejected.append(_over_budget(index, claim.text))
                 continue
             new_claims += 1
+            # Only register a claim as an original after it is confirmed not to
+            # be a duplicate AND passes the budget check, so a later matching
+            # claim can never point ``duplicate_of`` at a rejected claim.
+            if is_accepted:
+                accepted_by_key[key] = record
 
         if is_discussion:
             discussion.append(record)

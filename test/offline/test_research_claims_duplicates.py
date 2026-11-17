@@ -220,3 +220,36 @@ def test_duplicate_does_not_consume_budget_and_keeps_later_unique_claim():
     assert result["rejected"] == []
     assert b["text"] == "Volume expands"
 
+
+def test_budget_rejected_claim_is_not_registered_as_duplicate_origin():
+    """A claim rejected as over budget must not become a duplicate origin.
+
+    With max_new_claims_per_turn=1: A is accepted, B is rejected as
+    over_claim_budget, and a normalized duplicate of B must also be rejected as
+    over_claim_budget -- never accepted, and never pointing duplicate_of at the
+    rejected B.
+    """
+    result = parse_opening_claims(
+        [
+            _claim("Trend holds", [MARKET_ID]),
+            _claim("Volume expands", [OTHER_ID]),
+            _claim("volume expands", [OTHER_ID]),
+        ],
+        [
+            {"id": MARKET_ID, "report": "market_report"},
+            {"id": OTHER_ID, "report": "market_report"},
+        ],
+        analyst="bull",
+        max_new_claims_per_turn=1,
+    )
+
+    accepted = result["accepted"]
+    assert [c["text"] for c in accepted] == ["Trend holds"]
+
+    rejected = result["rejected"]
+    assert [r["text"] for r in rejected] == ["Volume expands", "volume expands"]
+    assert all(r["reason"] == "over_claim_budget" for r in rejected)
+    # B was never accepted, so no accepted claim references it.
+    assert all("duplicate_of" not in c for c in accepted)
+
+
