@@ -59,19 +59,25 @@ def compute_snapshot_id(ticker: str, trade_date: str, reports: Mapping) -> str:
 
 
 def _passage_spans(text: str) -> list[tuple[int, int]]:
-    """Split ``text`` into half-open ``[start, end)`` passages at sentence ends.
+    """Split ``text`` into half-open ``[start, end)`` passages.
 
-    A passage runs from one sentence boundary to the next, so an explicit date
-    marker it carries applies only to that passage, not the whole report.
+    A passage ends at a sentence boundary or just before the next explicit date
+    marker, so a marker starts a new passage even mid-sentence. That keeps the
+    date on each passage local: a second ``(YYYY-MM-DD)`` in the same sentence
+    cannot be made eligible by the first (past) marker.
     """
-    spans = []
-    start = 0
+    cuts = [0]
     for match in _BOUNDARY_RE.finditer(text):
-        end = match.end()
-        spans.append((start, end))
-        start = end
-    if start < len(text):
-        spans.append((start, len(text)))
+        cuts.append(match.end())
+    for match in _DATE_RE.finditer(text):
+        if match.start() > 0:
+            cuts.append(match.start())
+    cuts = sorted(set(cuts))
+    spans = []
+    for i, start in enumerate(cuts):
+        end = cuts[i + 1] if i + 1 < len(cuts) else len(text)
+        if end > start:
+            spans.append((start, end))
     return spans
 
 
@@ -127,21 +133,33 @@ def _eligible_reports(reports: Mapping, quality: Mapping) -> set[str]:
 
 
 def _eligible_run(report: str, future_spans: list[tuple[int, int]]) -> tuple[int, int]:
-    """The first maximal run of text not covered by a filtered passage.
+    """The first stretch of non-whitespace text not covered by a filtered passage.
 
-    A run ends where the next future-dated passage begins, so an excerpt chosen
-    inside the run never straddles a filtered passage: its literal
-    ``original[start:end]`` slice cannot contain the future text.
+    Filtered passages are skipped in original-report coordinates, so an eligible
+    span *after* an excluded passage (including one at the very start) is still
+    found; whitespace-only gaps are skipped too. A run ends where the next
+    future-dated passage begins, so an excerpt chosen inside it never straddles
+    a filtered passage and its literal ``original[start:end]`` slice cannot
+    contain the future text.
     """
-    start = len(report) - len(report.lstrip())
-    end = len(report)
-    for span_start, _span_end in future_spans:
-        if span_start >= start:
-            end = span_start
-            break
-    if end <= start:
-        return 0, 0
-    return start, end
+    pos = 0
+    for span_start, span_end in future_spans:
+        found = _first_nonblank(report, pos, span_start)
+        if found is not None:
+            return found, span_start
+        pos = max(pos, span_end)
+    found = _first_nonblank(report, pos, len(report))
+    if found is not None:
+        return found, len(report)
+    return 0, 0
+
+
+def _first_nonblank(report: str, start: int, end: int) -> int | None:
+    """Index of the first non-whitespace character in ``[start, end)``, or None."""
+    for i in range(start, end):
+        if not report[i].isspace():
+            return i
+    return None
 
 
 def _select_excerpt(

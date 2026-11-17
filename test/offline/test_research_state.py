@@ -321,6 +321,51 @@ def test_past_in_window_future_beyond_window():
     _assert_passage_in_prompts(captured, _FAR_FUTURE_MARK, present=False)
 
 
+# --- Future passage ahead of the valid one (S2-B-1 regression) --------------
+
+_FUTURE_THEN_PAST = "(2026-02-01) FUTURE_ONLY. (2026-01-05) PAST_OK."
+
+
+def _assert_past_kept_future_dropped(captured, result, report_text):
+    """PAST_OK survives in brief + both prompts; FUTURE_ONLY appears nowhere."""
+    refs = [ref for ref in result["research_state"]["evidence_refs"] if ref["report"] == "market_report"]
+    assert refs, "the valid past passage must still be represented"
+    brief_text = " ".join(ref["excerpt"] for ref in result["research_state"]["evidence_refs"])
+    assert "PAST_OK" in brief_text
+    assert "FUTURE_ONLY" not in brief_text
+    assert "FUTURE_ONLY" not in result["research_state"]["shared_brief"]["rendered"]
+    for ref in refs:
+        start, end = ref["char_span"]
+        assert report_text[start:end] == ref["excerpt"]
+    for prompt in captured:
+        assert "PAST_OK" in prompt
+        assert "FUTURE_ONLY" not in prompt
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("prefix", ["", "\n  "], ids=["as-written", "leading-whitespace"])
+def test_future_passage_before_past_keeps_past(prefix):
+    """A future passage first, then a valid past passage: keep PAST_OK."""
+    text = prefix + _FUTURE_THEN_PAST
+    captured = []
+    with run_config({"research_enabled": True}):
+        result = _compiled_debate(captured).invoke(_state_with_market(text))
+    _assert_past_kept_future_dropped(captured, result, text)
+
+
+# --- Two date markers in one sentence (S2-B-1 regression) -------------------
+
+_TWO_DATES_ONE_SENTENCE = "(2026-01-05) PAST_OK; (2026-02-01) FUTURE_ONLY."
+
+
+@pytest.mark.unit
+def test_second_date_marker_starts_a_new_passage():
+    """A later date marker in the same sentence starts a new (future) passage."""
+    captured = []
+    with run_config({"research_enabled": True}):
+        result = _compiled_debate(captured).invoke(_state_with_market(_TWO_DATES_ONE_SENTENCE))
+    _assert_past_kept_future_dropped(captured, result, _TWO_DATES_ONE_SENTENCE)
+
 
 @pytest.mark.unit
 def test_unknown_date_is_recorded_explicitly():
