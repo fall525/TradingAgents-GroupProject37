@@ -282,4 +282,24 @@ def build_research_state(state: Mapping, phase: str = "opening") -> dict:
         "phase": phase,
         "shared_brief": {**brief, "rendered": render_shared_brief(brief)},
         "evidence_refs": evidence_refs,
+        "openings": [],
     }
+
+
+def record_opening(research_state: Mapping, analyst: str, phase: str = "opening") -> dict:
+    """Return a copy of ``research_state`` with one completed opening appended.
+
+    ``openings`` records each completed opening turn in order (bull, then bear)
+    alongside the shared snapshot; the input mapping is never mutated.
+    """
+    openings = list(research_state.get("openings", []))
+    openings.append({"analyst": analyst, "phase": phase})
+    return {**research_state, "openings": openings}
+
+
+def has_opening(research_state: Mapping, analyst: str) -> bool:
+    """Whether ``analyst`` has already completed an opening in ``research_state``."""
+    return any(
+        isinstance(entry, Mapping) and entry.get("analyst") == analyst
+        for entry in research_state.get("openings", [])
+    )

@@ -10,6 +10,7 @@ from tradingagents.agents.research_support.quality import (
 )
 from tradingagents.agents.research_support.research_state import (
     build_research_state,
+    record_opening,
     render_shared_brief,
     report_material_text,
 )
@@ -119,7 +120,7 @@ Use this information to deliver a compelling bull argument, refute the bear's co
 
         result = {"investment_debate_state": new_investment_debate_state}
         if research_state is not None:
-            result["research_state"] = research_state
+            result["research_state"] = record_opening(research_state, "bull")
         return result
 
     return bull_node

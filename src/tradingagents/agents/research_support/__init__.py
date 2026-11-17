@@ -8,6 +8,8 @@ from tradingagents.agents.research_support.quality import (
 from tradingagents.agents.research_support.research_state import (
     RESEARCH_SCHEMA_VERSION,
     build_research_state,
+    has_opening,
+    record_opening,
     render_shared_brief,
     report_material_text,
 )
@@ -17,6 +19,8 @@ __all__ = [
     "build_research_state",
     "evaluate_analyst_quality",
     "evaluate_analyst_report",
+    "has_opening",
+    "record_opening",
     "render_report_material",
     "render_shared_brief",
     "report_material_text",

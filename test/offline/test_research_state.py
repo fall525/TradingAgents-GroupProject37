@@ -449,3 +449,92 @@ def test_disabled_path_does_not_require_research_state_key():
     with run_config({"research_enabled": False}):
         _compiled_debate(captured).invoke(_base_state())
     assert len(captured) == 2
+
+
+# --- Completed openings and opening independence ----------------------------
+
+_BULL_UNIQUE = "BULL_UNIQUE_MARKER_7f3a"
+_BEAR_UNIQUE = "BEAR_UNIQUE_MARKER_1c9b"
+
+
+def _evidence_refs(prompt):
+    """The evidence-reference lines of a captured prompt's shared brief, sorted."""
+    if BRIEF_HEADING not in prompt:
+        return []
+    block = prompt.split(BRIEF_HEADING, 1)[1]
+    return sorted(
+        line.strip()
+        for line in block.splitlines()
+        if line.strip().startswith("- [")
+    )
+
+
+@pytest.mark.unit
+def test_openings_are_tracked_and_recorded_in_history():
+    """Each completed turn is tracked in research_state and the audit history."""
+    captured = []
+    with run_config({"research_enabled": True}):
+        result = _compiled_debate(
+            captured, bull_text=_BULL_UNIQUE, bear_text=_BEAR_UNIQUE
+        ).invoke(_base_state())
+
+    research_state = result["research_state"]
+    openings = research_state["openings"]
+    assert [o["analyst"] for o in openings] == ["bull", "bear"]
+    assert all(o["phase"] == "opening" for o in openings)
+
+    debate = result["investment_debate_state"]
+    assert _BULL_UNIQUE in debate["history"]
+    assert _BEAR_UNIQUE in debate["history"]
+    assert _BULL_UNIQUE in debate["bull_history"]
+    assert _BEAR_UNIQUE in debate["bear_history"]
+    # One increment per completed turn: Bull then Bear.
+    assert debate["count"] == 2
+
+
+@pytest.mark.unit
+def test_bear_opening_uses_same_evidence_refs_but_not_bulls_answer():
+    """Bear's opening carries the shared evidence and none of Bull's answer."""
+    captured = []
+    with run_config({"research_enabled": True}):
+        _compiled_debate(
+            captured, bull_text=_BULL_UNIQUE, bear_text=_BEAR_UNIQUE
+        ).invoke(_base_state())
+
+    bull_prompt, bear_prompt = captured[0], captured[1]
+    assert _BULL_UNIQUE not in bear_prompt
+    assert _BULL_UNIQUE not in bear_prompt.split(BRIEF_HEADING, 1)[0]
+    # The shared evidence references are identical in both prompts.
+    assert _evidence_refs(bull_prompt)
+    assert _evidence_refs(bull_prompt) == _evidence_refs(bear_prompt)
+
+
+@pytest.mark.unit
+def test_bear_opening_excludes_bull_response_and_history():
+    """Bear's opening omits Bull's current_response and the debate history."""
+    captured = []
+    with run_config({"research_enabled": True}):
+        _compiled_debate(
+            captured, bull_text=_BULL_UNIQUE, bear_text=_BEAR_UNIQUE
+        ).invoke(_base_state())
+
+    bear_prompt = captured[1]
+    assert "Bull Analyst: " + _BULL_UNIQUE not in bear_prompt
+    assert f"Bull Analyst: {_BULL_UNIQUE}" not in bear_prompt
+
+
+@pytest.mark.unit
+def test_disabled_path_tracks_no_openings_and_keeps_debate_behavior():
+    """Disabled mode writes no research_state and keeps the existing debate flow."""
+    captured = []
+    with run_config({"research_enabled": False}):
+        result = _compiled_debate(
+            captured, bull_text=_BULL_UNIQUE, bear_text=_BEAR_UNIQUE
+        ).invoke(_base_state())
+
+    assert not result.get("research_state")
+    debate = result["investment_debate_state"]
+    assert debate["count"] == 2
+    # Disabled mode is unchanged: Bull's answer still reaches Bear as usual.
+    assert _BULL_UNIQUE in captured[1]
+

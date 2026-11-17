@@ -9,6 +9,8 @@ from tradingagents.agents.research_support.quality import (
     render_report_material,
 )
 from tradingagents.agents.research_support.research_state import (
+    has_opening,
+    record_opening,
     render_shared_brief,
     report_material_text,
 )
@@ -38,7 +40,10 @@ def _report_material(state) -> dict:
 def create_bear_researcher(llm):
     def bear_node(state) -> dict:
         investment_debate_state = state["investment_debate_state"]
-        history = investment_debate_state.get("history", "")
+        # The audit history is always the real one; only the *prompt* history is
+        # neutralised for Bear's opening (opening independence).
+        real_history = investment_debate_state.get("history", "")
+        history = real_history
         bear_history = investment_debate_state.get("bear_history", "")
 
         current_response = opponent_argument_or_opening(
@@ -67,6 +72,17 @@ def create_bear_researcher(llm):
                 state["fundamentals_report"], "fundamentals"
             )
 
+        research_state = None
+        shared_brief = ""
+        if get_config().get("research_enabled", False):
+            research_state = state.get("research_state")
+            # Opening independence: on Bear's first completed turn the opening is
+            # assembled from the shared brief alone, not from Bull's opening,
+            # current_response, or the debate history.
+            if not has_opening(research_state or {}, "bear"):
+                history = "(The debate is opening; no prior turns to draw on.)"
+                current_response = "(The bull analyst has not spoken yet — open with your own case.)"
+
         prompt = f"""You are a Bear Analyst making the case against investing in the {target_label}. Your goal is to present a well-reasoned argument emphasizing risks, challenges, and negative indicators. Leverage the provided research and data to highlight potential downsides and counter bullish arguments effectively.
 
 Key points to focus on:
@@ -93,7 +109,6 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
             quality_block = render_quality_summary(state)
             if quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
-            research_state = state.get("research_state")
             if research_state:
                 shared_brief = render_shared_brief(research_state["shared_brief"])
                 prompt = f"{prompt}\n\n{shared_brief}"
@@ -103,13 +118,16 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
         argument = f"Bear Analyst: {response.content}"
 
         new_investment_debate_state = {
-            "history": history + "\n" + argument,
+            "history": real_history + "\n" + argument,
             "bear_history": bear_history + "\n" + argument,
             "bull_history": investment_debate_state.get("bull_history", ""),
             "current_response": argument,
             "count": investment_debate_state["count"] + 1,
         }
 
-        return {"investment_debate_state": new_investment_debate_state}
+        result = {"investment_debate_state": new_investment_debate_state}
+        if research_state is not None:
+            result["research_state"] = record_opening(research_state, "bear")
+        return result
 
     return bear_node
