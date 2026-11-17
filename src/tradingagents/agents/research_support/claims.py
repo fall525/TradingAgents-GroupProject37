@@ -33,6 +33,10 @@ from typing import Literal
 from langchain_core.exceptions import OutputParserException
 from pydantic import BaseModel, ValidationError
 
+from tradingagents.agents.research_support.fact_check import (
+    check_claim,
+    resolve_claim_refs,
+)
 from tradingagents.agents.research_support.research_state import (
     CANONICAL_REPORTS,
     claims_report_context,
@@ -142,8 +146,9 @@ def parse_opening_claims(
     analyst: str,
     supporting_reports: set[str] | None = None,
     known_reports: set[str] | None = None,
+    reports: Mapping | None = None,
 ) -> dict:
-    """Validate drafts into accepted/discussion/rejected buckets.
+    """Validate drafts into accepted/discussion/unresolved/rejected buckets.
 
     ``evidence_refs`` is the exact brief the opening prompts displayed.
     ``supporting_reports`` names report keys that are ``partial`` (supporting
@@ -151,6 +156,9 @@ def parse_opening_claims(
     ``known_reports`` lists every canonical report key: a citation whose report
     is a real report but is absent from the brief (filtered out) is
     ``ineligible_evidence_id``; anything else is ``unknown_evidence_id``.
+    ``reports`` maps report keys to their original text so facts can be checked
+    against the cited span. A ``conflict`` fact is excluded from accepted and
+    rejected; an ``unverifiable`` fact is retained in ``unresolved``.
     """
     valid_ids = _ref_ids(evidence_refs)
     supporting = set(supporting_reports or set())
@@ -158,9 +166,15 @@ def parse_opening_claims(
         if isinstance(ref, Mapping) and ref.get("supporting") and ref.get("id"):
             supporting.add(_report_of(str(ref["id"])))
     known = set(known_reports) if known_reports else set(CANONICAL_REPORTS_KEYS)
+    original_reports = reports if isinstance(reports, Mapping) else {}
+    # Fact-checking needs the original report text to resolve cited spans. When
+    # no report map is supplied there is no basis to check, so claims keep the
+    # prior accept/discuss behaviour (a fact is never downgraded blindly).
+    can_fact_check = isinstance(reports, Mapping) and bool(reports)
 
     accepted: list[dict] = []
     discussion: list[dict] = []
+    unresolved: list[dict] = []
     rejected: list[dict] = []
     counter = 0
 
@@ -215,12 +229,41 @@ def parse_opening_claims(
         }
         counter += 1
 
+        # Deterministic fact check against the cited original spans. This is a
+        # separate verdict field, never folded into Stage 1 quality.
+        if can_fact_check:
+            resolved = resolve_claim_refs(
+                claim.evidence_ids, evidence_refs, original_reports
+            )
+            fact_check = check_claim(claim.text, claim.kind, resolved)
+        else:
+            fact_check = {"verdict": "not_checked"}
+        record["fact_check"] = fact_check
+
+        if fact_check["verdict"] == "conflict":
+            rejected.append(
+                {
+                    "index": index,
+                    "reason": "fact_conflict",
+                    "claim_id": record["id"],
+                    "fact_check": fact_check,
+                }
+            )
+            continue
+
         if claim.kind == "opinion" and not claim.evidence_ids:
             discussion.append(record)
+        elif claim.kind == "fact" and fact_check["verdict"] == "unverifiable":
+            unresolved.append(record)
         else:
             accepted.append(record)
 
-    return {"accepted": accepted, "discussion": discussion, "rejected": rejected}
+    return {
+        "accepted": accepted,
+        "discussion": discussion,
+        "unresolved": unresolved,
+        "rejected": rejected,
+    }
 
 
 def _raw_reply(value) -> str:
@@ -299,12 +342,14 @@ def extract_opening_claims(
     analyst: str,
     supporting_reports: set[str] | None = None,
     known_reports: set[str] | None = None,
+    reports: Mapping | None = None,
 ) -> dict:
     """Make exactly one model invocation and record the opening's claims.
 
     Native structured output when supported; otherwise one text call whose JSON
     reply is validated. A malformed structured reply becomes a rejection after
-    that single call. Runtime exceptions propagate unchanged.
+    that single call. Runtime exceptions propagate unchanged. ``reports`` is the
+    original report map used to fact-check facts against their cited spans.
     """
     supporting = supporting_reports or set()
     known = known_reports or set()
@@ -317,6 +362,7 @@ def extract_opening_claims(
             analyst=analyst,
             supporting_reports=supporting,
             known_reports=known,
+            reports=reports,
         )
 
     if structured_llm is not None:
@@ -347,6 +393,7 @@ def extract_opening_claims(
                 "original_reply": original,
                 "accepted": result["accepted"],
                 "discussion": result["discussion"],
+                "unresolved": result.get("unresolved", []),
                 "rejected": result["rejected"],
             }
         original = _raw_reply(raw)
@@ -371,6 +418,7 @@ def extract_opening_claims(
             "original_reply": original,
             "accepted": result["accepted"],
             "discussion": result["discussion"],
+            "unresolved": result.get("unresolved", []),
             "rejected": result["rejected"],
         }
 
@@ -400,6 +448,7 @@ def extract_opening_claims(
         "original_reply": original,
         "accepted": result["accepted"],
         "discussion": result["discussion"],
+        "unresolved": result.get("unresolved", []),
         "rejected": result["rejected"],
     }
 
@@ -411,9 +460,10 @@ def _argument_text(original: str, result: Mapping) -> str:
     argument is the accepted/discussion claim text joined; when nothing parsed
     the raw reply is preserved so the audit trail is never empty.
     """
-    if result["accepted"] or result["discussion"]:
+    if result["accepted"] or result["discussion"] or result.get("unresolved"):
         texts = [c["text"] for c in result["accepted"]]
         texts += [c["text"] for c in result["discussion"]]
+        texts += [c["text"] for c in result.get("unresolved", [])]
         return " ".join(texts)
     return original
 
@@ -442,6 +492,7 @@ def record_opening_turn(
         analyst=analyst,
         supporting_reports=context["supporting_reports"],
         known_reports=context["known_reports"],
+        reports=reports,
     )
     updated = record_opening_claims(research_state, record)
     return record, updated

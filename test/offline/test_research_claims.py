@@ -501,10 +501,10 @@ def test_bull_and_bear_write_claim_records_with_raw_reply():
     market_id = next(ref["id"] for ref in refs if ref["report"] == "market_report")
 
     bull_llm = _fake_structured_llm(
-        _draft("Bull raw reply S2-S-1", evidence_ids=[market_id]), captured
+        _draft("RSI 58 — Bull raw reply S2-S-1", evidence_ids=[market_id]), captured
     )
     bear_llm = _fake_structured_llm(
-        _draft("Bear raw reply S2-S-1", evidence_ids=[market_id]), captured
+        _draft("RSI 58 — Bear raw reply S2-S-1", evidence_ids=[market_id]), captured
     )
 
     with run_config({"research_enabled": True}):
@@ -535,7 +535,8 @@ def test_invalid_claims_absent_from_accepted_for_both():
             ]
         }
 
-    valid = {"text": "valid", "kind": "fact", "priority": "high",
+    # A checkable, consistent RSI fact (the market report states RSI 58).
+    valid = {"text": "The RSI was 58", "kind": "fact", "priority": "high",
              "evidence_ids": [market_id]}
 
     bull_llm = _fake_structured_llm(_two_claims(valid), captured)
@@ -547,7 +548,7 @@ def test_invalid_claims_absent_from_accepted_for_both():
     records = {r["analyst"]: r for r in result["research_state"]["claim_records"]}
     for analyst in ("bull", "bear"):
         accepted_texts = [c["text"] for c in records[analyst]["accepted"]]
-        assert accepted_texts == ["valid"]
+        assert accepted_texts == ["The RSI was 58"]
         assert "invalid" not in accepted_texts
         assert any(
             r["reason"] == "unknown_evidence_id" for r in records[analyst]["rejected"]
