@@ -551,3 +551,14 @@
 - **Open items**: final Stage 3 control/vote fields, full ReviewRecord admission, and live account adapter.
 - **Operational metadata**: source-change AI-use entry must be appended from the real OpenCode implementation session.
 - **Verdict**: APPROVE WITH OPEN INTEGRATION ITEMS.
+---
+
+## RM-2026-11-11-04 — Stage 1 design v2.2 and report
+
+- **Scope**: English design report, Stage 1 report, offline demo; Chinese design report outside the repo updated to v2.2.
+- **Spec alignment**: Design/report content matches the 24 verified requirements, the implemented interfaces, Stage 2 integration, 1592 tests and the D7 gates.
+- **Architecture alignment**: Documentation and demo only; no runtime behaviour changed.
+- **Code & test quality**: Demo script has no network and prints envelopes, summary, persistence and compaction; `ruff --no-cache` passes; full offline remains 1592 passed with the 3 known macOS-only failures.
+- **Operational metadata**: AI-use log entry AIU-2026-11-11-004.
+- **Security & efficiency**: No credentials; offline demo.
+- **Verdict**: APPROVE.
