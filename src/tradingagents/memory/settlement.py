@@ -4,6 +4,7 @@ it against its benchmark and record a reflection on it in the memory log."""
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from math import isfinite
 
 from tradingagents.dataflows.symbols import normalize_symbol
 from tradingagents.dataflows.vendors.yahoo.market import get_closes
@@ -40,9 +41,10 @@ def _by_day(closes):
 
     Yahoo stamps a daily bar at midnight in its market's time zone (UTC for a
     coin, New York for SPY), so two series meet on their dates, not their
-    instants. A missing or non-positive close is no price at all, not a bar to
-    score on.
+    instants. A missing, infinite or non-positive close is no price at all,
+    not a bar to score on.
     """
+    closes = closes.replace([float("inf"), float("-inf")], float("nan"))
     closes = closes[closes > 0]
     if getattr(closes.index, "tz", None) is not None:
         closes = closes.tz_localize(None)
@@ -92,6 +94,8 @@ def fetch_returns(
     bench_entry, bench_exit = bench.asof(entry), bench.asof(exit_)
     bench_ret = float((bench_exit - bench_entry) / bench_entry)
     alpha = raw - bench_ret
+    if not all(isfinite(value) and isfinite(value * 100) for value in (raw, bench_ret, alpha)):
+        raise ValueError("Cannot settle a decision using nonfinite returns or percentages")
     # Every close used is known by the exit: the point-in-time cutoff for
     # injecting the lesson (#1251).
     resolution_date = exit_.strftime("%Y-%m-%d")

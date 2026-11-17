@@ -17,6 +17,7 @@ from tradingagents.agents.structured import (
 )
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
+from tradingagents.message_content import extract_visible_text
 from tradingagents.reliability import ErrorCategory, record_fallback
 
 
@@ -114,7 +115,7 @@ def _validate_structured_reply(structured_llm, prompt: str) -> ResearchPlan | No
 
 def _validate_text_reply(llm, prompt: str) -> ResearchPlan:
     """One plain-text call, parsed and validated against the section contract."""
-    return _parse_research_text(llm.invoke(prompt).content)
+    return _parse_research_text(extract_visible_text(llm.invoke(prompt).content))
 
 
 def _repair_prompt(prompt: str, problem: str) -> str:

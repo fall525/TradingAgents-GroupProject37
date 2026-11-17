@@ -10,6 +10,7 @@ from tradingagents.agents.research_support.quality import (
 )
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
+from tradingagents.message_content import extract_visible_text
 
 
 def _report_material(state) -> dict:
@@ -90,7 +91,7 @@ Use this information to deliver a compelling bull argument, refute the bear's co
 
         response = llm.invoke(prompt)
 
-        argument = f"Bull Analyst: {response.content}"
+        argument = f"Bull Analyst: {extract_visible_text(response.content)}"
 
         new_investment_debate_state = {
             "history": history + "\n" + argument,

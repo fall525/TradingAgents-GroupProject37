@@ -4,6 +4,7 @@ import os
 import sys
 import time
 import webbrowser
+from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 from uuid import uuid4
@@ -165,6 +166,56 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
             console.print("[yellow]audit_incomplete: 运行审计未能完整写入。[/yellow]")
 
 
+@contextmanager
+def _run_file_logging(buffer, log_file, report_dir):
+    """Attach file writers for this run and restore the buffer on every exit."""
+    names = ("add_message", "add_tool_call", "update_report_section")
+    missing = object()
+    instance_values = {name: vars(buffer).get(name, missing) for name in names}
+    originals = {name: getattr(buffer, name) for name in names}
+
+    @wraps(originals["add_message"])
+    def add_message(*args, **kwargs):
+        result = originals["add_message"](*args, **kwargs)
+        timestamp, message_type, content = buffer.messages[-1]
+        content = content.replace("\n", " ")
+        with open(log_file, "a", encoding="utf-8") as file:
+            file.write(f"{timestamp} [{message_type}] {content}\n")
+        return result
+
+    @wraps(originals["add_tool_call"])
+    def add_tool_call(*args, **kwargs):
+        result = originals["add_tool_call"](*args, **kwargs)
+        timestamp, tool_name, arguments = buffer.tool_calls[-1]
+        args_str = ", ".join(f"{key}={value}" for key, value in arguments.items())
+        with open(log_file, "a", encoding="utf-8") as file:
+            file.write(f"{timestamp} [Tool Call] {tool_name}({args_str})\n")
+        return result
+
+    @wraps(originals["update_report_section"])
+    def update_report_section(section_name, content):
+        result = originals["update_report_section"](section_name, content)
+        if section_name in buffer.report_sections and buffer.report_sections[section_name] is not None:
+            content = buffer.report_sections[section_name]
+            if content:
+                text = "\n".join(str(item) for item in content) if isinstance(content, list) else content
+                with open(report_dir / f"{section_name}.md", "w", encoding="utf-8") as file:
+                    file.write(text)
+        return result
+
+    try:
+        buffer.add_message = add_message
+        buffer.add_tool_call = add_tool_call
+        buffer.update_report_section = update_report_section
+        yield
+    finally:
+        for name, value in instance_values.items():
+            if value is missing:
+                vars(buffer).pop(name, None)
+            else:
+                setattr(buffer, name, value)
+
+
 def _execute_analysis(selections, config, stats_handler, portfolio):
     """Existing graph/checkpoint path; the caller owns audit and presentation."""
     # Normalize analyst selection to predefined order (selection is a 'set', order is fixed)
@@ -192,54 +243,11 @@ def _execute_analysis(selections, config, stats_handler, portfolio):
     log_file = results_dir / "message_tool.log"
     log_file.touch(exist_ok=True)
 
-    def save_message_decorator(obj, func_name):
-        func = getattr(obj, func_name)
-
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            func(*args, **kwargs)
-            timestamp, message_type, content = obj.messages[-1]
-            content = content.replace("\n", " ")  # Replace newlines with spaces
-            with open(log_file, "a", encoding="utf-8") as f:
-                f.write(f"{timestamp} [{message_type}] {content}\n")
-        return wrapper
-
-    def save_tool_call_decorator(obj, func_name):
-        func = getattr(obj, func_name)
-
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            func(*args, **kwargs)
-            timestamp, tool_name, args = obj.tool_calls[-1]
-            args_str = ", ".join(f"{k}={v}" for k, v in args.items())
-            with open(log_file, "a", encoding="utf-8") as f:
-                f.write(f"{timestamp} [Tool Call] {tool_name}({args_str})\n")
-        return wrapper
-
-    def save_report_section_decorator(obj, func_name):
-        func = getattr(obj, func_name)
-
-        @wraps(func)
-        def wrapper(section_name, content):
-            func(section_name, content)
-            if section_name in obj.report_sections and obj.report_sections[section_name] is not None:
-                content = obj.report_sections[section_name]
-                if content:
-                    file_name = f"{section_name}.md"
-                    text = "\n".join(str(item) for item in content) if isinstance(content, list) else content
-                    with open(report_dir / file_name, "w", encoding="utf-8") as f:
-                        f.write(text)
-        return wrapper
-
-    message_buffer.add_message = save_message_decorator(message_buffer, "add_message")
-    message_buffer.add_tool_call = save_tool_call_decorator(message_buffer, "add_tool_call")
-    message_buffer.update_report_section = save_report_section_decorator(message_buffer, "update_report_section")
-
     layout = create_layout()
 
     # The alternate screen keeps a layout taller than the window from redrawing
     # by scrolling; the final report prints after this block, on the normal screen.
-    with Live(layout, refresh_per_second=4, screen=True):
+    with _run_file_logging(message_buffer, log_file, report_dir), Live(layout, refresh_per_second=4, screen=True):
         # Initial display
         update_display(layout, stats_handler=stats_handler, start_time=start_time)
 

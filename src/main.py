@@ -1,16 +1,19 @@
-from tradingagents.default_config import DEFAULT_CONFIG
-from tradingagents.graph.trading_graph import TradingAgentsGraph
+"""Run the same explicit CLI as the installed tradingagents command."""
 
-# DEFAULT_CONFIG already applies TRADINGAGENTS_* env-var overrides
-# (llm_provider, deep_think_llm, quick_think_llm, backend_url, etc.),
-# so users can switch models or endpoints purely via .env without
-# editing this script. Override individual keys here only when you
-# want a hard-coded value that should ignore the environment.
-config = DEFAULT_CONFIG.copy()
 
-# Initialize with custom config
-ta = TradingAgentsGraph(debug=True, config=config)
+def main():
+    from pathlib import Path
 
-# forward propagate
-_, decision = ta.propagate("NVDA", "2026-09-01")
-print(decision)
+    from dotenv import load_dotenv
+
+    root = Path(__file__).resolve().parents[1]
+    load_dotenv(root / ".env", override=False)
+    load_dotenv(root / ".env.enterprise", override=False)
+
+    from cli.main import app
+
+    app()
+
+
+if __name__ == "__main__":
+    main()

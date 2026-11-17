@@ -53,6 +53,29 @@ def _fingerprint(value: Mapping[str, Any]) -> str:
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
+def _integrated_state(state: Mapping[str, Any]) -> bool:
+    """Recognize a Stage 3 state without guessing its voting mode."""
+    risk = state.get("risk_debate_state")
+    return (
+        "stage3_control" in state
+        or "stage3_vote" in state
+        or "stage3_handoff" in state
+        or (isinstance(risk, Mapping) and "stage3_handoff" in risk)
+    )
+
+
+def _stage3_options(configuration: Mapping[str, Any] | None) -> dict[str, Any]:
+    required = {"round_limit", "voting_enabled"}
+    allowed = required | {"weights", "evidence_policy"}
+    if (
+        not isinstance(configuration, Mapping)
+        or not required <= configuration.keys()
+        or not configuration.keys() <= allowed
+    ):
+        raise HandoffError("Saved Stage 3 configuration is required for integrated approval")
+    return dict(configuration)
+
+
 @dataclass(frozen=True)
 class Stage3Handoff:
     """A stable, non-executable Stage 3 receipt consumed by Stage 4."""
@@ -119,9 +142,19 @@ class Stage3Handoff:
         return result
 
     @classmethod
-    def from_state(cls, state: Mapping[str, Any]) -> Stage3Handoff:
+    def from_state(
+        cls,
+        state: Mapping[str, Any],
+        *,
+        stage3_config: Mapping[str, Any] | None = None,
+    ) -> Stage3Handoff:
         if not isinstance(state, Mapping):
             raise HandoffError("Agent state must be a mapping")
+        if stage3_config is not None or _integrated_state(state):
+            from tradingagents.agents.stage3_portfolio import read_stage3_result_handoff
+
+            receipt = read_stage3_result_handoff(state, **_stage3_options(stage3_config))
+            return cls._from_receipt(receipt, state["risk_debate_state"]["history"])
         if state.get("stage3_handoff") is not None:
             return cls.from_mapping(state["stage3_handoff"])
         risk = state.get("risk_debate_state")
@@ -148,6 +181,27 @@ class Stage3Handoff:
             "execution_authorized": False,
         }
         return cls.from_mapping(source)
+
+    @classmethod
+    def _from_receipt(
+        cls, receipt: Mapping[str, Any], risk_summary: str
+    ) -> Stage3Handoff:
+        """Adapt a receipt already checked by the Stage 3 boundary reader."""
+        return cls.from_mapping({
+            "contract_version": receipt["contract_version"],
+            "stage3_status": receipt["stage3_status"],
+            "symbol": receipt["company_of_interest"],
+            "trade_date": receipt["trade_date"],
+            "asset_type": receipt["asset_type"],
+            "direction": receipt["trader_action"].upper(),
+            "proposal": receipt["trader_investment_plan"],
+            "risk_summary": risk_summary,
+            "quality_status": receipt["quality_status"],
+            "requires_review": receipt["requires_portfolio_review"],
+            "review_reasons": receipt["review_reasons"],
+            "execution_authorized": receipt["execution_authorized"],
+            "source_fingerprint": _fingerprint(receipt),
+        })
 
     def validate(self) -> None:
         if self.contract_version != "stage3.portfolio_handoff.v1":

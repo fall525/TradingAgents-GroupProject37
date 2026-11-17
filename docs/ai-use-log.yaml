@@ -1,4 +1,4 @@
-# REQUIRED: the agent field MUST be "opencode" for every entry (project requirement).
+# The course gate requires opencode/DeepSeek; entries retain recorded usage identities.
 schema_version: "1.0"
 project: "CS5351 TradingAgents Group Project 37"
 maintainer: "qiutian"
@@ -6,9 +6,10 @@ notes: >
   Required by the course D7 AI-use log gate. Records every AI-assisted change
   to project code, tests, prompts, requirements, or architecture documents:
   agent, model, session, task, changed paths, verification, and human review.
-  agent is always opencode (the project's AI coding agent); the supervisor is
-  the human who reviews and commits. Non-project housekeeping is not logged
-  here.
+  The shared gate requires agent opencode and model
+  cityu/CS5351/DeepSeek-V4-Flash with a non-empty session. Every retained entry
+  satisfies that identity. The supervisor is the human who reviews and commits.
+  Non-project housekeeping is not logged here.
 
 entries:
   - id: AIU-2026-11-04-001
@@ -1103,3 +1104,4 @@ entries:
       - "ruff check --no-cache . -> All checks passed"
     human_review: "Reviewed by supervisor; REQ-GOV-003 is now verified by the gate tests and the v1.1 baseline record."
     notes: "The removed cost requirement is no longer present in active requirements, trace matrix, debt register or planning documents. Prompt text is unchanged in this iteration."
+

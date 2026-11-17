@@ -11,6 +11,7 @@ from tradingagents.dataflows.errors import NoMarketDataError, VendorError
 from tradingagents.dataflows.symbols import normalize_symbol
 from tradingagents.dataflows.vendors.yahoo.common import raise_for_empty, yf_retry
 from tradingagents.dataflows.vendors.yahoo.ohlcv import _assert_ohlcv_not_stale, load_ohlcv
+from tradingagents.reliability import ErrorCategory, classify_error
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +22,10 @@ def get_YFin_data_online(
     end_date: Annotated[str, "End date in yyyy-mm-dd format"],
 ):
 
-    datetime.strptime(start_date, "%Y-%m-%d")
+    start_dt = datetime.strptime(start_date, "%Y-%m-%d")
     end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+    if start_dt > end_dt:
+        raise ValueError("start_date must not be after end_date")
 
     # Resolve broker/forex symbols to Yahoo's convention (XAUUSD+ -> GC=F).
     canonical = normalize_symbol(symbol)
@@ -42,6 +45,17 @@ def get_YFin_data_online(
     # Remove timezone info from index for cleaner output
     if data.index.tz is not None:
         data.index = data.index.tz_localize(None)
+    row_dates = data.index.normalize()
+    data = data.loc[(row_dates >= start_dt) & (row_dates <= end_dt)].copy()
+    price_columns = [c for c in ("Open", "High", "Low", "Close", "Adj Close", "Volume")
+                     if c in data.columns]
+    data[price_columns] = data[price_columns].apply(pd.to_numeric, errors="coerce").replace(
+        [float("inf"), float("-inf")], float("nan"))
+    if "Close" not in data.columns:
+        raise NoMarketDataError(symbol, canonical, "no closing-price column")
+    data = data.dropna(subset=["Close"])
+    if data.empty:
+        raise NoMarketDataError(symbol, canonical, "no finite closing prices in the requested window")
 
     # Reject a stale frame (e.g. a year-old partial response) before it is
     # formatted into the report. Raises NoMarketDataError, which the router
@@ -182,17 +196,11 @@ def get_stock_stats_indicators_window(
 
     except VendorError:
         raise  # Unknown/delisted symbol — let the router emit the sentinel
-    except Exception as e:
-        logger.warning("Bulk stockstats fetch failed, falling back per-day: %s", e)
-        # Fallback to original implementation if bulk method fails
-        ind_string = ""
-        as_of_dt = datetime.strptime(as_of_date, "%Y-%m-%d")
-        while as_of_dt >= before:
-            indicator_value = get_stockstats_indicator(
-                symbol, indicator, as_of_dt.strftime("%Y-%m-%d")
-            )
-            ind_string += f"{as_of_dt.strftime('%Y-%m-%d')}: {indicator_value}\n"
-            as_of_dt = as_of_dt - relativedelta(days=1)
+    except Exception as exc:
+        failure = classify_error(exc, component="data_router", operation="get_indicators")
+        if failure.category == ErrorCategory.UNKNOWN:
+            raise VendorError(f"{indicator} computation failed for {symbol}") from exc
+        raise
 
     result_str = (
         f"## {indicator} values from {before.strftime('%Y-%m-%d')} to {end_date}:\n\n"
@@ -254,13 +262,14 @@ def get_stockstats_indicator(
         )
     except VendorError:
         raise  # Unknown/delisted symbol — let the router emit the sentinel
-    except Exception as e:
+    except Exception as exc:
         # An empty string renders as "2026-05-08: " in the indicator table, which
         # reads as no value that day rather than a read that failed. Raise so the
         # router can try the next vendor or report the series unavailable.
-        raise NoMarketDataError(
-            symbol, symbol, f"{indicator} could not be read for {as_of_date}: {e}"
-        ) from e
+        failure = classify_error(exc, component="data_router", operation="get_indicators")
+        if failure.category == ErrorCategory.UNKNOWN:
+            raise VendorError(f"{indicator} could not be read for {symbol}") from exc
+        raise
 
     return str(indicator_value)
 

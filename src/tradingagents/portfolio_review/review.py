@@ -17,6 +17,8 @@ class FutureRunKind(StrEnum):
 
 
 def _price(value: Any, name: str) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
+        raise ValueError(f"{name} must be a finite positive decimal")
     try:
         result = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError) as exc:
@@ -49,23 +51,38 @@ class FutureRunReview:
         holding_days: int,
         actual_quantity: int | None = None,
     ) -> FutureRunReview:
-        if approval.status is not DecisionStatus.APPROVED:
+        if not isinstance(approval, ApprovalResult) or approval.status is not DecisionStatus.APPROVED:
             raise ValueError("future review requires an approved result")
+        quantity = approval.approved_quantity
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
+            raise ValueError("approved_quantity must be a non-negative integer")
+        if not isinstance(approval.action, str) or approval.action not in {"BUY", "SELL", "HOLD"}:
+            raise ValueError("approval action must be BUY, SELL or HOLD")
         if isinstance(holding_days, bool) or not isinstance(holding_days, int) or holding_days <= 0:
             raise ValueError("holding_days must be a positive integer")
         if actual_quantity is not None and (
             isinstance(actual_quantity, bool) or not isinstance(actual_quantity, int) or actual_quantity < 0
         ):
             raise ValueError("actual_quantity must be a non-negative integer")
+        if actual_quantity is not None and actual_quantity > quantity:
+            raise ValueError("actual_quantity exceeds the approved quantity")
         start = _price(entry_price, "entry_price")
         end = _price(outcome_price, "outcome_price")
-        action = approval.action or "HOLD"
-        if action == "HOLD" or approval.approved_quantity == 0:
+        action = approval.action
+        if action == "HOLD" and quantity:
+            raise ValueError("HOLD approval action requires zero quantity")
+        if action == "HOLD" or quantity == 0 or actual_quantity == 0:
             kind = FutureRunKind.HOLD
+            action = "HOLD"
             raw_return = Decimal("0")
         else:
             kind = FutureRunKind.ACTUAL if actual_quantity is not None else FutureRunKind.REFERENCE
-            raw_return = (end - start) / start
+            try:
+                raw_return = (end - start) / start
+            except ArithmeticError as exc:
+                raise ValueError("future review arithmetic could not be completed") from exc
+            if not raw_return.is_finite():
+                raise ValueError("future review arithmetic must produce a finite return")
             if action == "SELL":
                 raw_return = -raw_return
         return cls(

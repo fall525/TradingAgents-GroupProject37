@@ -18,6 +18,8 @@ from tradingagents.agents.context import (
 from tradingagents.agents.rating import parse_rating
 from tradingagents.agents.schemas import PortfolioDecision, render_pm_decision
 from tradingagents.agents.structured import NO_EXTERNAL_TOOLS, bind_structured, invoke_structured
+from tradingagents.message_content import extract_visible_text
+from tradingagents.reliability import ErrorCategory, record_fallback
 
 
 def create_portfolio_manager(llm):
@@ -82,7 +84,16 @@ Write these sections, in this order, starting with the rating on its own line:
             final_trade_decision = render_pm_decision(decision)
             final_rating = decision.rating.value
         else:
-            final_trade_decision = llm.invoke(prompt).content
+            record_fallback(
+                component="Portfolio Manager",
+                operation="invoke_structured_or_freetext",
+                from_target="structured",
+                to_target="free_text",
+                reason_category=(ErrorCategory.STRUCTURED_UNSUPPORTED
+                                 if structured_llm is None else ErrorCategory.SCHEMA_PARSE),
+                guarantee_degraded=True,
+            )
+            final_trade_decision = extract_visible_text(llm.invoke(prompt).content)
             final_rating = parse_rating(final_trade_decision)
 
         new_risk_debate_state = {

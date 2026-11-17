@@ -74,6 +74,8 @@ for _module, _names, _category in (
     ("curl_cffi.requests.exceptions", ("ConnectionError",), ErrorCategory.PROVIDER_UNAVAILABLE),
     ("httpx", ("TimeoutException",), ErrorCategory.TIMEOUT),
     ("httpx", ("NetworkError", "RemoteProtocolError"), ErrorCategory.PROVIDER_UNAVAILABLE),
+    ("httpx2", ("TimeoutException",), ErrorCategory.TIMEOUT),
+    ("httpx2", ("NetworkError", "RemoteProtocolError"), ErrorCategory.PROVIDER_UNAVAILABLE),
     ("requests.exceptions", ("Timeout",), ErrorCategory.TIMEOUT),
     ("requests.exceptions", ("ConnectionError",), ErrorCategory.PROVIDER_UNAVAILABLE),
     ("google.api_core.exceptions", ("DeadlineExceeded",), ErrorCategory.TIMEOUT),
@@ -129,6 +131,15 @@ def classify_error(exc: BaseException, *, component: str, operation: str) -> Fai
             status = getattr(exc, "status_code", None)
             if status is None:
                 status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status is None and any(
+                cls.__module__ == "google.genai.errors" and cls.__name__ == "APIError"
+                for cls in type(exc).__mro__
+            ):
+                # The current Google SDK exposes HTTP status as code, unlike
+                # google.api_core. Do not infer this from arbitrary exceptions.
+                code = getattr(exc, "code", None)
+                if type(code) is int:
+                    status = code
             if isinstance(status, int):
                 if status in (401, 403):
                     category = ErrorCategory.AUTHENTICATION

@@ -1,7 +1,10 @@
-from typing import Annotated
+from typing import Annotated, NotRequired
 
 from langgraph.graph import MessagesState
 from typing_extensions import TypedDict
+
+from tradingagents.agents.stage3_guard import Stage3ControlState
+from tradingagents.agents.stage3_voting import Stage3VoteState
 
 
 def _merge_analyst_quality(left: dict | None, right: dict | None) -> dict:
@@ -45,6 +48,7 @@ class RiskDebateState(TypedDict):
         str, "Latest response by the neutral analyst"
     ]
     count: Annotated[int, "Length of the current conversation"]
+    stage3_handoff: NotRequired[dict]
 
 
 class AgentState(MessagesState):
@@ -73,6 +77,8 @@ class AgentState(MessagesState):
     risk_debate_state: Annotated[
         RiskDebateState, "Current state of the debate on evaluating risk"
     ]
+    stage3_control: NotRequired[Stage3ControlState]
+    stage3_vote: NotRequired[Stage3VoteState]
     final_trade_decision: Annotated[str, "Final decision from the Portfolio Manager"]
     final_rating: Annotated[str, "The Portfolio Manager's 5-tier rating, or REVIEW when it has none"]
     past_context: Annotated[str, "Memory log context for the Portfolio Manager (same-ticker decisions + cross-ticker lessons), written by the Memory Log step"]
