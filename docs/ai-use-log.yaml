@@ -1117,3 +1117,27 @@ entries:
       - "ruff check --no-cache src/tradingagents/agents/managers/portfolio_manager.py test/offline/test_m1_reliability.py -> All checks passed"
     human_review: "Review-only session; no source changes. Supervisor to confirm before commit."
     notes: "Review performed with the school DeepSeek V4 Flash model (cityu/CS5351/DeepSeek-V4-Flash) via OpenCode session ses_e21daed88ffea9m6x266Pzldvd. No code, prompt or state changes were made."
+
+  - id: AIU-2026-11-17-S2-003
+    date: "2026-11-17"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e179292d5ffe6yQXJ2iBcNBo7x"
+    supervisor: "dengrui"
+    task: "Implemented S2-B-1 and S2-D-1 on dev/dengrui. Bull and Bear share a versioned brief through the optional research_state channel. Evidence excerpts retain source spans and exclude future-dated passages. Bear opens independently, and each researcher is recorded as completing an opening once."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/__init__.py"
+      - "src/tradingagents/agents/research_support/research_state.py"
+      - "src/tradingagents/agents/researchers/bear_researcher.py"
+      - "src/tradingagents/agents/researchers/bull_researcher.py"
+      - "src/tradingagents/agents/state.py"
+      - "src/tradingagents/graph/trading_graph.py"
+      - "test/offline/test_research_quality_integration.py"
+      - "test/offline/test_research_state.py"
+    verification:
+      - "Ruff and git diff --check passed."
+      - "The Stage 2 research-state and quality integration suites reported 27 passed. The full offline suite reported 1653 passed, 21 warnings, and 99 subtests passed."
+      - "Date regression tests covered mixed dates in one report, a future passage before a valid past passage, leading whitespace, and two date markers in one sentence. The brief and both prompts excluded future text, and excerpt spans matched the source."
+      - "A two-round compiled graph with the real researcher nodes and routing recorded four turns and exactly two openings. Bear saw Bull's argument on its follow-up turn."
+    human_review: "The supervisor reviewed the Stage 2 work in stages, requested fixes for future-dated evidence and repeated opening records, and committed the four implementation and fix changes after local verification."
+    notes: "The OpenCode session was exported as pr3.md. The code and test commits are c7b0626, be59d34, 94977a9, and 4d90e76."

@@ -209,16 +209,12 @@ def _run_pipeline(state, manager_plan):
     manager_llm, manager_prompts = _fake_llm(plan=manager_plan)
 
     bull_out = create_bull_researcher(bull_llm)(state)
-    state_after_bull = {
-        **state,
-        "investment_debate_state": bull_out["investment_debate_state"],
-    }
+    # Thread the complete node update (debate state *and* research_state), the
+    # way the compiled graph merges each node's returned keys into the state.
+    state_after_bull = {**state, **bull_out}
 
     bear_out = create_bear_researcher(bear_llm)(state_after_bull)
-    state_after_bear = {
-        **state_after_bull,
-        "investment_debate_state": bear_out["investment_debate_state"],
-    }
+    state_after_bear = {**state_after_bull, **bear_out}
 
     manager_out = create_research_manager(manager_llm)(state_after_bear)
     return {
@@ -286,8 +282,9 @@ def test_stage1_statuses_are_genuine(monkeypatch):
 def test_d4_error_excluded_from_researchers_and_manager_sees_error_and_partial(monkeypatch):
     """A real D-4 error report is excluded; Manager sees error + partial limitation.
 
-    Bull runs first; its actual output is passed to Bear; the Bear's actual output
-    is passed to the Manager. The upstream analyst_quality object must be
+    Bull runs first; Bear's opening is assembled from the shared brief (opening
+    independence, so Bull's opening does not reach Bear); the Bear's actual
+    output is passed to the Manager. The upstream analyst_quality object must be
     unchanged after the run.
     """
     monkeypatch.setenv("GUARDRAILS_PERSIST", "false")
@@ -305,9 +302,11 @@ def test_d4_error_excluded_from_researchers_and_manager_sees_error_and_partial(m
         assert excluded_body not in prompt
         assert "excluded" in prompt.lower()
 
-    # Bull's actual argument was handed to Bear, and Bear's to the Manager.
+    # Bear's opening is assembled from the shared brief (opening independence):
+    # Bull's opening must not reach Bear. Bear's actual output still reaches the
+    # Manager's history.
     bear_prompt = run["bear_prompts"][0][1]
-    assert "Bull Analyst: Bull argument: growth dominates." in bear_prompt
+    assert "Bull Analyst: Bull argument: growth dominates." not in bear_prompt
     manager_prompt = run["manager_prompts"][0][1]
     assert "Bear Analyst: Bear argument: valuation is stretched." in manager_prompt
 

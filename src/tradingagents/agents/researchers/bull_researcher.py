@@ -8,6 +8,12 @@ from tradingagents.agents.research_support.quality import (
     evaluate_analyst_quality,
     render_report_material,
 )
+from tradingagents.agents.research_support.research_state import (
+    build_research_state,
+    record_opening,
+    render_shared_brief,
+    report_material_text,
+)
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
 
@@ -17,17 +23,17 @@ def _report_material(state) -> dict:
 
     Enhanced mode only. Reads ``analyst_quality`` read-only; a report-level
     error, a missing/empty report, or absent quality metadata is not supplied
-    as directional evidence.
+    as directional evidence. Each report's future-dated passages are masked
+    out (S2-B-1) so a filtered passage cannot re-enter through this section.
     """
-    results = evaluate_analyst_quality(
-        state.get("analyst_quality"),
-        {
-            "market_report": state.get("market_report", ""),
-            "sentiment_report": state.get("sentiment_report", ""),
-            "news_report": state.get("news_report", ""),
-            "fundamentals_report": state.get("fundamentals_report", ""),
-        },
-    )
+    trade_date = state.get("trade_date", "")
+    reports = {
+        "market_report": report_material_text(state.get("market_report", ""), trade_date),
+        "sentiment_report": report_material_text(state.get("sentiment_report", ""), trade_date),
+        "news_report": report_material_text(state.get("news_report", ""), trade_date),
+        "fundamentals_report": report_material_text(state.get("fundamentals_report", ""), trade_date),
+    }
+    results = evaluate_analyst_quality(state.get("analyst_quality"), reports)
     return render_report_material(results)
 
 
@@ -63,6 +69,16 @@ def create_bull_researcher(llm):
                 state["fundamentals_report"], "fundamentals"
             )
 
+        research_state = None
+        shared_brief = ""
+        if get_config().get("research_enabled", False):
+            # S2-B-1: initialize the snapshot on the first turn; reuse the stored
+            # one afterwards so its snapshot_id stays stable across debate rounds.
+            research_state = state.get("research_state")
+            if not research_state:
+                research_state = build_research_state(state, phase="opening")
+            shared_brief = render_shared_brief(research_state["shared_brief"])
+
         prompt = f"""You are a Bull Analyst advocating for investing in the {target_label}. Your task is to build a strong, evidence-based case emphasizing growth potential, competitive advantages, and positive market indicators. Leverage the provided research and data to address concerns and counter bearish arguments effectively.
 
 Key points to focus on:
@@ -87,6 +103,8 @@ Use this information to deliver a compelling bull argument, refute the bear's co
             quality_block = render_quality_summary(state)
             if quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
+            if shared_brief:
+                prompt = f"{prompt}\n\n{shared_brief}"
 
         response = llm.invoke(prompt)
 
@@ -100,6 +118,9 @@ Use this information to deliver a compelling bull argument, refute the bear's co
             "count": investment_debate_state["count"] + 1,
         }
 
-        return {"investment_debate_state": new_investment_debate_state}
+        result = {"investment_debate_state": new_investment_debate_state}
+        if research_state is not None:
+            result["research_state"] = record_opening(research_state, "bull")
+        return result
 
     return bull_node
