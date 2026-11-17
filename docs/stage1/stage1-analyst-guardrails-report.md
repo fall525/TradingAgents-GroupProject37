@@ -208,7 +208,7 @@ human intervention and its rationale.
 ## 5. Verification and evidence
 
 - `ruff check --no-cache .`: pass.
-- `python -m pytest test/offline`: **1592 passed + 3 known macOS-only failures**
+- `python -m pytest test/offline`: **1715 passed + 3 known macOS-only failures**
   (DEBT-001; Linux CI unaffected).
 - Requirements schema: **24/24 valid**, all `verified`; trace matrix has a row
   for every requirement.

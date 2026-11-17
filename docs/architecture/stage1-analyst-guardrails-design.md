@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | v2.2 (Stage 1 implementation complete) |
-| Change | Requirement registry updated to **24 verified requirements**; interfaces aligned with the implementation (`get_quality`, `write_quality_summary`, `build_evidence`, envelope `claims/coverage/metrics`, contract render title and `id: message` flags, `record_prefetch(window=...)`); Stage 2 consumption, D7 gates, 1592 offline tests and commit evidence added; D-5 remains removed (fail-closed) |
+| Change | Requirement registry updated to **24 verified requirements**; interfaces aligned with the implementation (`get_quality`, `write_quality_summary`, `build_evidence`, envelope `claims/coverage/metrics`, contract render title and `id: message` flags, `record_prefetch(window=...)`); Stage 2 consumption, D7 gates, 1715 offline tests and commit evidence added; D-5 remains removed (fail-closed) |
 | Date | 2026-11-11 |
 | Code baseline | `TradingAgents-GroupProject37` @ `5656131` (Stage 1 implementation HEAD `9ab16ff`) |
 | Course basis | CS5351 Project Requirement Sheet (D1/D2/D4/D7) |
@@ -27,7 +27,7 @@ unchanged. The layer only handles data-plane degradation (router sentinels,
 sentiment placeholders) and report-quality findings.
 
 **Status (2026-11-11):** all 24 requirements are `verified`; the offline suite is
-**1592 passed + 3 known macOS-only failures** (DEBT-001); all six D7 gates run
+**1715 passed + 3 known macOS-only failures** (DEBT-001); all six D7 gates run
 in CI; Stage 2's Bull/Bear researchers and Research Manager consume
 `analyst_quality` and `render_quality_summary`.
 
@@ -363,7 +363,7 @@ No existing key, signature, graph topology, or export is removed or renamed.
 | `test_semantic_gate.py` | REQ-GOV-003 gate logic |
 
 Current verification: `ruff check --no-cache .` passes; `pytest test/offline` =
-**1592 passed + 3 known macOS-only failures**; the requirements registry is
+**1715 passed + 3 known macOS-only failures**; the requirements registry is
 24/24 verified; all D7 gates pass at base `5656131`.
 
 **Demo-video material:** show a normal run with envelopes/summary/persistence; a
@@ -413,7 +413,7 @@ one fixed input.
   (compaction), `4bdd639` (interface alignment), `1477893` (sentiment D-4
   evidence), `9ab16ff` (GOV-003 + requirement cleanup).
 - Current `dev/qiutian` HEAD `9ab16ff`; team master `5656131`.
-- `ruff --no-cache` passes; `pytest test/offline` = 1592 passed + 3 known macOS
+- `ruff --no-cache` passes; `pytest test/offline` = 1715 passed + 3 known macOS
   failures; D7 gates pass.
 - Stage 2 consumes `analyst_quality` through `agents/research_support/quality.py`
   and `render_quality_summary`; Stage 3/4 integration is owned by those stages.

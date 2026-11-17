@@ -1185,3 +1185,20 @@ entries:
       - "pytest test/offline -q -> 1592 passed, 3 known macOS-only failures (DEBT-001)"
     human_review: "Reviewed by supervisor; documents match the verified implementation."
     notes: "The report and demo script are English course deliverables; the Chinese design report remains outside the repository as the working copy."
+
+  - id: AIU-2026-11-17-002
+    date: "2026-11-17"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e5b6c3632ffek0gbuvm3op7JDQ"
+    supervisor: "qiutian"
+    task: "Corrected stale regression counts in the team Report and Stage 1 design/report documents from 1592 to 1715 after the Stage 2/4/5 additions."
+    changed_paths:
+      - "Report.md"
+      - "docs/stage1/stage1-analyst-guardrails-report.md"
+      - "docs/architecture/stage1-analyst-guardrails-design.md"
+    verification:
+      - "pytest test/offline -q -> 1715 passed, 3 known macOS-only failures (DEBT-001)"
+      - "ruff check --no-cache . -> All checks passed"
+    human_review: "Reviewed by supervisor; documentation-only count correction."
+    notes: "No runtime or test behaviour changed."
