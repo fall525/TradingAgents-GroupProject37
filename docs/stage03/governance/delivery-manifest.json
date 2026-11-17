@@ -913,26 +913,25 @@
   },
   "record_gate": {
     "policy": "unchanged master scripts/check_ai_use_log.py",
-    "status": "pending_genuine_stage3_session_record",
+    "status": "fails_actual_model_identifier_policy",
     "inherited_entries": 68,
-    "appended_entries": 0,
+    "appended_entries": 1,
     "original_log_prefix_sha256": "bda900be007f576ad319cd846d8e51ab615c065209cd4e0ec3af2828c75412fc",
     "original_log_bytes_preserved": true,
     "stage3_detailed_history": "docs/stage03/governance/ai-use-log.yaml",
     "exit_code": 1,
     "reason_codes": [
-      "AI_USE_LOG_UNCHANGED_FOR_TRIGGERING_PATHS",
-      "STAGE3_SESSION_EVIDENCE_MISSING"
+      "ACTUAL_MODEL_IDENTIFIER_NOT_ALLOWED"
     ],
     "shared_log_diff": {
-      "added_lines": 0,
+      "added_lines": 22,
       "deleted_lines": 0
     },
     "observed_failures": [
-      "The proposed workspace changes triggering paths but has no genuine appended Stage 3 record in the shared AI-use log."
+      "AIU-2026-11-17-S3-001: actual model personal-deepseek/deepseek-v4-flash differs from required cityu/CS5351/DeepSeek-V4-Flash"
     ],
     "original_log_entries_preserved": true,
-    "cleanup_note": "On 2026-11-17 the owner attested that the imported Stage 3 provider records were erroneous and requested their removal. Those imported records were removed; no replacement session, model or human approval is claimed. All 63 retained entries satisfy the fixed agent, model and session identity."
+    "cleanup_note": "The erroneous imported records remain removed. One independently verified project-scoped OpenCode session is appended using its actual personal-deepseek model identifier. Its scope is usage-record cleanup, not earlier implementation authorship."
   },
   "file_hashes": {
     ".agent/rules.md": "3223c1c3676a8f58828a26619c7bf8a37607986f64baaaed7e5b7e939e2ab09a",
@@ -951,7 +950,7 @@
     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "Prompt.md": "4f3def9e6810a4f8a52a6c7109c5a37334e239c9032a748b253f0b1f502fbbad",
     "README.md": "75f7aa87d09595028ac3a437dab562f7cf94ee2ccbce119f99248c2da09515d0",
-    "Report.md": "968a36e44884bdd2e28e77da38b927c48c9f0f8545ccfb19698f386cf4b930cf",
+    "Report.md": "8d35814c117e84989f562dd207dc2e38e529ef368a391f8f62e59f891b67e6b3",
     "architecture-blueprint.md": "d61917d7064cc8412c5a08064dd70c0c8dc830166c0b5fd40e5d30abf5900f4a",
     "archive/upstream/CHANGELOG.md": "a30f79871490823795332a8563aa356f722459089a8516200f4a86188df38a13",
     "archive/upstream/assets/TauricResearch.png": "43832f43a5a3ad75b0d94a9315c85c59183f75dd1af19182e9f42f8f8ad1d85a",
@@ -965,7 +964,7 @@
     "archive/upstream/assets/schema.png": "4d1656ae6d5954228a9090a0d2af1ff584a4ec0d8788beb2e77ada67b9f020bf",
     "archive/upstream/assets/trader.png": "f4498d77cdab4e8ac43427f2d54bcb6f37139ffe94c9461e429c7bfef1e9c5b0",
     "docker-compose.yml": "fc5b2fe2d49c377ee07207c2cb9859c79b71bab00b892e4fb29d5e3a496e80f9",
-    "docs/ai-use-log.yaml": "bda900be007f576ad319cd846d8e51ab615c065209cd4e0ec3af2828c75412fc",
+    "docs/ai-use-log.yaml": "b3a4d2e826e09250f1b3afae1b32f4dc53434cdad95af2a3e09549e11a0105e5",
     "docs/architecture/adr/001-initial-architecture.md": "f1ea68dac7d57db2d4a3ac1e9125470f5215289ce65770844db6da159a6b35f9",
     "docs/architecture/adr/002-analyst-guardrails.md": "c85130b277a4bd53b0e086d7ad5e37c1689876f600a1006ed82ef3f8f8dbd024",
     "docs/architecture/adr/003-stage3-integration.md": "db1d1b403fa1029de77e8c5c90c13494e9ad5ec97c1ab9753446121dae157bdc",
@@ -1007,7 +1006,7 @@
     "docs/stage03/Stage03_Startup_EN.md": "5144b51b35442432820bd7358f58efa51daa91827921a057e5b56cc4fd718b97",
     "docs/stage03/Stage03_Validation_EN.md": "6f4b37e353479c11bd58b7122c5d81e285a804e809d07f06fb94d770034febac",
     "docs/stage03/governance/adr-stage3.md": "84edf78ce671264e2a05b738efef5ef8a1d0d98acd8c2712dfe1747c82c5f2bf",
-    "docs/stage03/governance/ai-use-log.yaml": "ce43bd639711f39d9dffc78206c1db2c3975ee6a603c185200e3c5af4bcc90c9",
+    "docs/stage03/governance/ai-use-log.yaml": "7d329122e93388fce485afcb75d55e90216dec314e67238d64130d1c49480a70",
     "docs/stage03/governance/architecture-blueprint.md": "63ab14291ddd58db058a0261291b0dc8b0f080bd284b8f8dac8cb0a7f500c8c2",
     "docs/stage03/governance/course-delivery-status.md": "39231c3bb5db52c71a743ca275b4406a1bddefe1bfa3e4d79eded873f24c21d5",
     "docs/stage03/governance/evaluation-table.md": "9ea30cbc6c8800f217f6797c95d33aec82a001cb547e4c14a082bd98354ac726",
@@ -1473,12 +1472,12 @@
       "added_lines": 342,
       "deleted_lines": 0
     },
-    "shared_ai_use_log_byte_identical_to_master": true,
-    "new_ai_use_records": 0,
-    "genuine_stage3_session_evidence": "pending",
+    "shared_ai_use_log_byte_identical_to_master": false,
+    "new_ai_use_records": 1,
+    "genuine_stage3_session_evidence": "verified_for_usage_record_cleanup_only",
     "workspace_ai_use_gate": {
       "exit_code": 1,
-      "status": "expected_failure_without_genuine_stage3_record"
+      "status": "actual_model_identifier_not_allowed_by_unchanged_checker"
     },
     "requirements_schema": {
       "exit_code": 0,
@@ -1487,7 +1486,7 @@
     "lint": {
       "exit_code": 0
     },
-    "publication_status": "publication_authorized_with_usage_evidence_pending",
+    "publication_status": "verified_session_record_prepared_for_pr_update",
     "prior_ci_results": "Historical results for published commits; they do not establish the gate result for this proposed workspace.",
     "offline_suite": {
       "command": ".venv/Scripts/python.exe -X utf8 -B -m pytest test/offline -q -p no:cacheprovider --tb=short",
@@ -1498,6 +1497,26 @@
       "warnings": 21,
       "subtests_passed": 108
     },
-    "publication_authorization": "On 2026-11-17 the owner explicitly requested updating the existing pull request and running CI. Genuine Stage 3 session evidence remains pending; merging into master is not authorized."
+    "publication_authorization": "On 2026-11-17 the owner explicitly requested updating the existing pull request and running CI. Genuine Stage 3 session evidence remains pending; merging into master is not authorized.",
+    "shared_ai_use_log_original_bytes_preserved_as_prefix": true,
+    "designated_course_session_evidence": "pending"
+  },
+  "verified_opencode_session": {
+    "verified_on": "2026-11-17",
+    "session": "ses_e169e6038ffeNQQytLe54dzti3",
+    "title": "Review, clear, and correct AI usage records",
+    "provider_model_metadata": {
+      "id": "deepseek-v4-flash",
+      "providerID": "personal-deepseek",
+      "variant": "default"
+    },
+    "created_at_epoch_ms": 1794916851655,
+    "evidence_source": "Project-scoped local OpenCode session database; message provider/model metadata and completed edit/check records",
+    "recorded_entry": "AIU-2026-11-17-S3-001",
+    "scope": "Usage-record review and cleanup only",
+    "earlier_stage3_implementation_authorship_established": false,
+    "current_ci_gate_policy": "Fixed CityU identifier; actual personal-provider identifier is not accepted",
+    "cityu_provider_configuration_check": "opencode models cityu returned Provider not found: cityu",
+    "human_review": "pending"
   }
 }

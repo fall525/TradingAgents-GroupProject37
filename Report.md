@@ -161,11 +161,13 @@ setting.
 
 Requirements, ADR, invariants, trace matrix, review memos, debt register, bug
 diary, CI gates and the AI-use log were updated in the same sprint as the code.
-The retained AI-use entries identify opencode and
-`cityu/CS5351/DeepSeek-V4-Flash`. Erroneous imported Stage 3 provider records
-were removed on 2026-11-17 at the owner's attestation; no replacement session,
-model identifier or human approval was invented. The supplied Stage 1 transcript
-does not establish Stage 3 tool or model usage.
+The inherited AI-use entries identify opencode and
+`cityu/CS5351/DeepSeek-V4-Flash`. The appended Stage 3 entry identifies an actual
+OpenCode session using `personal-deepseek/deepseek-v4-flash` for usage-record
+review and cleanup. It does not establish authorship of earlier Stage 3
+implementation work. Erroneous imported provider records remain removed
+following the owner's attestation; the supplied Stage 1 transcript does not
+establish Stage 3 tool or model usage.
 The review memo records each verdict; the annotated D5 transcript marks
 Stage 1 human interventions and their rationale.
 
@@ -194,15 +196,18 @@ incomplete until those accounts are supplied by the team.
   entry with a non-empty session.
 - `docs/stage03/governance/ai-use-log.yaml`: Stage 3 module record. The erroneous
   imported provider records were removed on 2026-11-17 at the owner's
-  attestation; no Stage 3 provider record is retained.
+  attestation. One independently verified OpenCode/DeepSeek session is now
+  recorded for usage-record cleanup only.
 - `docs/code-governance/stage3-imported-records.json`: the erroneous imported
   provider evidence was cleared on 2026-11-17; no replacement is claimed.
 - `transcripts/60249509-qiutian.md` and the raw
   `transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json`: the annotated OpenCode
   session identifying CityU DeepSeek for Stage 1. It does not cover Stage 3.
 - The unchanged shared AI-use checker requires the designated OpenCode/DeepSeek
-  identity. All retained entries satisfy it; the removed Stage 3 records were
-  not replaced with invented sessions, models or approvals.
+  identity. The 68 inherited master entries satisfy it. The verified Stage 3
+  entry uses its actual personal-provider identifier, which does not satisfy
+  the checker's fixed CityU identifier. That policy mismatch and the incomplete
+  earlier Stage 3 session evidence remain outstanding.
 - `AGENTS.md`, `Prompt.md`, `.opencode/rules.md`, `.agent/rules.md`: the
   coding-agent governance and launch prompt.
 
