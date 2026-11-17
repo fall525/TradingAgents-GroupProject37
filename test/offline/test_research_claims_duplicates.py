@@ -1,4 +1,4 @@
-"""S2-S-3: duplicate-claim detection and citation counts.
+"""S2-D-2: duplicate-claim detection and citation counts.
 
 A claim is a duplicate only when its stance, evidence-id set and normalized text
 all match an already-accepted claim. Normalization folds casing and insignificant

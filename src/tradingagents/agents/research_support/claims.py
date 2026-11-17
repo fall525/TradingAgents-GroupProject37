@@ -48,11 +48,11 @@ from tradingagents.dataflows.config import get_config
 
 CANONICAL_REPORTS_KEYS = tuple(report_key for _analyst, report_key in CANONICAL_REPORTS)
 
-# S2-S-2: per-turn budget for *new* opening claims. Both limits are read from
+# S2-C-1: per-turn budget for *new* opening claims. Both limits are read from
 # the run configuration and applied identically to the Bull and Bear researcher.
 # A claim over either budget is rejected (with its text and a reason) rather than
-# accepted; the limits only bound new claims, so they never drop an
-# already-assigned response.
+# accepted; the limits apply only to new claims in the current opening turn and
+# do not modify previously retained or historical claims.
 DEFAULT_MAX_NEW_CLAIMS_PER_TURN = 3
 DEFAULT_MAX_CLAIM_CHARS = 600
 _MAX_NEW_CLAIMS_KEY = "research_max_new_claims_per_turn"
@@ -279,7 +279,8 @@ def parse_opening_claims(
     rejected: list[dict] = []
     counter = 0
     # New claims retained this turn (accepted/discussion/unresolved). The budget
-    # bounds this running count so it never touches an already-assigned claim.
+    # bounds this running count and applies only to new claims in the current
+    # opening turn; it does not modify previously retained or historical claims.
     new_claims = 0
     stance = _stance_of(analyst)
     # First accepted claim per (stance, evidence-id set, normalized text); a later
@@ -302,7 +303,7 @@ def parse_opening_claims(
             rejected.append({"index": index, "reason": reason})
             continue
 
-        # S2-S-2: a claim longer than the per-claim budget is rejected with its
+        # S2-C-1: a claim longer than the per-claim budget is rejected with its
         # text; it never enters accepted evidence.
         if len(claim.text) > max_claim_chars:
             rejected.append(
@@ -379,7 +380,7 @@ def parse_opening_claims(
         is_unresolved = claim.kind == "fact" and fact_check["verdict"] == "unverifiable"
         is_accepted = not (is_discussion or is_unresolved)
 
-        # S2-S-3: detect a duplicate of an already-accepted claim *before* the
+        # S2-D-2: detect a duplicate of an already-accepted claim *before* the
         # per-turn budget is charged. A duplicate stays in accepted for audit
         # (with ``duplicate_of``) but is not a new claim: it does not consume
         # ``max_new_claims_per_turn`` and cannot push a later unique claim over
@@ -392,10 +393,10 @@ def parse_opening_claims(
             if original is not None:
                 duplicate_of = original["id"]
 
-        # S2-S-2: only claims that are new (retained, non-duplicate) count
+        # S2-C-1: only claims that are new (retained, non-duplicate) count
         # against the per-turn budget. Once the budget is spent, further new
-        # claims are rejected with their text and a reason; already-retained
-        # claims -- including duplicates -- are untouched.
+        # claims are rejected with their text and a reason; previously retained
+        # claims -- including duplicates -- are not modified.
         if duplicate_of is None:
             if new_claims >= max_new_claims_per_turn:
                 rejected.append(_over_budget(index, claim.text))

@@ -1,12 +1,13 @@
-"""S2-S-2: per-turn new-claim budget for the enhanced opening.
+"""S2-C-1: per-turn new-claim budget for the enhanced opening.
 
 Each enhanced opening reads ``research_max_new_claims_per_turn`` (default 3) and
 ``research_max_claim_chars`` (default 600) from the run configuration, validates
 both, and applies the same limits to the Bull and the Bear researcher. A claim
 over either budget is recorded with its text and a rejection reason; it never
-enters accepted evidence. The limits are scoped to *new* claims only, so an
-already-assigned response (or a claim beyond the budget that is otherwise valid)
-is not dropped from the audit trail silently -- it is rejected explicitly.
+enters accepted evidence. The limits apply only to new claims in the current
+opening turn and do not modify previously retained or historical claims, so a
+claim beyond the budget that is otherwise valid is not dropped from the audit
+trail silently -- it is rejected explicitly.
 
 Coverage:
 
@@ -15,7 +16,7 @@ Coverage:
 - the per-turn count limit and the per-claim character limit, on both analysts;
 - rejected over-budget text stays out of accepted evidence and out of the debate
   history argument;
-- assigned responses are never dropped (the count limit is a new-claim limit).
+- every draft is accounted for explicitly (the count limit is a new-claim limit).
 """
 
 from __future__ import annotations
@@ -132,8 +133,8 @@ def test_count_limit_rejects_over_budget_claims_with_text_and_reason():
     ]
 
 
-def test_count_limit_scoped_to_new_claims_not_assigned_responses():
-    """Rejections are explicit records; no earlier-assigned claim is dropped."""
+def test_count_limit_accounts_for_every_draft_explicitly():
+    """Rejections are explicit records; every draft is accounted for."""
     result = parse_opening_claims(
         _drafts(5),
         [],
