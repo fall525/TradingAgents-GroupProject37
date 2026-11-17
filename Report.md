@@ -38,7 +38,7 @@ weight.**
 | TODO | TODO | Stage 1 analyst guardrails: requirements, ADR, implementation, tests, CI | TODO |
 | TODO | TODO | Stage 2 researchers / Research Manager | TODO |
 | TODO | TODO | Stage 3 trader / risk debate | TODO |
-| TODO | TODO | Stage 4 portfolio manager / memory | TODO |
+| shizhongqi | 60414267 | Stage 4 portfolio manager / memory | TODO |
 | TODO | TODO | Stage 5 audit / baseline / reporting | TODO |
 
 The contribution weights must sum to the number of members; the final report
@@ -222,3 +222,121 @@ Template:
 - `python -m pytest test/offline`: 1715 passed; 3 known macOS-only failures
 - D7 gate scripts: schema (24 requirements), exports, test approval, semantic
   gate, AI-use log, permissions — all pass locally
+
+### 3.4 Stage 4 — Portfolio Management
+
+Stage 4 addresses the gap between a Portfolio Manager's textual rating and a
+safe, reproducible portfolio action. The upstream Trader and risk discussion
+provides a direction and proposal, but it does not provide an application
+quantity. The Stage 4 design therefore treats the handoff, account snapshot,
+price, baseline rule, and portfolio limits as explicit inputs to a
+deterministic approval boundary. The main architectural drivers were
+explainability, fail-closed behaviour, idempotent simulated-account updates,
+and compatibility with the existing Portfolio Manager output fields.
+
+The handoff boundary is implemented in
+src/tradingagents/portfolio_review/handoff.py. A valid receipt uses the
+stage3.portfolio_handoff.v1 contract, has READY status, an ISO trade date, a
+stock asset type, an unambiguous BUY, SELL, or HOLD direction, a non-empty
+proposal, and execution_authorized=false. The receipt also carries a
+fingerprint for traceability. The compatibility path can derive a normalized
+receipt from the current state when an explicit handoff is unavailable. It
+does not guess an action from ambiguous prose. A malformed or execution
+authorized handoff is rejected before account application.
+
+The deterministic approval design is separated into snapshot validation,
+reference sizing, and hard-limit application. For a BUY direction, the
+Rule-based Reference quantity is based on the supplied alpha_buy rule and the
+account value, with available cash preventing an implicit overdraft. For a
+SELL direction, alpha_sell is applied to the existing shares, so the
+reference quantity cannot create a short position. HOLD has zero reference
+quantity. The approval engine then applies the configured transaction amount,
+concentration, cash reserve, and existing-share limits. It returns the
+approval status, reference quantity, approved quantity, candidate limits,
+binding constraints, rule version, input record, and account-after values.
+The explanation is generated from the calculation, so a later language-model
+response does not invent why a quantity was reduced.
+
+The account boundary uses AccountSnapshot and AccountStore. A snapshot
+contains the symbol, currency, cash, shares, price, price timestamp, data
+sources, input mode, snapshot ID, and account version. The pipeline compares
+the snapshot symbol and UTC date with the handoff before sizing. AccountStore
+uses a request key based on the symbol and snapshot ID, checks the expected
+account version, and writes through a temporary file replacement. Replaying
+the same result returns an idempotent result. A changed duplicate or stale
+account version raises an error. This design keeps approval pure and makes
+account application an explicit, testable operation.
+
+Future review is implemented as a separate primitive. FutureRunReview
+classifies an approved outcome as ACTUAL when an actual quantity is supplied,
+REFERENCE when the approved action is executable without an actual quantity,
+and HOLD when the action or approved quantity produces no transaction. BUY and
+SELL returns use direction-correct signs, while HOLD returns zero. The memory
+adapter validates a non-empty reflection and delegates the result to the
+existing TradingMemoryLog interface. This avoids introducing a second memory
+store or changing the graph state shape. Full future-window admission,
+ReviewRecord persistence, benchmark alpha, and reduction-only memory
+suggestions remain explicit follow-up interfaces.
+
+The Stage 5 contract exposed a second integration boundary. The Portfolio
+Manager retained a local structured-to-free-text fallback branch instead of
+using the complete shared helper. The branch now records exactly one
+technical fallback event before the free-text call. It uses
+STRUCTURED_UNSUPPORTED when structured output is unavailable and SCHEMA_PARSE
+when the structured result is empty or explicitly unparseable. Timeout,
+authentication, rate-limit, network, and unknown runtime exceptions continue
+to propagate. The PM prompt, final_trade_decision, final_rating, and
+AgentState remain compatible.
+
+Verification uses deterministic offline fixtures. The focused Stage 4 and
+reliability suite passes 124 tests. Ruff and compileall pass for the changed
+source and test files. The full offline suite in the current master passes
+1627 tests and reports three known macOS failures in Windows-lock simulation
+tests because errno.EDEADLOCK is unavailable on macOS. The tests cover
+constrained BUY sizing, SELL limits, handoff fingerprints, symbol and date
+checks, idempotent account replay, stale versions, Actual/Reference/HOLD
+classification, memory feedback, and the single-owner fallback event.
+
+The current implementation still needs coordination with the final Stage 3
+control and vote schema, a full DecisionRecord and ReviewRecord contract, a
+formal future-review admission policy, and a live account adapter boundary.
+These open items are recorded as follow-up work rather than being presented as
+verified Stage 4 behaviour.
+
+### shizhongqi — Individual Reflection
+
+**Name / Student ID: shizhongqi / 60414267**
+
+My Stage 4 work focused on turning the Portfolio Manager's textual decision
+into a deterministic and auditable approval path. The most important design
+decision was to separate the Stage 3 direction from the quantity calculation.
+The Trader and risk discussion supplies a proposal and direction, while Stage
+4 computes a Rule-based Reference quantity from an explicit account snapshot,
+price, and baseline rule. This made the approved quantity reproducible and
+allowed the system to report the binding portfolio constraint directly from
+the calculation.
+
+I also worked with the account and future-review boundaries. The simulated
+account store checks snapshot identity and account version, and duplicate
+requests replay idempotently. Future review distinguishes Actual, Reference,
+and HOLD outcomes before sending a validated reflection to the existing memory
+log. These boundaries helped keep deterministic policy decisions separate from
+language-model output and from later market observations.
+
+The Stage 5 interface review exposed a defect in the earlier fallback path.
+Portfolio Manager used a local structured-to-free-text branch, but the branch
+did not record the technical fallback. The correction adds one
+record_fallback call with the required error category and preserves runtime
+exception propagation. The focused tests verify that the fallback is recorded
+once and that normal PM outputs remain compatible.
+
+This work also changed how I assess AI-assisted development. A passing unit
+test was insufficient when the cross-stage interface contract was incomplete.
+The review required checking the actual call path, the ownership of the
+fallback event, the AI-use log, and the distinction between business HOLD and
+technical fallback. I learned to compare the implementation against the
+interface document and the repository governance files before treating a
+feature as delivered. In a future iteration I would freeze the Stage 3
+handoff schema and the future-review record earlier, then make the AI-use
+session, test evidence, and report paragraph part of the same review
+checklist.

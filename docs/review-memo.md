@@ -542,6 +542,15 @@
 - **Security & efficiency**: No credentials; gate is offline.
 - **Verdict**: APPROVE.
 
+## RM-2026-11-17-S4-01 — Stage 4 Portfolio Manager fallback and approval review
+
+- **Scope**: Stage 4 portfolio review modules and the Portfolio Manager structured-output fallback接点.
+- **Spec alignment**: REQ-FR-011 through REQ-FR-015, REQ-INV-009, and Stage 5 Interface Contract v2.0.
+- **Code and test quality**: deterministic approval, handoff validation, idempotent account application, future review, memory feedback, and one-owner fallback recording are covered by the focused suite. 124 focused tests pass.
+- **Full regression**: 1627 offline tests pass. Three Windows-lock simulation tests fail on macOS because errno.EDEADLOCK is unavailable.
+- **Open items**: final Stage 3 control/vote fields, full ReviewRecord admission, and live account adapter.
+- **Operational metadata**: source-change AI-use entry must be appended from the real OpenCode implementation session.
+- **Verdict**: APPROVE WITH OPEN INTEGRATION ITEMS.
 ---
 
 ## RM-2026-11-11-04 — Stage 1 design v2.2 and report

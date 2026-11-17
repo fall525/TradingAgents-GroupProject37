@@ -51,3 +51,15 @@ ruff check --no-cache .
 python -m pytest test/offline
 python -m pytest test/offline/test_guardrails_integration.py -q
 ```
+
+## Stage 4 Portfolio Review Traceability
+
+| Requirement ID | Requirement | Enforcing component | Verification | Runtime evidence | Status |
+|---|---|---|---|---|---|
+| REQ-FR-011 | Deterministic approval | portfolio_review/approval.py, pipeline.py | test_pm_approval.py, test_stage4_full.py | ApprovalResult | implemented |
+| REQ-FR-012 | Non-executable handoff | portfolio_review/handoff.py | test_stage4_full.py | Stage3Handoff fingerprint | implemented |
+| REQ-FR-013 | Idempotent account application | portfolio_review/account.py | test_stage4_full.py | AccountApplyResult | implemented |
+| REQ-FR-014 | Actual/Reference/HOLD review | portfolio_review/review.py | test_stage4_full.py | FutureRunReview | implemented |
+| REQ-FR-015 | Memory feedback adapter | portfolio_review/memory.py | test_stage4_full.py | memory_log update | implemented |
+| REQ-INV-009 | No execution authorization | portfolio_review/handoff.py | test_stage4_full.py | HandoffError | implemented |
+| Stage 5 S4 fallback | Single PM fallback record | agents/managers/portfolio_manager.py | test_m1_reliability.py | fallback recorder event | implemented |

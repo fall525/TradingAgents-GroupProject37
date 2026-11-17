@@ -16,3 +16,5 @@
 - Every PR assesses whether debt is added or repaid;
 - Debt must not accumulate silently: each entry states its trigger;
 - Review the register at the end of every sprint.
+
+| DEBT-007 | hidden dependency / integration debt | Stage 4 handoff and memory | Current Stage 4 uses the normalized stage3.portfolio_handoff.v1 compatibility path and a thin memory adapter. The final stage3_control/stage3_vote schema and full memory admission policy are not yet integrated. | Cross-stage acceptance and future-memory guarantees remain incomplete | Stage 3 interface freeze and next Stage 4 integration round | Stage 3 + Stage 4 |
