@@ -43,8 +43,59 @@ from tradingagents.agents.research_support.research_state import (
     record_opening_claims,
 )
 from tradingagents.agents.structured import bind_structured
+from tradingagents.dataflows.config import get_config
 
 CANONICAL_REPORTS_KEYS = tuple(report_key for _analyst, report_key in CANONICAL_REPORTS)
+
+# S2-S-2: per-turn budget for *new* opening claims. Both limits are read from
+# the run configuration and applied identically to the Bull and Bear researcher.
+# A claim over either budget is rejected (with its text and a reason) rather than
+# accepted; the limits only bound new claims, so they never drop an
+# already-assigned response.
+DEFAULT_MAX_NEW_CLAIMS_PER_TURN = 3
+DEFAULT_MAX_CLAIM_CHARS = 600
+_MAX_NEW_CLAIMS_KEY = "research_max_new_claims_per_turn"
+_MAX_CLAIM_CHARS_KEY = "research_max_claim_chars"
+
+
+def _coerce_positive_int(value, name: str) -> int:
+    """Coerce a config value to a positive int, raising ``ValueError`` otherwise.
+
+    A numeric string (env/file config) is accepted; a bool, float, non-numeric
+    string or ``None`` is rejected. A misspelled or non-positive budget must fail
+    loudly instead of silently misconfiguring an unattended run.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a positive integer")
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
+    if not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def validate_claim_limits(
+    max_new_claims_per_turn, max_claim_chars
+) -> tuple[int, int]:
+    """Validate both claim budgets, returning them as ``(count, chars)``.
+
+    Raises ``ValueError`` if either is not a positive integer.
+    """
+    count = _coerce_positive_int(max_new_claims_per_turn, _MAX_NEW_CLAIMS_KEY)
+    chars = _coerce_positive_int(max_claim_chars, _MAX_CLAIM_CHARS_KEY)
+    return count, chars
+
+
+def claim_limits() -> tuple[int, int]:
+    """Read and validate the new-claim budgets from the run configuration.
+
+    Absent keys fall back to ``DEFAULT_MAX_NEW_CLAIMS_PER_TURN`` (3) and
+    ``DEFAULT_MAX_CLAIM_CHARS`` (600). Present-but-invalid values raise.
+    """
+    config = get_config()
+    raw_count = config.get(_MAX_NEW_CLAIMS_KEY, DEFAULT_MAX_NEW_CLAIMS_PER_TURN)
+    raw_chars = config.get(_MAX_CLAIM_CHARS_KEY, DEFAULT_MAX_CLAIM_CHARS)
+    return validate_claim_limits(raw_count, raw_chars)
 
 CLAIM_SCHEMA_VERSION = "1"
 
@@ -148,6 +199,8 @@ def parse_opening_claims(
     known_reports: set[str] | None = None,
     reports: Mapping | None = None,
     trade_date: str | None = None,
+    max_new_claims_per_turn: int = DEFAULT_MAX_NEW_CLAIMS_PER_TURN,
+    max_claim_chars: int = DEFAULT_MAX_CLAIM_CHARS,
 ) -> dict:
     """Validate drafts into accepted/discussion/unresolved/rejected buckets.
 
@@ -160,7 +213,16 @@ def parse_opening_claims(
     ``reports`` maps report keys to their original text so facts can be checked
     against the cited span. A ``conflict`` fact is excluded from accepted and
     rejected; an ``unverifiable`` fact is retained in ``unresolved``.
+
+    ``max_new_claims_per_turn`` bounds how many *new* claims are accepted this
+    turn (default 3); every further claim is rejected with ``over_claim_budget``
+    and its text, never dropped. ``max_claim_chars`` bounds each claim's text
+    (default 600); a longer claim is rejected with ``over_claim_chars`` and its
+    text. The budgets are validated here and never touch already-accepted claims.
     """
+    max_new_claims_per_turn, max_claim_chars = validate_claim_limits(
+        max_new_claims_per_turn, max_claim_chars
+    )
     valid_ids = _ref_ids(evidence_refs)
     supporting = set(supporting_reports or set())
     for ref in evidence_refs:
@@ -178,6 +240,12 @@ def parse_opening_claims(
     unresolved: list[dict] = []
     rejected: list[dict] = []
     counter = 0
+    # New claims retained this turn (accepted/discussion/unresolved). The budget
+    # bounds this running count so it never touches an already-assigned claim.
+    new_claims = 0
+
+    def _over_budget(index: int, text: str) -> dict:
+        return {"index": index, "text": text, "reason": "over_claim_budget"}
 
     if isinstance(drafts, (OpeningClaim, Mapping)):
         iterable = [drafts]
@@ -190,6 +258,18 @@ def parse_opening_claims(
         claim, reason = _coerce_draft(raw)
         if claim is None:
             rejected.append({"index": index, "reason": reason})
+            continue
+
+        # S2-S-2: a claim longer than the per-claim budget is rejected with its
+        # text; it never enters accepted evidence.
+        if len(claim.text) > max_claim_chars:
+            rejected.append(
+                {
+                    "index": index,
+                    "text": claim.text,
+                    "reason": "over_claim_chars",
+                }
+            )
             continue
 
         # Every supplied citation must resolve to the brief. A citation to a
@@ -251,6 +331,14 @@ def parse_opening_claims(
                 }
             )
             continue
+
+        # S2-S-2: only claims that would be retained count against the per-turn
+        # budget. Once the budget is spent, further *new* claims are rejected
+        # with their text and a reason; already-retained claims are untouched.
+        if new_claims >= max_new_claims_per_turn:
+            rejected.append(_over_budget(index, claim.text))
+            continue
+        new_claims += 1
 
         if claim.kind == "opinion" and not claim.evidence_ids:
             discussion.append(record)
@@ -345,6 +433,8 @@ def extract_opening_claims(
     known_reports: set[str] | None = None,
     reports: Mapping | None = None,
     trade_date: str | None = None,
+    max_new_claims_per_turn: int = DEFAULT_MAX_NEW_CLAIMS_PER_TURN,
+    max_claim_chars: int = DEFAULT_MAX_CLAIM_CHARS,
 ) -> dict:
     """Make exactly one model invocation and record the opening's claims.
 
@@ -352,6 +442,8 @@ def extract_opening_claims(
     reply is validated. A malformed structured reply becomes a rejection after
     that single call. Runtime exceptions propagate unchanged. ``reports`` is the
     original report map used to fact-check facts against their cited spans.
+    ``max_new_claims_per_turn`` and ``max_claim_chars`` bound this turn's new
+    claims (see :func:`parse_opening_claims`).
     """
     supporting = supporting_reports or set()
     known = known_reports or set()
@@ -366,6 +458,8 @@ def extract_opening_claims(
             known_reports=known,
             reports=reports,
             trade_date=trade_date,
+            max_new_claims_per_turn=max_new_claims_per_turn,
+            max_claim_chars=max_claim_chars,
         )
 
     if structured_llm is not None:
@@ -506,10 +600,13 @@ def record_opening_turn(
     Returns ``(claim_record, updated_research_state)``. Citations are validated
     against the same ``evidence_refs`` the opening prompts display; the updated
     snapshot carries the record under ``claim_records`` for the manager step.
+    The per-turn new-claim budgets are read from the run configuration and
+    applied identically to both researchers.
     """
     evidence_refs = research_state.get("evidence_refs", [])
     trade_date = _research_trade_date(research_state)
     context = claims_report_context(reports, quality)
+    max_new_claims_per_turn, max_claim_chars = claim_limits()
     record = extract_opening_claims(
         llm,
         prompt,
@@ -519,6 +616,8 @@ def record_opening_turn(
         known_reports=context["known_reports"],
         reports=reports,
         trade_date=trade_date,
+        max_new_claims_per_turn=max_new_claims_per_turn,
+        max_claim_chars=max_claim_chars,
     )
     updated = record_opening_claims(research_state, record)
     return record, updated
