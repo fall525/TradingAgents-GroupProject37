@@ -1,9 +1,9 @@
 # CS5351 Agentic Software Engineering Project — Team Report
 
-> Draft for the team submission. Team names, student IDs, relative-contribution
-> weights and the per-member reflections are marked **TODO** and must be filled
-> by the team before submission. The Stage 1 (analyst guardrails) content below
-> is implemented and verified in this repository.
+> Technical review draft. This report documents the Stage 1 analyst guardrails
+> and shared governance evidence. Team membership details, agreed contribution
+> weights and individual reflections remain incomplete. The Stage 3 technical
+> report and confirmed author details are in `docs/stage03/`.
 
 ## 1. Project overview
 
@@ -28,22 +28,24 @@ state/checkpoint or the report bytes.
 
 ## 2. Team composition and relative contributions
 
-**TODO: replace the placeholder names, student IDs and weights with the team's
-actual data. The course uses an average contribution of 1.0; a member with a
-lower contribution receives a lower weight and a stronger contributor a higher
-weight.**
+The team's approved membership details and relative contribution weights have
+not been consolidated in this report. The Stage 3 author details below are
+recorded in `docs/stage03/Stage03_Author_EN.md`. Other member details and all
+weights remain pending team confirmation. The course uses an average
+contribution of 1.0, with lower or higher weights reflecting the team's agreed
+assessment.
 
 | Member | Student ID | Main responsibilities | Relative contribution |
 |---|---|---|---|
-| TODO | TODO | Stage 1 analyst guardrails: requirements, ADR, implementation, tests, CI | TODO |
-| TODO | TODO | Stage 2 researchers / Research Manager | TODO |
-| TODO | TODO | Stage 3 trader / risk debate | TODO |
-| TODO | TODO | Stage 4 portfolio manager / memory | TODO |
-| TODO | TODO | Stage 5 audit / baseline / reporting | TODO |
+| Pending team confirmation | Pending team confirmation | Stage 1 analyst guardrails: requirements, ADR, implementation, tests, CI | Not recorded |
+| Pending team confirmation | Pending team confirmation | Stage 2 researchers / Research Manager | Not recorded |
+| CUN Zhuohong | 60580313 | Stage 3 trader / risk debate | Not recorded |
+| Pending team confirmation | Pending team confirmation | Stage 4 portfolio manager / memory | Not recorded |
+| Pending team confirmation | Pending team confirmation | Stage 5 audit / baseline / reporting | Not recorded |
 
-The contribution weights must sum to the number of members; the final report
-must present the agreed weights and the evidence for them (commits, reviews,
-transcripts).
+The final contribution assessment requires agreed weights that sum to the
+number of members, supported by commits, reviews and transcripts. That
+assessment remains outstanding in this review draft.
 
 ## 3. Software engineering process
 
@@ -179,13 +181,11 @@ Stage 1 human interventions and their rationale.
 
 ## 5. Individual reflections
 
-**TODO: add one 300–500 word reflection per member, with name and student ID.**
-
-Template:
-
-> **Name / Student ID** — What I owned; what the agent did well; where I had to
-> intervene; what I learned about supervising AI-generated code; one concrete
-> defect or design decision I caught; how I would change the process next time.
+The individual reflections have not been supplied for this report. This
+deliverable requires a 300–500 word reflection per member, identified by name
+and student ID. Each reflection records that member's own contributions,
+supervision decisions and lessons from the work. This section remains
+incomplete until those accounts are supplied by the team.
 
 ## 6. AI use and transcripts
 

@@ -60,6 +60,20 @@ allowed/frozen paths are in [`AGENTS.md`](AGENTS.md); the launch instruction is
 | `AGENTS.md`, `Prompt.md` | Coding-agent governance and launch prompt |
 | `Report.md` | Team project report (D6) |
 
+## Prompts and supervised-development evidence
+
+The runtime instructions in the agent source files and the version records in
+`prompts/` are part of the application and its reproducibility evidence.
+`AGENTS.md`, `Prompt.md`, `.opencode/` and `.agent/` document the development
+workflow, permissions and human approval gates. These files are intentional
+artifacts for supervisor review.
+
+The annotated sessions in `transcripts/` preserve genuine prompts, tool calls
+and human interventions for D5. The supplied transcript covers Stage 1; it does
+not establish Stage 3 session evidence. The Stage 3 technical report and author
+details are in `docs/stage03/`. `Report.md` remains a team review draft while
+member details, contribution weights and individual reflections are pending.
+
 ## Environment and setup
 
 This delivery supports Python 3.14 with the recorded dependencies in
