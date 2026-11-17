@@ -305,7 +305,7 @@ verified Stage 4 behaviour.
 
 ### shizhongqi — Individual Reflection
 
-**Name / Student ID: <fill in>**
+**Name / Student ID: shizhongqi / 60414267**
 
 My Stage 4 work focused on turning the Portfolio Manager's textual decision
 into a deterministic and auditable approval path. The most important design
