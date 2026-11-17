@@ -4,12 +4,14 @@ from tradingagents.agents.context import (
     opponent_argument_or_opening,
     report_or_absent,
 )
+from tradingagents.agents.research_support.claims import record_opening_turn
 from tradingagents.agents.research_support.quality import (
     evaluate_analyst_quality,
     render_report_material,
 )
 from tradingagents.agents.research_support.research_state import (
     build_research_state,
+    has_opening,
     record_opening,
     render_shared_brief,
     report_material_text,
@@ -106,9 +108,28 @@ Use this information to deliver a compelling bull argument, refute the bear's co
             if shared_brief:
                 prompt = f"{prompt}\n\n{shared_brief}"
 
-        response = llm.invoke(prompt)
+        reports = {
+            "market_report": state.get("market_report", ""),
+            "sentiment_report": state.get("sentiment_report", ""),
+            "news_report": state.get("news_report", ""),
+            "fundamentals_report": state.get("fundamentals_report", ""),
+        }
+        claim_record = None
+        is_opening = research_state is not None and not has_opening(research_state, "bull")
+        if get_config().get("research_enabled", False) and is_opening:
+            claim_record, research_state = record_opening_turn(
+                llm,
+                prompt,
+                research_state,
+                reports,
+                state.get("analyst_quality"),
+                analyst="bull",
+            )
+            argument_text = claim_record["argument"]
+        else:
+            argument_text = llm.invoke(prompt).content
 
-        argument = f"Bull Analyst: {response.content}"
+        argument = f"Bull Analyst: {argument_text}"
 
         new_investment_debate_state = {
             "history": history + "\n" + argument,

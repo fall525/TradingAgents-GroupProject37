@@ -1141,3 +1141,27 @@ entries:
       - "A two-round compiled graph with the real researcher nodes and routing recorded four turns and exactly two openings. Bear saw Bull's argument on its follow-up turn."
     human_review: "The supervisor reviewed the Stage 2 work in stages, requested fixes for future-dated evidence and repeated opening records, and committed the four implementation and fix changes after local verification."
     notes: "The OpenCode session was exported as pr3.md. The code and test commits are c7b0626, be59d34, 94977a9, and 4d90e76."
+
+  - id: AIU-2026-11-17-S2-004
+    date: "2026-11-17"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e173f7d2cffe4FEgI1ARXmp9H4"
+    supervisor: "dengrui"
+    task: "Implemented S2-S-1 opening claim validation and the researcher portion of S2-Q-1. Bull and Bear validate structured opening claims and their evidence references within one model call per turn. The shared fact checker checks cited RSI and closing-price statements and keeps rejected claims out of the debate evidence."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/__init__.py"
+      - "src/tradingagents/agents/research_support/claims.py"
+      - "src/tradingagents/agents/research_support/fact_check.py"
+      - "src/tradingagents/agents/research_support/research_state.py"
+      - "src/tradingagents/agents/researchers/bear_researcher.py"
+      - "src/tradingagents/agents/researchers/bull_researcher.py"
+      - "test/offline/test_research_claims.py"
+      - "test/offline/test_research_fact_check.py"
+      - "test/offline/test_research_quality_integration.py"
+      - "test/offline/test_research_state.py"
+    verification:
+      - "Ruff passed. The opening claim and fact-check suites reported 65 passed. The full offline suite reported 1718 passed, 21 warnings, and 99 subtests passed."
+      - "Regression tests covered future-dated evidence, unit mismatches, negated statements, claims with unchecked assertions, and ambiguous claim dates."
+    human_review: "The supervisor reviewed the implementation in stages and requested regression cases for the fact-check false positives and ambiguous dates. The supervisor committed the five implementation and fix changes."
+    notes: "The OpenCode session was exported as pr4.md."

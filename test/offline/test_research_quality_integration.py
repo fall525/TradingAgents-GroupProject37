@@ -170,22 +170,26 @@ def _base_state(quality):
 def _fake_llm(plan=None, text="argument", captured=None):
     """Structured route returns ``plan``; text route returns ``text``.
 
-    Every (route, prompt) is appended to ``captured``.
+    With no ``plan`` the model has no native structured output, so binding the
+    schema raises ``NotImplementedError`` (unsupported before invocation) and
+    the caller takes the text route. Every (route, prompt) is appended to
+    ``captured``.
     """
     captured = captured if captured is not None else []
     llm = MagicMock()
 
     def _structured(prompt):
         captured.append(("structured", prompt))
-        if plan is None:
-            raise NotImplementedError("no structured plan configured")
         return plan
 
     def _text(prompt):
         captured.append(("text", prompt))
         return MagicMock(content=text)
 
-    llm.with_structured_output.return_value = MagicMock(invoke=_structured)
+    if plan is None:
+        llm.with_structured_output.side_effect = NotImplementedError
+    else:
+        llm.with_structured_output.return_value = MagicMock(invoke=_structured)
     llm.invoke.side_effect = _text
     return llm, captured
 
@@ -303,12 +307,14 @@ def test_d4_error_excluded_from_researchers_and_manager_sees_error_and_partial(m
         assert "excluded" in prompt.lower()
 
     # Bear's opening is assembled from the shared brief (opening independence):
-    # Bull's opening must not reach Bear. Bear's actual output still reaches the
-    # Manager's history.
+    # Bull's opening must not reach Bear. Text replies with no accepted claims
+    # are replaced by a neutral summary, which is what the Manager receives in
+    # its history; the raw prose never reaches it.
     bear_prompt = run["bear_prompts"][0][1]
     assert "Bull Analyst: Bull argument: growth dominates." not in bear_prompt
     manager_prompt = run["manager_prompts"][0][1]
-    assert "Bear Analyst: Bear argument: valuation is stretched." in manager_prompt
+    assert "Bear Analyst: Bear argument: valuation is stretched." not in manager_prompt
+    assert "without any claim that could be accepted" in manager_prompt
 
     low = manager_prompt.lower()
     assert "excluded" in low and "fundamentals" in low

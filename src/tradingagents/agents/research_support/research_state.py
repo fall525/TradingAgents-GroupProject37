@@ -206,6 +206,12 @@ def build_evidence_refs(reports: Mapping, quality: Mapping, trade_date: str) -> 
     report and ``excerpt`` is its literal slice.
     """
     eligible = _eligible_reports(reports, quality)
+    results = evaluate_analyst_quality(quality, reports)
+    supporting = {
+        f"{entry['analyst']}_report"
+        for entry in results
+        if entry["decision"] == "supporting"
+    }
     refs = []
     for _analyst, report_key in CANONICAL_REPORTS:
         if report_key not in eligible:
@@ -226,6 +232,7 @@ def build_evidence_refs(reports: Mapping, quality: Mapping, trade_date: str) -> 
                 "char_span": [start, end],
                 "excerpt": excerpt,
                 "date": date,
+                "supporting": report_key in supporting,
             }
         )
     return refs
@@ -254,7 +261,8 @@ def render_shared_brief(brief: Mapping) -> str:
     for ref in refs:
         date = ref["date"] if ref["date"] is not None else "unknown"
         lines.append(
-            f"- [{ref['report']}] chars [{ref['char_span'][0]}, {ref['char_span'][1]}) "
+            f"- [{ref['report']}] id={ref['id']} chars "
+            f"[{ref['char_span'][0]}, {ref['char_span'][1]}) "
             f"date={date}: {ref['excerpt']}"
         )
     return "\n".join(lines)
@@ -306,3 +314,37 @@ def has_opening(research_state: Mapping, analyst: str) -> bool:
         isinstance(entry, Mapping) and entry.get("analyst") == analyst
         for entry in research_state.get("openings", [])
     )
+
+
+def record_opening_claims(
+    research_state: Mapping, record: Mapping, phase: str = "opening"
+) -> dict:
+    """Return a copy of ``research_state`` with one claim record appended.
+
+    One record is stored per enhanced opening under ``claim_records``; the
+    analyst's raw reply and every accepted/rejected claim are kept for audit.
+    The input mapping is never mutated.
+    """
+    records = list(research_state.get("claim_records", []))
+    records.append({**dict(record), "phase": phase})
+    return {**research_state, "claim_records": records}
+
+
+def claims_report_context(reports: Mapping, quality) -> dict:
+    """Cite-validation context for opening claims (S2-S-1).
+
+    Returns the set of every canonical report key (so a citation to a filtered
+    report is ``ineligible``, not merely unknown) and the set of reports the
+    shared evaluator marks ``supporting`` (partial), so a claim citing one is
+    recorded ``supporting_only``.
+    """
+    results = evaluate_analyst_quality(quality, reports)
+    supporting = {
+        f"{entry['analyst']}_report"
+        for entry in results
+        if entry["decision"] == "supporting"
+    }
+    return {
+        "known_reports": {report_key for _a, report_key in CANONICAL_REPORTS},
+        "supporting_reports": supporting,
+    }
