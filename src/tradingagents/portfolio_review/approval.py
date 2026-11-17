@@ -9,8 +9,9 @@ market adapters remain caller-owned.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation, localcontext
 from enum import StrEnum
+from fractions import Fraction
 from typing import Any
 
 
@@ -45,6 +46,32 @@ def _validate_decimal(value: Any, field: str) -> None:
 
 def _floor(value: Decimal) -> int:
     return int(value.to_integral_value(rounding=ROUND_FLOOR))
+
+
+def _concentration_quantity(snapshot: AccountSnapshot, weight: Decimal) -> int:
+    """Floor the exact configured bound (REQ-INV-018), without Decimal rounding up."""
+    if not weight:
+        return 0
+    # Establish trivial zero bounds before constructing exact integer ratios.
+    # Upward rounding makes these safe even for a limit with a huge negative
+    # exponent; converting that limit directly to Fraction could allocate an
+    # enormous denominator merely to discover that no share is permitted.
+    with localcontext() as context:
+        context.rounding = ROUND_CEILING
+        cash_ratio_upper = snapshot.cash / snapshot.price
+        if cash_ratio_upper < 1:
+            return 0
+        upper = weight * (cash_ratio_upper + snapshot.shares) - snapshot.shares
+        if upper < 1:
+            return 0
+
+    # Cancel common cash/price exponents before creating powers of ten.
+    cash, price = snapshot.cash.as_tuple(), snapshot.price.as_tuple()
+    ratio = Fraction(int(Decimal((0, cash.digits, 0))), int(Decimal((0, price.digits, 0))))
+    exponent = cash.exponent - price.exponent
+    ratio = ratio * 10 ** exponent if exponent >= 0 else ratio / 10 ** -exponent
+    total = Fraction(weight) * (ratio + snapshot.shares)
+    return max(0, total.numerator // total.denominator - snapshot.shares)
 
 
 @dataclass(frozen=True)
@@ -240,9 +267,8 @@ def _approve_validated(
         candidates["transaction_amount"] = _floor(limits.transaction_amount / snapshot.price)
     if action == "BUY":
         if limits.concentration_weight is not None:
-            candidates["concentration"] = max(
-                0,
-                _floor((limits.concentration_weight * snapshot.value - snapshot.shares * snapshot.price) / snapshot.price),
+            candidates["concentration"] = _concentration_quantity(
+                snapshot, limits.concentration_weight,
             )
         if limits.cash_reserve_ratio is not None:
             candidates["cash_reserve"] = max(
@@ -308,6 +334,9 @@ def _input_record(snapshot: AccountSnapshot) -> dict[str, str]:
     return {
         "symbol": snapshot.symbol,
         "currency": snapshot.currency,
+        "cash": str(snapshot.cash),
+        "shares": str(snapshot.shares),
+        "price": str(snapshot.price),
         "price_at": snapshot.price_at,
         "account_source": snapshot.account_source,
         "price_source": snapshot.price_source,

@@ -173,9 +173,13 @@ Missing or invalid structured inputs produce blocked approval without a fabricat
 
 The returned reference_quantity uses the current Portfolio Manager direction before additional limits. It is not a quantity requested by the initial Trader. Transaction-amount limits constrain both buying and selling.
 
+The concentration share cap uses the exact supplied decimal values, so a limit just below a share boundary cannot round up to permit that share. This calculation does not change the caller's Decimal context.
+
 ## 6 Local account application and future review
 
 AccountStore is an optional local simulation ledger. It applies only approved results and checks snapshot identity, duplicate requests and account versions. The account application result is separate from the advisory decision. No broker order is sent.
+
+Approval input_record contains all eleven AccountSnapshot fields as strings, including cash, shares and price. Before a first application or replay, AccountStore requires them to match the supplied snapshot. Matching identifiers and a matching after-state do not permit a different numerical basis. An older approval without the numerical fields is rejected; obtain fresh approval for the current snapshot rather than reusing that result. Existing stored requests must also retain their matching bound identity for idempotent replay; reapproval does not authorize a duplicate write.
 
 Retain the complete account and quote snapshot, rule, limits, receiving evidence and accepted review. The approval provenance and account-after ledger are not full copies of those inputs.
 

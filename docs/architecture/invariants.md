@@ -66,3 +66,13 @@
 - **Enforcing component**: `guardrails/render.py` (deterministic rendering rules)
 - **Verification**: `test/offline/test_guardrails_render_envelope.py` asserts status/flag fidelity and the absence of report text
 - **Fallback on violation**: disable injection (downstream treats it as unknown) and revert the rendering change
+
+# Stage 4 invariants
+
+## INV-S4-1 Stage 4 cannot authorize execution
+
+- **Statement**: any Stage 3 handoff with execution_authorized=true is rejected.
+- **Requirement**: REQ-INV-009
+- **Enforcing component**: src/tradingagents/portfolio_review/handoff.py
+- **Verification**: test/offline/test_stage4_full.py
+- **Fallback on violation**: block the handoff and stop account application until the handoff contract is corrected and reviewed.

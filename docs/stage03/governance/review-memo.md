@@ -55,3 +55,32 @@ The usage-record gate requires every entry to use
 `cityu/CS5351/DeepSeek-V4-Flash`; the AI-use records use that identifier.
 Source-owner approval remains pending. The technical and document corrections
 do not by themselves authorize merging the PR.
+
+## Local repairs after test approval on 18 November 2026
+
+The owner requested repair of both confirmed numerical issues and explicitly approved the 40 new regression cases with the instruction "Approve tests and implement both repairs" before production changes. These local changes build on commit `6cf80b6`; no commit, push or pull-request update was performed in this repair session.
+
+Approval input records now retain cash, shares and price alongside the eight existing snapshot fields. Account application validates all eleven fields before first application or replay. The 22-share approval is rejected against the substituted snapshot whose fresh approval permits 14 shares, even though its computed after-state matches. Missing, mistyped, empty or altered numerical bindings are rejected before ledger mutation. Valid BUY, SELL and HOLD application and saved replay remain covered. Legacy unbound approvals must not be reused.
+
+Concentration caps now floor the exact mathematical bound rather than a rounded intermediate. An upward-rounded local estimate safely identifies zero-share cases before exact ratio construction, and common cash/price exponents are cancelled. This preserves exact boundaries without constructing an enormous denominator for a negligible limit. It changes neither public signatures nor the caller's Decimal context; other approval arithmetic retains its existing Decimal behavior.
+
+The test-first run recorded 33 expected new failures, seven passing controls and all 2643 existing tests passing. After the repairs, a fresh isolated Python 3.14.8 environment installed with `python -m pip install -e ".[dev]"` passed the full offline suite: 2683 passed, four platform skips, 21 warnings and 108 subtests passed. Ruff and dependency consistency passed. Windows UTF-8 mode was enabled and TEMP/TMP were outside the user profile. Independent review found no actionable issue in the tests or concentration calculation; 6000 seeded numerical checks at Decimal precision 2, 6 and 28 matched an independent exact oracle.
+
+The new AI-use records identify actual Codex execution. The unchanged course checker rejects that agent/model identity because it requires OpenCode with the designated CityU model. No record is relabelled as a different tool or provider. A legitimate course disposition and source-owner acceptance remain necessary for submission; these local runtime checks do not establish remote CI or merge approval. The earlier preflight and delivery-manifest results describe their recorded snapshots and are not regenerated package evidence for these repairs.
+
+## Local integration with master f249cfb on 18 November 2026
+
+PR 25 was reported conflicting after PR 22 merged the Stage 4 documents into master at `f249cfba77ba8ea3bc8b06f6643311e6a7545dc4`. A local merge from Stage 3 commit `6cf80b6` was prepared with `--no-commit`. The eight uncommitted repair files were backed up and retained in a separate Git stash before the merge. No commit, push, draft-status change or remote merge was performed.
+
+The three content conflicts were Report.md, the central requirements registry and the central trace matrix. The report retains the confirmed Stage 3 member identity and the complete incoming Stage 4 contribution and reflection. The registry and trace matrix retain master as an exact byte prefix and append the Stage 3 entries. Because six unmerged Stage 3 aliases collided with the newly merged Stage 4 IDs, only those aliases and their Stage 3 references were remapped:
+
+| Module requirement | Prior central alias | Integration alias |
+| --- | --- | --- |
+| S3-F-1 | REQ-FR-011 | REQ-FR-016 |
+| S3-V-2 | REQ-FR-012 | REQ-FR-017 |
+| S3-O-1 | REQ-FR-013 | REQ-FR-018 |
+| S3-H-2 | REQ-FR-014 | REQ-FR-019 |
+| S3-E2E-1 | REQ-FR-015 | REQ-FR-020 |
+| S3-D-1 | REQ-INV-009 | REQ-INV-020 |
+
+All upstream IDs, the remaining Stage 3 aliases and every S3 module identifier are unchanged. The merged registry has 48 unique entries with resolved dependencies: 30 upstream entries and 18 Stage 3 entries. The account and concentration source fixes and both approved test files match their pre-merge backup hashes exactly. Incoming master changed documentation only. The original upstream usage records, the Stage 3 cleanup record and the actual Codex repair records are all retained. Final local verification is recorded in the appended integration AI-use entry; remote PR conflict status cannot clear until a human commits and pushes the reviewed resolution.

@@ -40,8 +40,8 @@ def _application_identity(snapshot: AccountSnapshot, approval: ApprovalResult) -
     record = approval.input_record
     expected_record = {
         name: str(getattr(snapshot, name))
-        for name in ("symbol", "currency", "price_at", "account_source", "price_source",
-                     "input_mode", "snapshot_id", "account_version")
+        for name in ("symbol", "currency", "cash", "shares", "price", "price_at", "account_source",
+                     "price_source", "input_mode", "snapshot_id", "account_version")
     }
     if not isinstance(record, dict) or any(record.get(k) != v for k, v in expected_record.items()):
         raise ValueError("approval inputs do not match account snapshot")

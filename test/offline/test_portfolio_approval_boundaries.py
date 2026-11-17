@@ -2,7 +2,8 @@
 
 from copy import deepcopy
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Decimal, getcontext, localcontext
+from fractions import Fraction
 
 import pytest
 
@@ -175,3 +176,61 @@ def test_rounding_must_not_allow_a_negative_cash_after_state():
                       rule=BaselineRule.from_values(alpha_buy="1", alpha_sell="0.5", version="fixed-rule"))
     assert result.status is DecisionStatus.BLOCKED
     assert result.account_after is None
+
+
+@pytest.mark.parametrize("shares,cash", [(0, "100"), (1, "199")])
+@pytest.mark.parametrize("weight,expected", [
+    ("0.0099999999999999999999999999999999999999", 0),
+    ("0.01", 1),
+    ("0.0100000000000000000000000000000000000001", 1),
+], ids=["below", "equal", "above"])
+def test_concentration_boundary_uses_the_exact_supplied_limit(shares, cash, weight, expected):
+    """REQ-INV-018 / S3-A-1: rounding cannot enlarge the configured stock limit."""
+    original = snapshot(cash=cash, shares=shares, price="1")
+    supplied_rule = rule()
+    limits = ApprovalLimits.from_values(concentration_weight=weight)
+    before = deepcopy((original, supplied_rule, limits))
+    exact_value = Fraction(original.cash) + Fraction(original.price) * original.shares
+    total_share_bound = Fraction(limits.concentration_weight) * exact_value / Fraction(original.price)
+    exact_quantity = max(
+        0, total_share_bound.numerator // total_share_bound.denominator - original.shares,
+    )
+    assert exact_quantity == expected
+
+    with localcontext() as context:
+        context.prec = 28
+        result = approval(snapshot=original, rule=supplied_rule, limits=limits)
+
+    assert result.status is DecisionStatus.APPROVED
+    assert result.approved_quantity == exact_quantity
+    assert result.action == ("HOLD" if expected == 0 else "BUY")
+    assert result.account_after == {
+        "cash": original.cash - expected,
+        "shares": original.shares + expected,
+        "account_version": original.account_version + bool(expected),
+    }
+    assert (original, supplied_rule, limits) == before
+
+
+def test_concentration_limit_is_preserved_under_reduced_decimal_precision():
+    """REQ-INV-018 / S3-A-1: ordinary inputs cannot round up to an extra share."""
+    original = snapshot(cash="99999.99", shares=0, price="100")
+    supplied_rule = rule()
+    limits = ApprovalLimits.from_values(concentration_weight="0.1")
+    before = deepcopy((original, supplied_rule, limits))
+    precision = getcontext().prec
+    exact_bound = Fraction("0.1") * Fraction(original.cash) / Fraction(original.price)
+    expected = exact_bound.numerator // exact_bound.denominator
+    assert expected == 99
+
+    with localcontext() as context:
+        context.prec = 6
+        result = approval(snapshot=original, rule=supplied_rule, limits=limits)
+
+    assert getcontext().prec == precision
+    assert result.status is DecisionStatus.APPROVED
+    assert result.approved_quantity == expected
+    assert result.action == "BUY"
+    actual_weight = Fraction(original.price) * result.account_after["shares"] / Fraction(original.cash)
+    assert actual_weight <= Fraction(limits.concentration_weight)
+    assert (original, supplied_rule, limits) == before

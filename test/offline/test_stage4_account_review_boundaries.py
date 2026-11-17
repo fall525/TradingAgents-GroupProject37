@@ -338,3 +338,138 @@ def test_review_does_not_accept_arbitrary_price_objects():
 def test_review_reports_invalid_extreme_arithmetic_without_a_result():
     with pytest.raises(ValueError, match="arithmetic"):
         review(entry_price="1e-999999", outcome_price="1e999999")
+
+
+@pytest.mark.parametrize("persistent", [False, True], ids=["memory", "file"])
+def test_initial_application_rejects_same_identity_numerical_substitution(tmp_path, persistent):
+    """REQ-INV-018 / S3-A-1: application retains the approved numerical basis."""
+    original = snapshot()
+    result = approved(original)
+    substituted = snapshot(cash="1220", price="20")
+    fresh = approved(substituted)
+    assert result.approved_quantity == 22
+    assert fresh.approved_quantity == 14
+    assert result.account_after == {
+        "cash": substituted.cash - substituted.price * result.approved_quantity,
+        "shares": substituted.shares + result.approved_quantity,
+        "account_version": substituted.account_version + 1,
+    }
+    path = tmp_path / "account.json"
+    store = AccountStore(path if persistent else None)
+
+    with pytest.raises(ValueError):
+        store.apply(substituted, result, request_id="bound-request")
+
+    assert not path.exists()
+    valid = store.apply(original, result, request_id="bound-request")
+    assert valid.idempotent is False
+    assert valid.account_after == {"cash": "780", "shares": 32, "account_version": 3}
+
+
+@pytest.mark.parametrize("direction,review_status", [
+    ("BUY", "NOT_REQUIRED"),
+    ("SELL", "NOT_REQUIRED"),
+    ("HOLD", "NOT_REQUIRED"),
+    ("BUY", "PENDING"),
+])
+def test_approval_input_record_binds_every_snapshot_field(direction, review_status):
+    """REQ-INV-018 / S3-A-1: all eleven snapshot inputs remain inspectable."""
+    result = approve(
+        direction=direction,
+        snapshot=snapshot(),
+        rule=BaselineRule.from_values(alpha_buy="0.2", alpha_sell="0.5", version="test-rule"),
+        limits=ApprovalLimits.from_values(),
+        review_status=review_status,
+    )
+
+    assert result.input_record == {
+        "symbol": "DEMO",
+        "currency": "USD",
+        "cash": "1000",
+        "shares": "10",
+        "price": "10",
+        "price_at": "2026-11-06T16:00:00Z",
+        "account_source": "local-test-account",
+        "price_source": "local-test-price",
+        "input_mode": "simulated",
+        "snapshot_id": "boundary-snapshot",
+        "account_version": "2",
+    }
+    expected_status = (DecisionStatus.REVIEW_REQUIRED if review_status == "PENDING"
+                       else DecisionStatus.APPROVED)
+    assert result.status is expected_status
+
+
+@pytest.mark.parametrize("field", ["cash", "shares", "price"])
+@pytest.mark.parametrize("malformed", ["missing", "typed_number", "mismatched", "empty"])
+def test_initial_application_rejects_unbound_numerical_input(tmp_path, field, malformed):
+    """REQ-INV-018 / S3-A-1: unverifiable approvals cannot create an account entry."""
+    original = snapshot()
+    result = approved(original)
+    record = dict(result.input_record)
+    if malformed == "missing":
+        record.pop(field, None)
+    elif malformed == "typed_number":
+        record[field] = {"cash": 1000, "shares": 10, "price": 10}[field]
+    else:
+        record[field] = "999" if malformed == "mismatched" else ""
+    path = tmp_path / "account.json"
+    store = AccountStore(path)
+
+    with pytest.raises(ValueError):
+        store.apply(original, replace(result, input_record=record), request_id="bound-request")
+
+    assert not path.exists()
+    assert store.apply(original, result, request_id="bound-request").idempotent is False
+
+
+@pytest.mark.parametrize("field", ["cash", "shares", "price"])
+@pytest.mark.parametrize("malformed", ["missing", "typed_number", "mismatched", "empty"])
+def test_account_replay_rejects_matching_but_unbound_numerical_record(tmp_path, field, malformed):
+    """REQ-INV-018 / S3-A-1: matching legacy or corrupted records cannot bypass binding."""
+    original = snapshot()
+    result = approved(original)
+    path = tmp_path / "account.json"
+    store = AccountStore(path)
+    store.apply(original, result, request_id="bound-request")
+    valid_bytes = path.read_bytes()
+    record = dict(result.input_record)
+    if malformed == "missing":
+        record.pop(field, None)
+    elif malformed == "typed_number":
+        record[field] = {"cash": 1000, "shares": 10, "price": 10}[field]
+    else:
+        record[field] = "999" if malformed == "mismatched" else ""
+    persisted = json.loads(valid_bytes)
+    persisted["records"]["bound-request"]["request_identity"]["approval"]["input_record"] = record
+    path.write_text(json.dumps(persisted), encoding="utf-8")
+    invalid_bytes = path.read_bytes()
+
+    with pytest.raises(ValueError):
+        store.apply(original, replace(result, input_record=record), request_id="bound-request")
+
+    assert path.read_bytes() == invalid_bytes
+    path.write_bytes(valid_bytes)
+    assert store.apply(original, result, request_id="bound-request").idempotent is True
+
+
+@pytest.mark.parametrize("direction", ["BUY", "SELL", "HOLD"])
+def test_bound_snapshot_first_application_and_saved_replay_remain_valid(tmp_path, direction):
+    """REQ-INV-018 / S3-A-1: an unchanged legitimate approval retains replay semantics."""
+    original = snapshot()
+    result = approve(
+        direction=direction,
+        snapshot=original,
+        rule=BaselineRule.from_values(alpha_buy="0.2", alpha_sell="0.5", version="test-rule"),
+        limits=ApprovalLimits.from_values(),
+        review_status="NOT_REQUIRED",
+    )
+    path = tmp_path / "account.json"
+
+    first = AccountStore(path).apply(original, result, request_id="bound-request")
+    replay = AccountStore(path).apply(original, result, request_id="bound-request")
+
+    assert first.idempotent is False
+    assert replay.idempotent is True
+    assert replay.transaction_id == first.transaction_id
+    assert replay.account_after == first.account_after

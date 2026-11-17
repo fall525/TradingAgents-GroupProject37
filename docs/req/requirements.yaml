@@ -422,8 +422,122 @@ requirements:
     tradeoff: "Semantic evaluation cost in exchange for controlled prompt behaviour changes."
     notes: "Appendix M classification: specifies versioning and approval -> Governance. The v1.1 baseline is registered; the gate enforces a new EVA PASS and version bump for any future prompt change."
 
-  # ================= Stage 3 additions (2026-11-17) =================
+  # ================= Stage 4 Portfolio Review =================
   - id: REQ-FR-011
+    title: Deterministic portfolio approval
+    type: functional
+    statement: For a validated stock handoff, account snapshot, baseline rule, and approval
+      limits, Stage 4 shall compute a Rule-based Reference quantity, an approved integer
+      quantity, and all binding constraints without an LLM call.
+    fit_criterion: 'Metric: deterministic approval outputs across 4 fixed BUY, SELL,
+      HOLD, and constrained-BUY fixtures; Threshold: 4/4 identical status, reference
+      quantity, approved quantity, and binding constraints; Verification: test/offline/test_pm_approval.py
+      and test/offline/test_stage4_full.py.'
+    priority: must
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design and current src/tradingagents/portfolio_review/approval.py
+    verification:
+    - test/offline/test_pm_approval.py
+    - test/offline/test_stage4_full.py
+    depends_on: []
+    tradeoff: Deterministic sizing is auditable and offline-testable, while policy flexibility
+      is limited to the explicitly supplied baseline rule and limits.
+  - id: REQ-FR-012
+    title: Non-executable Stage 3 handoff validation
+    type: functional
+    statement: Stage 4 shall accept only a READY stage3.portfolio_handoff.v1 stock handoff
+      with an unambiguous BUY, SELL, or HOLD direction and execution_authorized=false.
+    fit_criterion: 'Metric: accepted and rejected handoff fixtures; Threshold: all valid
+      fixtures accepted and every invalid contract, date, asset, direction, or execution
+      authorization fixture rejected; Verification: test/offline/test_stage4_full.py.'
+    priority: must
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design and current src/tradingagents/portfolio_review/handoff.py
+    verification:
+    - test/offline/test_stage4_full.py
+    depends_on: []
+    tradeoff: Fail-closed handoff validation prevents accidental execution, while the
+      current compatibility derivation still needs coordination with the final Stage
+      3 control/vote schema.
+  - id: REQ-FR-013
+    title: Idempotent simulated account application
+    type: functional
+    statement: Applying the same approved snapshot request more than once shall return
+      an idempotent replay, reject a changed duplicate result, and reject a stale account
+      version.
+    fit_criterion: 'Metric: duplicate, changed-duplicate, and stale-version fixtures;
+      Threshold: each receives the specified result with zero duplicate account updates;
+      Verification: test/offline/test_stage4_full.py.'
+    priority: must
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design and current src/tradingagents/portfolio_review/account.py
+    verification:
+    - test/offline/test_stage4_full.py
+    depends_on:
+    - REQ-FR-011
+    tradeoff: The local JSON store supplies a small auditable simulation boundary, while
+      live brokerage integration remains outside this requirement.
+  - id: REQ-FR-014
+    title: Actual, Reference, and HOLD future review classification
+    type: functional
+    statement: A later review shall classify an approved outcome as ACTUAL, REFERENCE,
+      or HOLD and calculate the direction-correct raw return from validated positive
+      prices.
+    fit_criterion: 'Metric: 3 fixed ACTUAL, REFERENCE, and HOLD fixtures plus BUY and
+      SELL return checks; Threshold: 5/5 classifications and return signs correct; Verification:
+      test/offline/test_stage4_full.py.'
+    priority: must
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design and current src/tradingagents/portfolio_review/review.py
+    verification:
+    - test/offline/test_stage4_full.py
+    depends_on:
+    - REQ-FR-011
+    tradeoff: The current primitive is deterministic and benchmark-free. Full ReviewRecord
+      admission and benchmark alpha remain follow-up work.
+  - id: REQ-FR-015
+    title: Memory feedback adapter
+    type: functional
+    statement: Stage 4 shall reject an empty reflection and delegate a validated FutureRunReview
+      outcome to the existing TradingMemoryLog update_with_outcome interface.
+    fit_criterion: 'Metric: non-empty and empty reflection fixtures against a real memory-log-compatible
+      adapter; Threshold: valid feedback updates once and empty feedback raises; Verification:
+      test/offline/test_stage4_full.py.'
+    priority: must
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design and current src/tradingagents/portfolio_review/memory.py
+    verification:
+    - test/offline/test_stage4_full.py
+    depends_on:
+    - REQ-FR-014
+    tradeoff: The adapter reuses the existing memory log and avoids a second storage
+      system. Full ACCEPTED/PENDING/REJECTED admission policy remains open.
+  - id: REQ-INV-009
+    title: Stage 4 never authorizes execution
+    type: invariant
+    statement: Stage 4 shall reject any Stage 3 handoff with execution_authorized=true
+      and shall never interpret an approval result as a live order authorization.
+    fit_criterion: 'Metric: execution authorization violations across all handoff fixtures;
+      Threshold: 0; Verification: test/offline/test_stage4_full.py and code review of
+      handoff.py.'
+    priority: must
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design
+    verification:
+    - test/offline/test_stage4_full.py
+    depends_on:
+    - REQ-FR-012
+    tradeoff: The zero-tolerance boundary prevents live execution coupling and requires
+      callers to supply a separate execution system.
+
+  # ================= Stage 3 additions (2026-11-17) =================
+  - id: REQ-FR-016
     title: Trader proposal action and message agreement
     type: functional
     statement: The Trader produces one explicit action and a matching proposal message.
@@ -438,7 +552,7 @@ requirements:
     tradeoff: An ambiguous proposal is rejected instead of inferring its action from general reasoning.
     notes: Module ID S3-F-1. The existing graph and downstream manager need an unambiguous candidate that
       matches the committed message.
-  - id: REQ-INV-009
+  - id: REQ-INV-020
     title: Ordered risk discussion preserves every prior turn
     type: invariant
     statement: Risk speeches follow Aggressive, Conservative and Neutral order without erasing history.
@@ -452,7 +566,7 @@ requirements:
     - test/offline/test_stage3_contract.py
     - test/offline/test_stage3_graph.py
     depends_on:
-    - REQ-FR-011
+    - REQ-FR-016
     tradeoff: Strict turn and history checks stop malformed updates rather than skipping a risk role.
     notes: Module ID S3-D-1. A complete ordered discussion lets every risk viewpoint respond to the same
       proposal and preserves its review trail.
@@ -468,11 +582,11 @@ requirements:
     verification:
     - test/offline/test_stage3_voting.py
     depends_on:
-    - REQ-INV-009
+    - REQ-INV-020
     tradeoff: Ballots add model requests but remain separate from repeated discussion rounds.
     notes: Module ID S3-V-1. A final ballot must reflect the completed discussion and cannot give a role
       extra voting influence.
-  - id: REQ-FR-012
+  - id: REQ-FR-017
     title: Deterministic weighted vote with a unique winner
     type: functional
     statement: When voting is enabled, ordinary code uses fixed positive role weights and requires a unique
@@ -567,14 +681,14 @@ requirements:
     - test/offline/test_stage3_portfolio.py
     - test/offline/test_stage3_examples.py
     depends_on:
-    - REQ-FR-011
-    - REQ-INV-009
+    - REQ-FR-016
+    - REQ-INV-020
     - REQ-INV-015
     tradeoff: Disabling voting removes ballots but does not remove the complete-discussion and state-consistency
       guards.
     notes: Module ID S3-H-1. The Portfolio Manager must receive a complete consistent advisory candidate
       in either configured route.
-  - id: REQ-FR-013
+  - id: REQ-FR-018
     title: Proposal carries evidence and review restrictions
     type: functional
     statement: When voting is enabled, the existing proposal text carries evidence quality and review requirements
@@ -587,7 +701,7 @@ requirements:
     verification:
     - test/offline/test_stage3_compatibility.py
     depends_on:
-    - REQ-FR-012
+    - REQ-FR-017
     - REQ-INV-011
     tradeoff: Textual review information supports advisory continuation but cannot approve quantity, account
       or price prerequisites.
@@ -648,7 +762,7 @@ requirements:
     - test/offline/test_stage3_voting.py
     - test/offline/test_stage3_compatibility.py
     depends_on:
-    - REQ-FR-012
+    - REQ-FR-017
     tradeoff: The finalizer adds no model request, while ballot collection still adds requests. No net cost
       saving is claimed.
     notes: Module ID S3-COST-1. Ballot counting and proposal formatting are deterministic operations and
@@ -690,7 +804,7 @@ requirements:
       moving lifecycle ownership into Stage 3 or inventing unavailable usage.
     notes: Module ID S3-AUDIT-1. Optional runtime observation must not change model results, supported fallback
       behavior or terminal failures.
-  - id: REQ-FR-014
+  - id: REQ-FR-019
     title: Completed portfolio result retains a validated receiving record
     type: functional
     statement: The completed Portfolio Manager result preserves a revalidatable Stage 3 receiving record
@@ -722,7 +836,7 @@ requirements:
     verification:
     - test/offline/test_stage3_approval_bridge.py
     depends_on:
-    - REQ-FR-014
+    - REQ-FR-019
     tradeoff: The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently
       clearing review.
     notes: Module ID S3-A-1. The bridge separates unrestricted valid inputs from candidates whose risk or
@@ -740,11 +854,11 @@ requirements:
     verification:
     - test/offline/test_stage3_content_blocks.py
     depends_on:
-    - REQ-FR-011
+    - REQ-FR-016
     tradeoff: The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently
       clearing review.
     notes: Module ID S3-TEXT-1. Only visible supported content can become a proposal, speech or ballot.
-  - id: REQ-FR-015
+  - id: REQ-FR-020
     title: Five-stage integration preserves separate simulated approval and audit
     type: functional
     statement: The actual analyst, research, trading, portfolio approval and audit components operate through
