@@ -14,6 +14,7 @@ from tradingagents.agents.research_support.research_state import (
     record_opening,
     render_shared_brief,
     report_material_text,
+    validate_research_state,
 )
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
@@ -78,6 +79,11 @@ def create_bear_researcher(llm):
         shared_brief = ""
         if get_config().get("research_enabled", False):
             research_state = state.get("research_state")
+            if research_state:
+                # Reusing a stored snapshot (e.g. a resume that lands directly on
+                # Bear): verify it still matches this run before the brief is used
+                # or the model is called (S2-B-1).
+                validate_research_state(state, research_state)
             # Opening independence: on Bear's first completed turn the opening is
             # assembled from the shared brief alone, not from Bull's opening,
             # current_response, or the debate history.

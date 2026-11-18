@@ -15,6 +15,7 @@ from tradingagents.agents.research_support.research_state import (
     record_opening,
     render_shared_brief,
     report_material_text,
+    validate_research_state,
 )
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
@@ -80,6 +81,10 @@ def create_bull_researcher(llm):
             research_state = state.get("research_state")
             if not research_state:
                 research_state = build_research_state(state, phase="opening")
+            else:
+                # Reusing a stored snapshot: verify it still matches this run
+                # before the brief is used or the model is called (S2-B-1).
+                validate_research_state(state, research_state)
             shared_brief = render_shared_brief(research_state["shared_brief"])
 
         prompt = f"""You are a Bull Analyst advocating for investing in the {target_label}. Your task is to build a strong, evidence-based case emphasizing growth potential, competitive advantages, and positive market indicators. Leverage the provided research and data to address concerns and counter bearish arguments effectively.

@@ -268,6 +268,75 @@ def render_shared_brief(brief: Mapping) -> str:
     return "\n".join(lines)
 
 
+def _stored_refs(research_state: Mapping) -> list:
+    """The stored evidence references, requiring the two copies to agree.
+
+    The brief keeps one copy at the top level and one under ``shared_brief``;
+    a divergent pair means the snapshot was tampered with or partially written,
+    so it is rejected before either copy is trusted.
+    """
+    top = research_state.get("evidence_refs")
+    shared = research_state.get("shared_brief")
+    shared_refs = shared.get("evidence_refs") if isinstance(shared, Mapping) else None
+    if not isinstance(top, list) or not isinstance(shared_refs, list):
+        raise ValueError("Research brief evidence references are missing or malformed")
+    if top != shared_refs:
+        raise ValueError("Research brief evidence references disagree between copies")
+    return top
+
+
+def validate_research_state(state: Mapping, research_state: Mapping) -> Mapping:
+    """Re-verify a reused research snapshot against the live run state (S2-B-1).
+
+    A stored ``research_state`` may be handed back on reuse (for example a
+    checkpoint resume). Before the brief is used or a model is called, this
+    checks its ticker, trade date and report snapshot against the current state
+    and confirms every stored evidence reference is still eligible under the
+    current ``analyst_quality``. An incompatible snapshot raises ``ValueError``
+    through the Stage 2 state-contract error path.
+
+    Reads ``analyst_quality`` (the original Stage 1 channel) read-only.
+    """
+    if not isinstance(research_state, Mapping):
+        raise ValueError("Research brief state is incompatible: not a mapping")
+    ticker = str(state.get("company_of_interest", ""))
+    trade_date = str(state.get("trade_date", ""))
+    shared = research_state.get("shared_brief")
+    if not isinstance(shared, Mapping):
+        raise ValueError("Research brief state is incompatible: missing shared brief")
+    if str(shared.get("ticker")) != ticker:
+        raise ValueError(
+            f"Research brief ticker changed: expected {ticker!r}, "
+            f"found {shared.get('ticker')!r}"
+        )
+    if str(shared.get("trade_date")) != trade_date:
+        raise ValueError(
+            f"Research brief date changed: expected {trade_date!r}, "
+            f"found {shared.get('trade_date')!r}"
+        )
+    reports = {report_key: state.get(report_key, "") for _a, report_key in CANONICAL_REPORTS}
+    if research_state.get("snapshot_id") != compute_snapshot_id(ticker, trade_date, reports):
+        raise ValueError("Research brief snapshot changed: report contents no longer match")
+
+    stored = _stored_refs(research_state)
+    eligible = build_evidence_refs(reports, state.get("analyst_quality"), trade_date)
+    eligible_by_id = {ref["id"]: ref for ref in eligible}
+    for ref in stored:
+        if not isinstance(ref, Mapping):
+            raise ValueError("Research brief evidence reference is malformed")
+        current = eligible_by_id.get(ref.get("id"))
+        if (
+            current is None
+            or current.get("report") != ref.get("report")
+            or current.get("char_span") != ref.get("char_span")
+            or current.get("excerpt") != ref.get("excerpt")
+        ):
+            raise ValueError(
+                f"Research brief evidence reference is no longer eligible: {ref.get('id')!r}"
+            )
+    return research_state
+
+
 def build_research_state(state: Mapping, phase: str = "opening") -> dict:
     """Build the full ``research_state`` snapshot from the run state.
 

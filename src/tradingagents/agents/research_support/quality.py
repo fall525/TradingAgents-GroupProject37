@@ -39,6 +39,39 @@ _EXCLUDED_NOTE = (
 
 
 _SEVERITIES = {"info", "warn", "error"}
+SUPPORTED_SCHEMA_VERSION = "1.0"
+_IDENTITY_FIELDS = ("schema_version", "analyst", "symbol", "trade_date", "report_md")
+
+
+def _identity_mismatch(envelope, analyst: str, report_text, symbol, trade_date) -> bool:
+    """Whether a readable Stage 1 envelope explicitly contradicts the live state.
+
+    Identity validation runs only when the caller supplies the run identity
+    (``symbol`` and ``trade_date``); otherwise existing callers keep their
+    current behaviour. When it runs, ``schema_version``, the canonical analyst
+    name, the exact symbol, exact trade date and byte-equivalent ``report_md``
+    copy are compared. A field that is absent or not a string is malformed, not
+    a mismatch; the caller treats malformed metadata as unverified, never as a
+    mismatch.
+    """
+    if symbol is None and trade_date is None:
+        return False
+    expected = {
+        "schema_version": SUPPORTED_SCHEMA_VERSION,
+        "analyst": analyst,
+        "report_md": report_text if isinstance(report_text, str) else "",
+    }
+    if symbol is not None:
+        expected["symbol"] = symbol
+    if trade_date is not None:
+        expected["trade_date"] = trade_date
+    for field in _IDENTITY_FIELDS:
+        if field not in expected:
+            continue
+        value = envelope.get(field)
+        if isinstance(value, str) and value != expected[field]:
+            return True
+    return False
 
 
 def _finding_severities(envelope) -> tuple[bool, bool]:
@@ -90,10 +123,15 @@ def _coverage_limits(envelope) -> str:
     return "; ".join(parts)
 
 
-def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
+def evaluate_analyst_report(
+    envelope, report_text, analyst: str, *, symbol=None, trade_date=None
+) -> dict:
     """Classify one analyst's report as evidence/supporting/excluded/unverified.
 
-    Pure and read-only on ``envelope``.
+    Pure and read-only on ``envelope``. When ``symbol``/``trade_date`` are
+    supplied, the envelope's identity (schema, analyst, symbol, date and the
+    byte-equivalent ``report_md`` copy) is checked against the live state before
+    the report is accepted as evidence.
     """
     text = report_text if isinstance(report_text, str) else ""
     has_text = bool(text.strip())
@@ -112,7 +150,12 @@ def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
         return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
     if has_error:
         # A readable error finding excludes the report, even alongside malformed
-        # entries and even when status is ok.
+        # entries and even when status is ok. This keeps precedence over any
+        # identity mismatch below.
+        return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
+    if _identity_mismatch(envelope, analyst, text, symbol, trade_date):
+        # An explicit schema/analyst/symbol/date/report-copy mismatch excludes
+        # the report outright; its text is not supplied as evidence.
         return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
     if isinstance(envelope.get("findings"), list) and any(
         isinstance(finding, Mapping) and finding.get("id") == "CHECK-ERROR"
@@ -129,8 +172,12 @@ def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
     return {"analyst": analyst, "decision": "unverified", "text": "", "limits": limits}
 
 
-def evaluate_analyst_quality(quality, reports: Mapping) -> list[dict]:
-    """Evaluate the four canonical analysts from ``analyst_quality`` and report texts."""
+def evaluate_analyst_quality(quality, reports: Mapping, *, symbol=None, trade_date=None) -> list[dict]:
+    """Evaluate the four canonical analysts from ``analyst_quality`` and report texts.
+
+    When ``symbol``/``trade_date`` are supplied, each envelope's identity is
+    checked against the live state before its report is accepted as evidence.
+    """
     quality = quality if isinstance(quality, Mapping) else {}
     results = []
     for analyst in CANONICAL_ANALYSTS:
@@ -138,7 +185,11 @@ def evaluate_analyst_quality(quality, reports: Mapping) -> list[dict]:
         report_text = ""
         if isinstance(reports, Mapping):
             report_text = reports.get(f"{analyst}_report", "")
-        results.append(evaluate_analyst_report(envelope, report_text, analyst))
+        results.append(
+            evaluate_analyst_report(
+                envelope, report_text, analyst, symbol=symbol, trade_date=trade_date
+            )
+        )
     return results
 
 

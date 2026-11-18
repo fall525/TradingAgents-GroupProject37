@@ -1385,3 +1385,24 @@ entries:
       - "Eight regression cases used the real fallback recording scope for Bull and Bear. Unsupported structured output recorded one event and made one text invocation. Successful native output, runtime exceptions, and malformed native replies recorded zero fallback events."
     human_review: "The supervisor specified the single-call and fallback-count acceptance cases for both researchers and committed the implementation and regression tests."
     notes: "The OpenCode session was exported as pr6.md."
+
+  - id: AIU-2026-11-18-S2-RESEARCH-ENVELOPE-REUSE
+    date: "2026-11-18"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_01a1ea71dc987470ab7924589685b10f"
+    supervisor: "dengrui"
+    task: "Validate supplied Stage 1 envelopes as research evidence and reject incompatible reused research briefs. Envelope identity (schema 1.0, canonical analyst, symbol, trade date, byte-equivalent report_md) is checked before a report is accepted; absent metadata is unverified, an explicit mismatch is excluded, and a readable error finding keeps precedence. A reused research_state is re-verified against the live state and rejected through the Stage 2 state-contract ValueError path at both Bull and Bear entry points before any model call."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/quality.py"
+      - "src/tradingagents/agents/research_support/research_state.py"
+      - "src/tradingagents/agents/researchers/bull_researcher.py"
+      - "src/tradingagents/agents/researchers/bear_researcher.py"
+      - "test/offline/test_research_brief_reuse_validation.py"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Ruff (ruff check --no-cache .) passed with no errors."
+      - "The focused suite test/offline/test_research_brief_reuse_validation.py reported 20 passed."
+      - "The full offline suite reported 2797 passed, 21 warnings, zero regressions."
+    human_review: "The supervisor approved the test plan with two additions (a top-level vs shared_brief evidence_refs disagreement case and structured+text zero-call assertions at both node entry points) before the Stage 2 implementation, and handles staging and commits."
+    notes: "Requirement IDs S2-Q-2 (envelope identity) and S2-B-1 (research brief reuse). Stage 2 state-contract error is a ValueError; Stage3ContractError was not used, per the supervisor. Existing research_state/quality suites and their minimal envelopes remain compatible because identity checks run only when run identity is supplied."
