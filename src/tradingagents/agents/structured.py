@@ -8,6 +8,7 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
+from tradingagents.message_content import extract_visible_text
 from tradingagents.reliability import ErrorCategory, classify_error, record_fallback
 
 logger = logging.getLogger(__name__)
@@ -73,4 +74,4 @@ def invoke_structured_or_freetext(
                          if structured_llm is None else ErrorCategory.SCHEMA_PARSE),
         guarantee_degraded=True,
     )
-    return plain_llm.invoke(prompt).content
+    return extract_visible_text(plain_llm.invoke(prompt).content)

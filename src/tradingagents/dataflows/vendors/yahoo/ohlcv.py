@@ -76,6 +76,7 @@ def _clean_dataframe(data: pd.DataFrame) -> pd.DataFrame:
 
     price_cols = [c for c in ["Open", "High", "Low", "Close", "Volume"] if c in data.columns]
     data[price_cols] = data[price_cols].apply(pd.to_numeric, errors="coerce")
+    data[price_cols] = data[price_cols].replace([float("inf"), float("-inf")], float("nan"))
     return data
 
 

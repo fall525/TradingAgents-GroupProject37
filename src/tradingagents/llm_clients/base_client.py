@@ -2,6 +2,8 @@ import warnings
 from abc import ABC, abstractmethod
 from typing import Any
 
+from tradingagents.message_content import copy_visible_message
+
 
 def normalize_content(response):
     """Normalize LLM response content to a plain string.
@@ -11,15 +13,7 @@ def normalize_content(response):
     Downstream agents expect response.content to be a string. This extracts
     and joins the text blocks, discarding reasoning/metadata blocks.
     """
-    content = response.content
-    if isinstance(content, list):
-        texts = [
-            item.get("text", "") if isinstance(item, dict) and item.get("type") == "text"
-            else item if isinstance(item, str) else ""
-            for item in content
-        ]
-        response.content = "\n".join(t for t in texts if t)
-    return response
+    return copy_visible_message(response)
 
 
 class BaseLLMClient(ABC):

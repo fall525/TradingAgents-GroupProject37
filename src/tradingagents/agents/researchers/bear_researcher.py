@@ -17,6 +17,7 @@ from tradingagents.agents.research_support.research_state import (
 )
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
+from tradingagents.message_content import extract_visible_text
 
 
 def _report_material(state) -> dict:
@@ -132,7 +133,7 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
             )
             argument_text = claim_record["argument"]
         else:
-            argument_text = llm.invoke(prompt).content
+            argument_text = extract_visible_text(llm.invoke(prompt).content)
 
         argument = f"Bear Analyst: {argument_text}"
 
