@@ -1225,6 +1225,25 @@ entries:
     human_review: "Reviewed by supervisor; documentation-only count correction."
     notes: "No runtime or test behaviour changed."
 
+  - id: AIU-2026-11-18-S2-005
+    date: "2026-11-18"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e166f5f35ffeuoBDhYakJ7tFeH"
+    supervisor: "dengrui"
+    task: "Implemented S2-C-1 opening claim budgets and S2-D-2 exact claim deduplication on dev/dengrui. Both researchers apply configurable claim-count and character limits. Repeated claims retain their duplicate_of links in audit records while only the original enters accepted evidence and debate text. Unique evidence and total citation counts are saved in research_state."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/claims.py"
+      - "test/offline/test_research_claims_counts.py"
+      - "test/offline/test_research_claims_duplicates.py"
+      - "test/offline/test_research_claims_limits.py"
+    verification:
+      - "Ruff passed. The full offline suite reported 1776 passed, 21 warnings, and 99 subtests passed."
+      - "Regression tests covered configurable limits, explicit over-budget rejection, duplicate-budget ordering, rejected duplicate targets, comparison operators, and the per-mille unit symbol."
+      - "Compiled-graph tests with the real Bull and Bear nodes verified that citation counts reach research_state on structured and text reply paths, with zero counts for malformed replies."
+    human_review: "The supervisor reviewed the implementation in stages and requested fixes for rejected duplicate targets, repeated debate evidence, meaningful symbols, and citation-count persistence. The supervisor committed the six implementation and fix changes."
+    notes: "The OpenCode session was exported as pr5.md."
+
   - id: AIU-2026-11-17-S3-001
     date: "2026-11-17"
     agent: "opencode"
