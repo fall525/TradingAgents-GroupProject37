@@ -244,6 +244,7 @@ def parse_opening_claims(
     trade_date: str | None = None,
     max_new_claims_per_turn: int = DEFAULT_MAX_NEW_CLAIMS_PER_TURN,
     max_claim_chars: int = DEFAULT_MAX_CLAIM_CHARS,
+    cross_round: int = 0,
 ) -> dict:
     """Validate drafts into accepted/duplicates/discussion/unresolved/rejected.
 
@@ -293,6 +294,11 @@ def parse_opening_claims(
     # opening turn; it does not modify previously retained or historical claims.
     new_claims = 0
     stance = _stance_of(analyst)
+    # Turn-aware id prefix: openings keep ``{analyst}-claim-NN`` (unchanged), while
+    # a cross round prefixes the round so ids stay unique across the debate.
+    claim_id_prefix = (
+        f"{analyst}-claim" if cross_round <= 0 else f"{analyst}-r{cross_round}-claim"
+    )
     # First accepted claim per (stance, evidence-id set, normalized text); a later
     # claim matching one of these is a duplicate and records its ``duplicate_of``.
     accepted_by_key: dict[tuple[str, frozenset, str], dict] = {}
@@ -352,7 +358,7 @@ def parse_opening_claims(
             continue
 
         record = {
-            "id": f"{analyst}-claim-{counter:02d}",
+            "id": f"{claim_id_prefix}-{counter:02d}",
             "text": claim.text,
             "kind": claim.kind,
             "priority": claim.priority,
@@ -536,6 +542,7 @@ def extract_opening_claims(
     trade_date: str | None = None,
     max_new_claims_per_turn: int = DEFAULT_MAX_NEW_CLAIMS_PER_TURN,
     max_claim_chars: int = DEFAULT_MAX_CLAIM_CHARS,
+    cross_round: int = 0,
 ) -> dict:
     """Make exactly one model invocation and record the opening's claims.
 
@@ -561,6 +568,7 @@ def extract_opening_claims(
             trade_date=trade_date,
             max_new_claims_per_turn=max_new_claims_per_turn,
             max_claim_chars=max_claim_chars,
+            cross_round=cross_round,
         )
 
     if structured_llm is not None:
@@ -723,18 +731,23 @@ def record_opening_turn(
     quality,
     *,
     analyst: str,
+    cross_round: int = 0,
 ) -> tuple[dict, dict]:
-    """Extract claims for one enhanced opening and append the audit record.
+    """Extract claims for one enhanced turn and append the audit record.
 
-    Returns ``(claim_record, updated_research_state)``. Citations are validated
-    against the same ``evidence_refs`` the opening prompts display; the updated
-    snapshot carries the record under ``claim_records`` for the manager step.
-    The per-turn new-claim budgets are read from the run configuration and
-    applied identically to both researchers.
+    Handles both the opening (``cross_round=0``) and later cross turns
+    (``cross_round>=1``). Returns ``(claim_record, updated_research_state)``.
+    Citations are validated against the same ``evidence_refs`` the prompts
+    display; the updated snapshot carries the record under ``claim_records`` for
+    the manager step. Each turn makes exactly one logical model call through the
+    shared schema/reference/fact/quality/budget checks. Claim ids are turn-aware:
+    openings keep ``{analyst}-claim-NN`` and cross rounds use
+    ``{analyst}-r<cross_round>-claim-NN``.
     """
     evidence_refs = research_state.get("evidence_refs", [])
     trade_date = _research_trade_date(research_state)
-    context = claims_report_context(reports, quality)
+    symbol = _research_ticker(research_state)
+    context = claims_report_context(reports, quality, symbol=symbol, trade_date=trade_date)
     max_new_claims_per_turn, max_claim_chars = claim_limits()
     record = extract_opening_claims(
         llm,
@@ -747,6 +760,7 @@ def record_opening_turn(
         trade_date=trade_date,
         max_new_claims_per_turn=max_new_claims_per_turn,
         max_claim_chars=max_claim_chars,
+        cross_round=cross_round,
     )
     updated = record_opening_claims(research_state, record)
     return record, updated
@@ -759,4 +773,14 @@ def _research_trade_date(research_state: Mapping) -> str | None:
         return str(brief["trade_date"])
     if research_state.get("trade_date"):
         return str(research_state["trade_date"])
+    return None
+
+
+def _research_ticker(research_state: Mapping) -> str | None:
+    """The ticker recorded in the research snapshot, if any."""
+    brief = research_state.get("shared_brief")
+    if isinstance(brief, Mapping) and brief.get("ticker"):
+        return str(brief["ticker"])
+    if research_state.get("ticker"):
+        return str(research_state["ticker"])
     return None

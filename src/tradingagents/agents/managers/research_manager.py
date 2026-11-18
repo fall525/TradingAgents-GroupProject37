@@ -148,7 +148,12 @@ def _quality_instructions(state) -> str:
     quality = state.get("analyst_quality")
     if not isinstance(quality, dict):
         quality = {}
-    results = evaluate_analyst_quality(quality, reports)
+    results = evaluate_analyst_quality(
+        quality,
+        reports,
+        symbol=state.get("company_of_interest"),
+        trade_date=state.get("trade_date"),
+    )
     excluded = [r["analyst"] for r in results if r["decision"] == "excluded"]
     partial = [r["analyst"] for r in results if r["decision"] == "supporting"]
     unknown = [r["analyst"] for r in results if r["decision"] == "unverified"]

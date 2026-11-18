@@ -39,6 +39,54 @@ _EXCLUDED_NOTE = (
 
 
 _SEVERITIES = {"info", "warn", "error"}
+SUPPORTED_SCHEMA_VERSION = "1.0"
+_IDENTITY_FIELDS = ("schema_version", "analyst", "symbol", "trade_date", "report_md")
+
+
+def _identity_verdict(envelope, analyst: str, report_text, symbol, trade_date) -> str:
+    """Classify a readable envelope's identity against the live run state.
+
+    Returns:
+
+    - ``"ok"``: identity validation is not requested, or every checked field is
+      a string that matches the live state;
+    - ``"mismatch"``: a checked field is present but explicitly contradicts the
+      live state (wrong schema/analyst/symbol/date/report copy) -> ``excluded``;
+    - ``"missing"``: a required identity field is absent or not a string, so the
+      envelope cannot be trusted -> ``unverified``.
+
+    ``schema_version``, the canonical analyst name and the byte-equivalent
+    ``report_md`` copy are always required when validation runs; ``symbol`` and
+    ``trade_date`` are required only when the caller supplies them. If the
+    caller supplies neither, validation is skipped for backward compatibility.
+    """
+    if symbol is None and trade_date is None:
+        return "ok"
+    expected = {
+        "schema_version": SUPPORTED_SCHEMA_VERSION,
+        "analyst": analyst,
+        "report_md": report_text if isinstance(report_text, str) else "",
+    }
+    if symbol is not None:
+        expected["symbol"] = symbol
+    if trade_date is not None:
+        expected["trade_date"] = trade_date
+    missing = False
+    mismatch = False
+    for field in _IDENTITY_FIELDS:
+        if field not in expected:
+            continue
+        value = envelope.get(field)
+        if not isinstance(value, str):
+            missing = True
+            continue
+        if value != expected[field]:
+            mismatch = True
+    if mismatch:
+        return "mismatch"
+    if missing:
+        return "missing"
+    return "ok"
 
 
 def _finding_severities(envelope) -> tuple[bool, bool]:
@@ -90,10 +138,15 @@ def _coverage_limits(envelope) -> str:
     return "; ".join(parts)
 
 
-def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
+def evaluate_analyst_report(
+    envelope, report_text, analyst: str, *, symbol=None, trade_date=None
+) -> dict:
     """Classify one analyst's report as evidence/supporting/excluded/unverified.
 
-    Pure and read-only on ``envelope``.
+    Pure and read-only on ``envelope``. When ``symbol``/``trade_date`` are
+    supplied, the envelope's identity (schema, analyst, symbol, date and the
+    byte-equivalent ``report_md`` copy) is checked against the live state before
+    the report is accepted as evidence.
     """
     text = report_text if isinstance(report_text, str) else ""
     has_text = bool(text.strip())
@@ -107,12 +160,18 @@ def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
 
     limits = _coverage_limits(envelope)
     has_error, malformed = _finding_severities(envelope)
+    identity = _identity_verdict(envelope, analyst, text, symbol, trade_date)
 
     if status == "missing" or not has_text:
         return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
     if has_error:
         # A readable error finding excludes the report, even alongside malformed
-        # entries and even when status is ok.
+        # entries and even when status is ok. This keeps precedence over any
+        # identity mismatch below.
+        return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
+    if identity == "mismatch":
+        # An explicit schema/analyst/symbol/date/report-copy mismatch excludes
+        # the report outright; its text is not supplied as evidence.
         return {"analyst": analyst, "decision": "excluded", "text": text, "limits": limits}
     if isinstance(envelope.get("findings"), list) and any(
         isinstance(finding, Mapping) and finding.get("id") == "CHECK-ERROR"
@@ -122,6 +181,10 @@ def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
     if malformed:
         # No readable error, but unreadable findings cannot be trusted as healthy.
         return {"analyst": analyst, "decision": "unverified", "text": "", "limits": limits}
+    if identity == "missing":
+        # Required identity metadata is absent or not a string: the envelope
+        # cannot be trusted as healthy evidence.
+        return {"analyst": analyst, "decision": "unverified", "text": "", "limits": limits}
     if status == "partial":
         return {"analyst": analyst, "decision": "supporting", "text": text, "limits": limits}
     if status == "ok":
@@ -129,8 +192,12 @@ def evaluate_analyst_report(envelope, report_text, analyst: str) -> dict:
     return {"analyst": analyst, "decision": "unverified", "text": "", "limits": limits}
 
 
-def evaluate_analyst_quality(quality, reports: Mapping) -> list[dict]:
-    """Evaluate the four canonical analysts from ``analyst_quality`` and report texts."""
+def evaluate_analyst_quality(quality, reports: Mapping, *, symbol=None, trade_date=None) -> list[dict]:
+    """Evaluate the four canonical analysts from ``analyst_quality`` and report texts.
+
+    When ``symbol``/``trade_date`` are supplied, each envelope's identity is
+    checked against the live state before its report is accepted as evidence.
+    """
     quality = quality if isinstance(quality, Mapping) else {}
     results = []
     for analyst in CANONICAL_ANALYSTS:
@@ -138,7 +205,11 @@ def evaluate_analyst_quality(quality, reports: Mapping) -> list[dict]:
         report_text = ""
         if isinstance(reports, Mapping):
             report_text = reports.get(f"{analyst}_report", "")
-        results.append(evaluate_analyst_report(envelope, report_text, analyst))
+        results.append(
+            evaluate_analyst_report(
+                envelope, report_text, analyst, symbol=symbol, trade_date=trade_date
+            )
+        )
     return results
 
 

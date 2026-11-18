@@ -128,7 +128,8 @@ def test_real_pipeline_retains_evidence_and_requires_bound_approval(
     config.update(results_dir=str(directory / "results"), data_cache_dir=str(directory / "cache"),
                   memory_log_path=str(directory / "memory.md"), checkpoint_enabled=False,
                   stage3_voting_enabled=voting, research_enabled=True,
-                  max_debate_rounds=1, max_risk_discuss_rounds=1, app_retry_max_attempts=0)
+                  max_debate_rounds=1, max_risk_discuss_rounds=1,
+                  research_max_cross_rounds=1, app_retry_max_attempts=0)
     ticker = "PIPE"
     stats = StatsCallbackHandler()
     run_dir = Path(config["results_dir"]) / ticker / ANALYSIS_DATE / "runs" / "replay"
@@ -164,8 +165,8 @@ def test_real_pipeline_retains_evidence_and_requires_bound_approval(
             {"analyst": "bear", "phase": "opening"},
         ]
         claim_records = research_state["claim_records"]
-        assert [record["analyst"] for record in claim_records] == ["bull", "bear"]
-        assert model.calls["_ClaimsEnvelope"] == 2
+        assert [record["analyst"] for record in claim_records] == ["bull", "bear", "bull", "bear"]
+        assert model.calls["_ClaimsEnvelope"] == 4
         for record in claim_records:
             assert record["mode"] == "structured"
             assert json.loads(record["original_reply"]) == {"claims": []}

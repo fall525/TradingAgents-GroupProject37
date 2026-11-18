@@ -44,7 +44,16 @@ def _base_state():
         "instrument_context": "The instrument to analyze is `NVDA`.",
         **REPORTS,
         "analyst_quality": {
-            a: {"analyst": a, "status": "ok", "findings": [], "coverage": {}}
+            a: {
+                "schema_version": "1.0",
+                "analyst": a,
+                "symbol": "NVDA",
+                "trade_date": TRADE_DATE,
+                "report_md": REPORTS[f"{a}_report"],
+                "status": "ok",
+                "findings": [],
+                "coverage": {},
+            }
             for a in ("market", "sentiment", "news", "fundamentals")
         },
         "investment_debate_state": {

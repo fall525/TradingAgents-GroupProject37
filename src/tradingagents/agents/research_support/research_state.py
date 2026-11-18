@@ -31,6 +31,7 @@ import re
 from collections.abc import Mapping
 
 from tradingagents.agents.research_support.quality import evaluate_analyst_quality
+from tradingagents.dataflows.config import get_config
 
 CANONICAL_REPORTS = (
     ("market", "market_report"),
@@ -40,6 +41,33 @@ CANONICAL_REPORTS = (
 )
 
 RESEARCH_SCHEMA_VERSION = "1"
+
+# Enhanced research runs at least one complete Bull-and-Bear cross round after
+# both openings, up to this configured cap. A round counts only after both its
+# turns commit.
+DEFAULT_MAX_CROSS_ROUNDS = 2
+_MAX_CROSS_ROUNDS_KEY = "research_max_cross_rounds"
+
+
+def _coerce_positive_int(value, name: str) -> int:
+    """Coerce a config value to a positive int, raising ``ValueError`` otherwise."""
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a positive integer")
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
+    if not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def research_max_cross_rounds() -> int:
+    """Read and validate the cross-round cap from the run configuration.
+
+    Absent -> ``DEFAULT_MAX_CROSS_ROUNDS`` (2). A present-but-invalid value (bool,
+    float, non-numeric string, zero or negative) raises ``ValueError``.
+    """
+    raw = get_config().get(_MAX_CROSS_ROUNDS_KEY, DEFAULT_MAX_CROSS_ROUNDS)
+    return _coerce_positive_int(raw, _MAX_CROSS_ROUNDS_KEY)
 
 # One leading literal excerpt per report keeps the brief compact and stable.
 _EXCERPT_MIN_CHARS = 120
@@ -118,13 +146,14 @@ def filter_future_passages(report: str, trade_date: str) -> str:
     return "".join(chars)
 
 
-def _eligible_reports(reports: Mapping, quality: Mapping) -> set[str]:
+def _eligible_reports(reports: Mapping, quality: Mapping, symbol=None, trade_date=None) -> set[str]:
     """Report keys whose report the shared evaluator treats as material.
 
     Only ``evidence`` and ``supporting`` decisions are eligible; ``excluded``
     and ``unverified`` are not supplied as material (REQ-FR-004, REQ-INV-007).
+    Identity is checked when ``symbol``/``trade_date`` are supplied.
     """
-    results = evaluate_analyst_quality(quality, reports)
+    results = evaluate_analyst_quality(quality, reports, symbol=symbol, trade_date=trade_date)
     return {
         f"{entry['analyst']}_report"
         for entry in results
@@ -197,16 +226,25 @@ def _excerpt_date(report: str, start: int, end: int) -> str | None:
     return _passage_date(report[start:first_passage_end])
 
 
-def build_evidence_refs(reports: Mapping, quality: Mapping, trade_date: str) -> list[dict]:
+def build_evidence_refs(
+    reports: Mapping, quality: Mapping, trade_date: str, symbol=None
+) -> list[dict]:
     """Deterministic, quality- and passage-date-filtered evidence references.
 
     The date rule runs per passage before excerpt selection: future-dated
     passages are masked out so they can never enter an excerpt, while a past
     passage in the same report or window is kept. Spans index the original
-    report and ``excerpt`` is its literal slice.
+    report and ``excerpt`` is its literal slice. When ``symbol`` is supplied the
+    envelope identity (symbol, trade date, report copy, schema, analyst) is
+    checked before a report becomes eligible evidence.
     """
-    eligible = _eligible_reports(reports, quality)
-    results = evaluate_analyst_quality(quality, reports)
+    identity_symbol = symbol
+    identity_date = trade_date if symbol is not None else None
+    eligible = _eligible_reports(reports, quality, symbol=identity_symbol,
+                                 trade_date=identity_date)
+    results = evaluate_analyst_quality(
+        quality, reports, symbol=identity_symbol, trade_date=identity_date
+    )
     supporting = {
         f"{entry['analyst']}_report"
         for entry in results
@@ -268,6 +306,88 @@ def render_shared_brief(brief: Mapping) -> str:
     return "\n".join(lines)
 
 
+def _stored_refs(research_state: Mapping) -> list:
+    """The stored evidence references, requiring the two copies to agree.
+
+    The brief keeps one copy at the top level and one under ``shared_brief``;
+    a divergent pair means the snapshot was tampered with or partially written,
+    so it is rejected before either copy is trusted.
+    """
+    top = research_state.get("evidence_refs")
+    shared = research_state.get("shared_brief")
+    shared_refs = shared.get("evidence_refs") if isinstance(shared, Mapping) else None
+    if not isinstance(top, list) or not isinstance(shared_refs, list):
+        raise ValueError("Research brief evidence references are missing or malformed")
+    if top != shared_refs:
+        raise ValueError("Research brief evidence references disagree between copies")
+    return top
+
+
+def validate_research_state(state: Mapping, research_state: Mapping) -> Mapping:
+    """Re-verify a reused research snapshot against the live run state (S2-B-1).
+
+    A stored ``research_state`` may be handed back on reuse (for example a
+    checkpoint resume). Before the brief is used or a model is called, this
+    checks its ticker, trade date and report snapshot against the current state
+    and confirms every stored evidence reference is still eligible under the
+    current ``analyst_quality``. An incompatible snapshot raises ``ValueError``
+    through the Stage 2 state-contract error path.
+
+    Reads ``analyst_quality`` (the original Stage 1 channel) read-only.
+    """
+    if not isinstance(research_state, Mapping):
+        raise ValueError("Research brief state is incompatible: not a mapping")
+    if research_state.get("schema_version") != RESEARCH_SCHEMA_VERSION:
+        raise ValueError(
+            "Research brief schema version is unsupported: "
+            f"expected {RESEARCH_SCHEMA_VERSION!r}, "
+            f"found {research_state.get('schema_version')!r}"
+        )
+    ticker = str(state.get("company_of_interest", ""))
+    trade_date = str(state.get("trade_date", ""))
+    shared = research_state.get("shared_brief")
+    if not isinstance(shared, Mapping):
+        raise ValueError("Research brief state is incompatible: missing shared brief")
+    if str(shared.get("ticker")) != ticker:
+        raise ValueError(
+            f"Research brief ticker changed: expected {ticker!r}, "
+            f"found {shared.get('ticker')!r}"
+        )
+    if str(shared.get("trade_date")) != trade_date:
+        raise ValueError(
+            f"Research brief date changed: expected {trade_date!r}, "
+            f"found {shared.get('trade_date')!r}"
+        )
+    reports = {report_key: state.get(report_key, "") for _a, report_key in CANONICAL_REPORTS}
+    if research_state.get("snapshot_id") != compute_snapshot_id(ticker, trade_date, reports):
+        raise ValueError("Research brief snapshot changed: report contents no longer match")
+
+    stored = _stored_refs(research_state)
+    eligible = build_evidence_refs(
+        reports, state.get("analyst_quality"), trade_date, symbol=ticker
+    )
+    eligible_by_id = {ref["id"]: ref for ref in eligible}
+    for ref in stored:
+        if not isinstance(ref, Mapping):
+            raise ValueError("Research brief evidence reference is malformed")
+        current = eligible_by_id.get(ref.get("id"))
+        if current is None:
+            raise ValueError(
+                f"Research brief evidence reference is no longer eligible: {ref.get('id')!r}"
+            )
+        # Compare every saved field against the live reference. A report that
+        # changed from ok to partial keeps its span/excerpt but flips the
+        # ``supporting`` flag (and may shift its ``date``); that is an
+        # incompatible reuse and must be rejected before the model is invoked.
+        for field in ("report", "char_span", "excerpt", "date", "supporting"):
+            if current.get(field) != ref.get(field):
+                raise ValueError(
+                    "Research brief evidence reference changed "
+                    f"({field}) for {ref.get('id')!r}"
+                )
+    return research_state
+
+
 def build_research_state(state: Mapping, phase: str = "opening") -> dict:
     """Build the full ``research_state`` snapshot from the run state.
 
@@ -278,7 +398,7 @@ def build_research_state(state: Mapping, phase: str = "opening") -> dict:
     reports = {report_key: state.get(report_key, "") for _a, report_key in CANONICAL_REPORTS}
     quality = state.get("analyst_quality")
 
-    evidence_refs = build_evidence_refs(reports, quality, trade_date)
+    evidence_refs = build_evidence_refs(reports, quality, trade_date, symbol=ticker)
     brief = {
         "ticker": ticker,
         "trade_date": trade_date,
@@ -291,6 +411,42 @@ def build_research_state(state: Mapping, phase: str = "opening") -> dict:
         "shared_brief": {**brief, "rendered": render_shared_brief(brief)},
         "evidence_refs": evidence_refs,
         "openings": [],
+        "expected_actor": "bull",
+        "cross_rounds": 0,
+        "max_cross_rounds": research_max_cross_rounds(),
+    }
+
+
+def completed_cross_rounds(count: int) -> int:
+    """Complete cross rounds after the two openings, from the committed turn count.
+
+    Bull and Bear each open once (turns 1 and 2). Every further pair of committed
+    turns is one complete cross round; a lone cross turn does not count.
+    """
+    if not isinstance(count, int) or count < 2:
+        return 0
+    return (count - 2) // 2
+
+
+def next_expected_actor(count: int) -> str:
+    """The actor expected to speak next, given the committed turn count."""
+    return "bull" if isinstance(count, int) and count % 2 == 0 else "bear"
+
+
+def record_turn(
+    research_state: Mapping, analyst: str, count: int, max_cross_rounds: int
+) -> dict:
+    """Return a copy of ``research_state`` advanced past one committed turn.
+
+    Records the opening once (S2-D-1), then tracks the completed cross rounds,
+    the configured cap and the actor expected next. The input is never mutated.
+    """
+    updated = record_opening(research_state, analyst)
+    return {
+        **updated,
+        "expected_actor": next_expected_actor(count),
+        "cross_rounds": completed_cross_rounds(count),
+        "max_cross_rounds": max_cross_rounds,
     }
 
 
@@ -330,15 +486,18 @@ def record_opening_claims(
     return {**research_state, "claim_records": records}
 
 
-def claims_report_context(reports: Mapping, quality) -> dict:
+def claims_report_context(reports: Mapping, quality, symbol=None, trade_date=None) -> dict:
     """Cite-validation context for opening claims (S2-S-1).
 
     Returns the set of every canonical report key (so a citation to a filtered
     report is ``ineligible``, not merely unknown) and the set of reports the
     shared evaluator marks ``supporting`` (partial), so a claim citing one is
-    recorded ``supporting_only``.
+    recorded ``supporting_only``. When ``symbol``/``trade_date`` are supplied the
+    same identity check used for report material is applied, so a mismatched or
+    unverifiable envelope's report is not treated as supporting evidence.
     """
-    results = evaluate_analyst_quality(quality, reports)
+    identity_date = trade_date if symbol is not None else None
+    results = evaluate_analyst_quality(quality, reports, symbol=symbol, trade_date=identity_date)
     supporting = {
         f"{entry['analyst']}_report"
         for entry in results
