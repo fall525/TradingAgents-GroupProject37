@@ -75,6 +75,25 @@ def test_normalization_preserves_comparison_operators_and_signs():
     )
 
 
+def test_normalization_preserves_per_mille_sign():
+    assert normalize_claim_text("Growth was 5‰") != normalize_claim_text("Growth was 5")
+    assert "‰" in normalize_claim_text("Growth was 5‰")
+
+
+def test_per_mille_claim_is_not_duplicate_of_plain_number():
+    result = _parse(
+        [
+            _claim("Growth was 5‰", [MARKET_ID]),
+            _claim("Growth was 5", [MARKET_ID]),
+        ]
+    )
+    assert [c["text"] for c in result["accepted"]] == [
+        "Growth was 5‰",
+        "Growth was 5",
+    ]
+    assert result["duplicates"] == []
+
+
 # --- Identical claims ------------------------------------------------------
 
 

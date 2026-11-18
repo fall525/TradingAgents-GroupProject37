@@ -169,10 +169,10 @@ def _stance_of(analyst: str) -> str:
 
 
 # Characters that carry meaning and must survive normalization: numbers, units,
-# currency symbols, the percent sign and the decimal point are preserved, as are
+# currency symbols, the percent and per-mille signs, the decimal point, and
 # comparison operators and signs (``<`` ``>`` ``=`` ``+`` ``-`` ``≤`` ``≥``) so
-# that "RSI > 58" and "RSI < 58" stay distinct.
-_NORMALIZE_STRIP = re.compile(r"[^\w\s%.$€£¥<>=+\-≤≥/]", re.UNICODE)
+# that "RSI > 58" and "RSI < 58" stay distinct and "5‰" never matches "5".
+_NORMALIZE_STRIP = re.compile(r"[^\w\s%.$€£¥‰<>=+\-≤≥/]", re.UNICODE)
 _WHITESPACE = re.compile(r"\s+")
 
 
@@ -181,10 +181,10 @@ def normalize_claim_text(text: str) -> str:
 
     Only casing and insignificant whitespace/in-word punctuation are folded.
     Negation words (``not``, ``no``, ``never`` ...), numbers (``58``, ``100.5``),
-    units (``%``, currency symbols), signs (``+``/``-``) and comparison operators
-    (``<`` ``>`` ``=`` ``≤`` ``≥``) are *kept verbatim*, so "RSI > 58" never
-    collapses onto "RSI < 58", "RSI was not 58" never matches "RSI was 58", and
-    "5%" never matches "5".
+    units (``%``, ``‰``, currency symbols), signs (``+``/``-``) and comparison
+    operators (``<`` ``>`` ``=`` ``≤`` ``≥``) are *kept verbatim*, so "RSI > 58"
+    never collapses onto "RSI < 58", "RSI was not 58" never matches "RSI was 58",
+    and "5%" or "5‰" never matches "5".
     """
     lowered = str(text).lower()
     kept = _NORMALIZE_STRIP.sub(" ", lowered)
@@ -577,6 +577,8 @@ def extract_opening_claims(
             result = {
                 "accepted": [],
                 "discussion": [],
+                "unique_evidence_ids": 0,
+                "total_citations": 0,
                 "rejected": [
                     {"index": None, "reason": "malformed_structured_reply",
                      "detail": type(exc).__name__}
@@ -593,6 +595,8 @@ def extract_opening_claims(
                 "discussion": result["discussion"],
                 "unresolved": result.get("unresolved", []),
                 "rejected": result["rejected"],
+                "unique_evidence_ids": result.get("unique_evidence_ids", 0),
+                "total_citations": result.get("total_citations", 0),
             }
         original = _raw_reply(raw)
         try:
@@ -603,6 +607,8 @@ def extract_opening_claims(
             result = {
                 "accepted": [],
                 "discussion": [],
+                "unique_evidence_ids": 0,
+                "total_citations": 0,
                 "rejected": [
                     {"index": None, "reason": "malformed_structured_reply",
                      "detail": type(exc).__name__}
@@ -619,6 +625,8 @@ def extract_opening_claims(
             "discussion": result["discussion"],
             "unresolved": result.get("unresolved", []),
             "rejected": result["rejected"],
+            "unique_evidence_ids": result.get("unique_evidence_ids", 0),
+            "total_citations": result.get("total_citations", 0),
         }
 
     mode = "text"
@@ -634,6 +642,8 @@ def extract_opening_claims(
         result = {
             "accepted": [],
             "discussion": [],
+            "unique_evidence_ids": 0,
+            "total_citations": 0,
             "rejected": [
                 {"index": None, "reason": "unparseable_text_reply"}
             ],
@@ -650,6 +660,8 @@ def extract_opening_claims(
         "discussion": result["discussion"],
         "unresolved": result.get("unresolved", []),
         "rejected": result["rejected"],
+        "unique_evidence_ids": result.get("unique_evidence_ids", 0),
+        "total_citations": result.get("total_citations", 0),
     }
 
 
