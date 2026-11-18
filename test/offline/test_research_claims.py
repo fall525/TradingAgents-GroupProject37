@@ -56,7 +56,16 @@ BRIEF_HEADING = "Shared research brief"
 def _quality():
     """All-ok Stage 1 envelopes read from the original analyst_quality channel."""
     return {
-        analyst: {"analyst": analyst, "status": "ok", "findings": [], "coverage": {}}
+        analyst: {
+            "schema_version": "1.0",
+            "analyst": analyst,
+            "symbol": "NVDA",
+            "trade_date": TRADE_DATE,
+            "report_md": REPORTS[f"{analyst}_report"],
+            "status": "ok",
+            "findings": [],
+            "coverage": {},
+        }
         for analyst in ("market", "sentiment", "news", "fundamentals")
     }
 
@@ -278,12 +287,12 @@ def test_partial_source_claim_is_supporting_only():
     state = _base_state()
     state["analyst_quality"] = {
         **_quality(),
-        "sentiment": {
-            "analyst": "sentiment",
-            "status": "partial",
-            "findings": [],
-            "coverage": {"sources": {"reddit": "unavailable_placeholder"}},
-        },
+            "sentiment": {
+                **_quality()["sentiment"],
+                "status": "partial",
+                "findings": [],
+                "coverage": {"sources": {"reddit": "unavailable_placeholder"}},
+            },
     }
     refs = build_research_state(state, phase="opening")["evidence_refs"]
     sentiment_id = next(ref["id"] for ref in refs if ref["report"] == "sentiment_report")

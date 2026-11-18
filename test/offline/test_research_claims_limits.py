@@ -309,8 +309,23 @@ def test_count_limit_bounds_accepted_facts_and_excludes_rejected_text():
         "news_report": "Fed held rates.",
         "fundamentals_report": "Revenue beat.",
         "analyst_quality": {
-            a: {"analyst": a, "status": "ok", "findings": [], "coverage": {}}
+            a: {
+                "schema_version": "1.0",
+                "analyst": a,
+                "symbol": "NVDA",
+                "trade_date": "2026-01-09",
+                "report_md": reports[a],
+                "status": "ok",
+                "findings": [],
+                "coverage": {},
+            }
             for a in ("market", "sentiment", "news", "fundamentals")
+            for reports in [{
+                "market": "NVDA closed at 100.5, with RSI at 58.",
+                "sentiment": "Sentiment mixed.",
+                "news": "Fed held rates.",
+                "fundamentals": "Revenue beat.",
+            }]
         },
     }
     refs = build_research_state(state, phase="opening")["evidence_refs"]

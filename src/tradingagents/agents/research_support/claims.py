@@ -734,7 +734,8 @@ def record_opening_turn(
     """
     evidence_refs = research_state.get("evidence_refs", [])
     trade_date = _research_trade_date(research_state)
-    context = claims_report_context(reports, quality)
+    symbol = _research_ticker(research_state)
+    context = claims_report_context(reports, quality, symbol=symbol, trade_date=trade_date)
     max_new_claims_per_turn, max_claim_chars = claim_limits()
     record = extract_opening_claims(
         llm,
@@ -759,4 +760,14 @@ def _research_trade_date(research_state: Mapping) -> str | None:
         return str(brief["trade_date"])
     if research_state.get("trade_date"):
         return str(research_state["trade_date"])
+    return None
+
+
+def _research_ticker(research_state: Mapping) -> str | None:
+    """The ticker recorded in the research snapshot, if any."""
+    brief = research_state.get("shared_brief")
+    if isinstance(brief, Mapping) and brief.get("ticker"):
+        return str(brief["ticker"])
+    if research_state.get("ticker"):
+        return str(research_state["ticker"])
     return None

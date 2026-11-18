@@ -64,7 +64,16 @@ BRIEF_HEADING = "Shared research brief"
 def _quality():
     """All-ok Stage 1 envelopes read from the original analyst_quality channel."""
     return {
-        analyst: {"analyst": analyst, "status": "ok", "findings": [], "coverage": {}}
+        analyst: {
+            "schema_version": "1.0",
+            "analyst": analyst,
+            "symbol": "NVDA",
+            "trade_date": TRADE_DATE,
+            "report_md": REPORTS[f"{analyst}_report"],
+            "status": "ok",
+            "findings": [],
+            "coverage": {},
+        }
         for analyst in ("market", "sentiment", "news", "fundamentals")
     }
 
@@ -264,6 +273,8 @@ _FAR_FUTURE_MARK = "A far-future passage that must never be cited"
 def _state_with_market(market_text):
     state = _base_state()
     state["market_report"] = market_text
+    # Keep the market envelope identity-consistent with the substituted report.
+    state["analyst_quality"]["market"]["report_md"] = market_text
     return state
 
 
@@ -386,7 +397,7 @@ def test_stage1_quality_is_read_from_analyst_quality():
     state["analyst_quality"] = {
         **_quality(),
         "market": {
-            "analyst": "market",
+            **_quality()["market"],
             "status": "ok",
             "findings": [{"id": "D-2", "severity": "error", "message": "x", "evidence": "e"}],
             "coverage": {},

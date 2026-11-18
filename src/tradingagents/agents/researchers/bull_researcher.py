@@ -37,7 +37,12 @@ def _report_material(state) -> dict:
         "news_report": report_material_text(state.get("news_report", ""), trade_date),
         "fundamentals_report": report_material_text(state.get("fundamentals_report", ""), trade_date),
     }
-    results = evaluate_analyst_quality(state.get("analyst_quality"), reports)
+    results = evaluate_analyst_quality(
+        state.get("analyst_quality"),
+        reports,
+        symbol=state.get("company_of_interest"),
+        trade_date=trade_date,
+    )
     return render_report_material(results)
 
 
@@ -79,11 +84,13 @@ def create_bull_researcher(llm):
             # S2-B-1: initialize the snapshot on the first turn; reuse the stored
             # one afterwards so its snapshot_id stays stable across debate rounds.
             research_state = state.get("research_state")
-            if not research_state:
+            if research_state is None:
                 research_state = build_research_state(state, phase="opening")
             else:
                 # Reusing a stored snapshot: verify it still matches this run
                 # before the brief is used or the model is called (S2-B-1).
+                # Any non-None value is validated, including an explicit {} or
+                # [], so a malformed snapshot cannot bypass the check.
                 validate_research_state(state, research_state)
             shared_brief = render_shared_brief(research_state["shared_brief"])
 

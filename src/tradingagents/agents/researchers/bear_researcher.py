@@ -36,7 +36,12 @@ def _report_material(state) -> dict:
         "news_report": report_material_text(state.get("news_report", ""), trade_date),
         "fundamentals_report": report_material_text(state.get("fundamentals_report", ""), trade_date),
     }
-    results = evaluate_analyst_quality(state.get("analyst_quality"), reports)
+    results = evaluate_analyst_quality(
+        state.get("analyst_quality"),
+        reports,
+        symbol=state.get("company_of_interest"),
+        trade_date=trade_date,
+    )
     return render_report_material(results)
 
 
@@ -79,10 +84,12 @@ def create_bear_researcher(llm):
         shared_brief = ""
         if get_config().get("research_enabled", False):
             research_state = state.get("research_state")
-            if research_state:
+            if research_state is not None:
                 # Reusing a stored snapshot (e.g. a resume that lands directly on
                 # Bear): verify it still matches this run before the brief is used
-                # or the model is called (S2-B-1).
+                # or the model is called (S2-B-1). Any non-None value is validated,
+                # including an explicit {} or [], so a malformed snapshot cannot
+                # bypass the check or raise later instead of a clean ValueError.
                 validate_research_state(state, research_state)
             # Opening independence: on Bear's first completed turn the opening is
             # assembled from the shared brief alone, not from Bull's opening,

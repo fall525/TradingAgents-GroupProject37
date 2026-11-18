@@ -118,13 +118,14 @@ def filter_future_passages(report: str, trade_date: str) -> str:
     return "".join(chars)
 
 
-def _eligible_reports(reports: Mapping, quality: Mapping) -> set[str]:
+def _eligible_reports(reports: Mapping, quality: Mapping, symbol=None, trade_date=None) -> set[str]:
     """Report keys whose report the shared evaluator treats as material.
 
     Only ``evidence`` and ``supporting`` decisions are eligible; ``excluded``
     and ``unverified`` are not supplied as material (REQ-FR-004, REQ-INV-007).
+    Identity is checked when ``symbol``/``trade_date`` are supplied.
     """
-    results = evaluate_analyst_quality(quality, reports)
+    results = evaluate_analyst_quality(quality, reports, symbol=symbol, trade_date=trade_date)
     return {
         f"{entry['analyst']}_report"
         for entry in results
@@ -197,16 +198,25 @@ def _excerpt_date(report: str, start: int, end: int) -> str | None:
     return _passage_date(report[start:first_passage_end])
 
 
-def build_evidence_refs(reports: Mapping, quality: Mapping, trade_date: str) -> list[dict]:
+def build_evidence_refs(
+    reports: Mapping, quality: Mapping, trade_date: str, symbol=None
+) -> list[dict]:
     """Deterministic, quality- and passage-date-filtered evidence references.
 
     The date rule runs per passage before excerpt selection: future-dated
     passages are masked out so they can never enter an excerpt, while a past
     passage in the same report or window is kept. Spans index the original
-    report and ``excerpt`` is its literal slice.
+    report and ``excerpt`` is its literal slice. When ``symbol`` is supplied the
+    envelope identity (symbol, trade date, report copy, schema, analyst) is
+    checked before a report becomes eligible evidence.
     """
-    eligible = _eligible_reports(reports, quality)
-    results = evaluate_analyst_quality(quality, reports)
+    identity_symbol = symbol
+    identity_date = trade_date if symbol is not None else None
+    eligible = _eligible_reports(reports, quality, symbol=identity_symbol,
+                                 trade_date=identity_date)
+    results = evaluate_analyst_quality(
+        quality, reports, symbol=identity_symbol, trade_date=identity_date
+    )
     supporting = {
         f"{entry['analyst']}_report"
         for entry in results
@@ -299,6 +309,12 @@ def validate_research_state(state: Mapping, research_state: Mapping) -> Mapping:
     """
     if not isinstance(research_state, Mapping):
         raise ValueError("Research brief state is incompatible: not a mapping")
+    if research_state.get("schema_version") != RESEARCH_SCHEMA_VERSION:
+        raise ValueError(
+            "Research brief schema version is unsupported: "
+            f"expected {RESEARCH_SCHEMA_VERSION!r}, "
+            f"found {research_state.get('schema_version')!r}"
+        )
     ticker = str(state.get("company_of_interest", ""))
     trade_date = str(state.get("trade_date", ""))
     shared = research_state.get("shared_brief")
@@ -319,21 +335,28 @@ def validate_research_state(state: Mapping, research_state: Mapping) -> Mapping:
         raise ValueError("Research brief snapshot changed: report contents no longer match")
 
     stored = _stored_refs(research_state)
-    eligible = build_evidence_refs(reports, state.get("analyst_quality"), trade_date)
+    eligible = build_evidence_refs(
+        reports, state.get("analyst_quality"), trade_date, symbol=ticker
+    )
     eligible_by_id = {ref["id"]: ref for ref in eligible}
     for ref in stored:
         if not isinstance(ref, Mapping):
             raise ValueError("Research brief evidence reference is malformed")
         current = eligible_by_id.get(ref.get("id"))
-        if (
-            current is None
-            or current.get("report") != ref.get("report")
-            or current.get("char_span") != ref.get("char_span")
-            or current.get("excerpt") != ref.get("excerpt")
-        ):
+        if current is None:
             raise ValueError(
                 f"Research brief evidence reference is no longer eligible: {ref.get('id')!r}"
             )
+        # Compare every saved field against the live reference. A report that
+        # changed from ok to partial keeps its span/excerpt but flips the
+        # ``supporting`` flag (and may shift its ``date``); that is an
+        # incompatible reuse and must be rejected before the model is invoked.
+        for field in ("report", "char_span", "excerpt", "date", "supporting"):
+            if current.get(field) != ref.get(field):
+                raise ValueError(
+                    "Research brief evidence reference changed "
+                    f"({field}) for {ref.get('id')!r}"
+                )
     return research_state
 
 
@@ -347,7 +370,7 @@ def build_research_state(state: Mapping, phase: str = "opening") -> dict:
     reports = {report_key: state.get(report_key, "") for _a, report_key in CANONICAL_REPORTS}
     quality = state.get("analyst_quality")
 
-    evidence_refs = build_evidence_refs(reports, quality, trade_date)
+    evidence_refs = build_evidence_refs(reports, quality, trade_date, symbol=ticker)
     brief = {
         "ticker": ticker,
         "trade_date": trade_date,
@@ -399,15 +422,18 @@ def record_opening_claims(
     return {**research_state, "claim_records": records}
 
 
-def claims_report_context(reports: Mapping, quality) -> dict:
+def claims_report_context(reports: Mapping, quality, symbol=None, trade_date=None) -> dict:
     """Cite-validation context for opening claims (S2-S-1).
 
     Returns the set of every canonical report key (so a citation to a filtered
     report is ``ineligible``, not merely unknown) and the set of reports the
     shared evaluator marks ``supporting`` (partial), so a claim citing one is
-    recorded ``supporting_only``.
+    recorded ``supporting_only``. When ``symbol``/``trade_date`` are supplied the
+    same identity check used for report material is applied, so a mismatched or
+    unverifiable envelope's report is not treated as supporting evidence.
     """
-    results = evaluate_analyst_quality(quality, reports)
+    identity_date = trade_date if symbol is not None else None
+    results = evaluate_analyst_quality(quality, reports, symbol=symbol, trade_date=identity_date)
     supporting = {
         f"{entry['analyst']}_report"
         for entry in results

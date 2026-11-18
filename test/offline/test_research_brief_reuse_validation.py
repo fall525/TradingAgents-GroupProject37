@@ -300,6 +300,55 @@ def test_bear_node_rejects_incompatible_reused_state_without_calling_model():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("empty", [{}, []], ids=["empty-dict", "empty-list"])
+def test_bull_node_rejects_explicit_empty_research_state_without_calling_model(empty):
+    """A truthiness check is not enough: an explicit {} or [] must be validated."""
+    text_calls, structured_calls = [], []
+    node = create_bull_researcher(_tracked_llm(text_calls, structured_calls))
+    state = _state(research_state=empty)
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(state)
+    assert text_calls == []
+    assert structured_calls == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("empty", [{}, []], ids=["empty-dict", "empty-list"])
+def test_bear_node_rejects_explicit_empty_research_state_without_calling_model(empty):
+    """An explicit {} or [] must raise ValueError, not reach the model or crash."""
+    text_calls, structured_calls = [], []
+    node = create_bear_researcher(_tracked_llm(text_calls, structured_calls))
+    state = _state(research_state=empty)
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(state)
+    assert text_calls == []
+    assert structured_calls == []
+
+
+@pytest.mark.unit
+def test_bull_node_builds_fresh_when_research_state_is_none():
+    """None (or absent) still initializes a fresh snapshot and calls the model."""
+    text_calls, structured_calls = [], []
+    node = create_bull_researcher(_tracked_llm(text_calls, structured_calls))
+    state = _state(research_state=None)
+    with run_config({"research_enabled": True}):
+        result = node(state)
+    assert len(text_calls) + len(structured_calls) == 1
+    assert result["research_state"]["snapshot_id"] is not None
+
+
+@pytest.mark.unit
+def test_reuse_checks_are_skipped_when_research_disabled():
+    """With research_enabled False, an empty research_state reaches the model unchanged."""
+    text_calls, structured_calls = [], []
+    node = create_bull_researcher(_tracked_llm(text_calls, structured_calls))
+    state = _state(research_state={})
+    with run_config({"research_enabled": False}):
+        node(state)
+    assert len(text_calls) + len(structured_calls) == 1
+
+
+@pytest.mark.unit
 def test_bull_node_accepts_compatible_reused_state_and_calls_model():
     text_calls, structured_calls = [], []
     node = create_bull_researcher(_tracked_llm(text_calls, structured_calls))
@@ -319,3 +368,137 @@ def test_bear_node_accepts_compatible_reused_state_and_calls_model():
         result = node(state)
     assert len(text_calls) + len(structured_calls) == 1
     assert result["research_state"]["snapshot_id"] == state["research_state"]["snapshot_id"]
+
+
+# --- 4. Identity faults on the actual enhanced evidence paths ---------------
+
+
+def _capture_fresh_prompt(node_factory, state):
+    """Run a node with no reused snapshot and capture its single prompt."""
+    text_calls, structured_calls = [], []
+    with run_config({"research_enabled": True}):
+        node_factory(_tracked_llm(text_calls, structured_calls))(state)
+    return "".join(text_calls + structured_calls)
+
+
+def _wrong_symbol_quality(report_key):
+    quality = _quality()
+    quality["market"] = _valid_envelope("market", "market_report")
+    quality["market"]["symbol"] = "AAPL"  # envelope names a different company
+    return quality
+
+
+@pytest.mark.unit
+def test_bull_prompt_excludes_report_text_with_wrong_symbol_identity():
+    """Wrong-symbol envelope text never reaches the Bull evidence section."""
+    state = _state(analyst_quality=_wrong_symbol_quality("market_report"))
+    prompt = _capture_fresh_prompt(create_bull_researcher, state)
+    assert REPORTS["market_report"] not in prompt
+    assert "excluded" in prompt.lower()
+
+
+@pytest.mark.unit
+def test_bear_prompt_excludes_report_text_with_wrong_symbol_identity():
+    """Wrong-symbol envelope text never reaches the Bear evidence section."""
+    state = _state(analyst_quality=_wrong_symbol_quality("market_report"))
+    prompt = _capture_fresh_prompt(create_bear_researcher, state)
+    assert REPORTS["market_report"] not in prompt
+    assert "excluded" in prompt.lower()
+
+
+@pytest.mark.unit
+def test_missing_identity_fields_are_unverified_not_evidence():
+    """An ok envelope lacking identity fields is unverified; its text is withheld."""
+    quality = _quality()
+    quality["market"] = {
+        "analyst": "market", "status": "ok", "findings": [], "coverage": {},
+    }  # no schema_version/symbol/trade_date/report_md
+    state = _state(analyst_quality=quality)
+    prompt = _capture_fresh_prompt(create_bull_researcher, state)
+    assert REPORTS["market_report"] not in prompt
+    assert "unverified" in prompt.lower()
+
+
+@pytest.mark.unit
+def test_bull_node_rejects_unsupported_schema_version_without_calling_model():
+    text_calls, structured_calls = [], []
+    node = create_bull_researcher(_tracked_llm(text_calls, structured_calls))
+    snapshot = _fresh_snapshot()
+    snapshot["schema_version"] = "999"
+    state = _state(research_state=snapshot)
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(state)
+    assert text_calls == []
+    assert structured_calls == []
+
+
+@pytest.mark.unit
+def test_bear_node_rejects_unsupported_schema_version_without_calling_model():
+    text_calls, structured_calls = [], []
+    node = create_bear_researcher(_tracked_llm(text_calls, structured_calls))
+    snapshot = _fresh_snapshot()
+    snapshot["schema_version"] = "999"
+    state = _state(research_state=snapshot)
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(state)
+    assert text_calls == []
+    assert structured_calls == []
+
+
+@pytest.mark.unit
+def test_bull_node_rejects_ok_to_partial_quality_change_without_calling_model():
+    """A report that flips ok -> partial after the snapshot is rejected before the model."""
+    snapshot = _fresh_snapshot()
+    changed = _state(analyst_quality={
+        **_quality(),
+        "market": {**_valid_envelope("market", "market_report"), "status": "partial"},
+    })
+    text_calls, structured_calls = [], []
+    node = create_bull_researcher(_tracked_llm(text_calls, structured_calls))
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(changed | {"research_state": snapshot})
+    assert text_calls == []
+    assert structured_calls == []
+
+
+@pytest.mark.unit
+def test_bear_node_rejects_ok_to_partial_quality_change_without_calling_model():
+    """Same ok -> partial rejection at the Bear entry point (resume into Bear)."""
+    snapshot = _fresh_snapshot()
+    changed = _state(analyst_quality={
+        **_quality(),
+        "market": {**_valid_envelope("market", "market_report"), "status": "partial"},
+    })
+    text_calls, structured_calls = [], []
+    node = create_bear_researcher(_tracked_llm(text_calls, structured_calls))
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(changed | {"research_state": snapshot})
+    assert text_calls == []
+    assert structured_calls == []
+
+
+@pytest.mark.unit
+def test_bull_node_rejects_saved_reference_to_wrong_symbol_report_without_calling_model():
+    """A saved reference whose live report now belongs to another symbol is rejected."""
+    snapshot = _fresh_snapshot()
+    # The live state now carries a wrong-symbol market envelope; the saved market
+    # reference is no longer eligible under identity validation.
+    changed = _state(analyst_quality=_wrong_symbol_quality("market_report"))
+    text_calls, structured_calls = [], []
+    node = create_bull_researcher(_tracked_llm(text_calls, structured_calls))
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(changed | {"research_state": snapshot})
+    assert text_calls == []
+    assert structured_calls == []
+
+
+@pytest.mark.unit
+def test_bear_node_rejects_saved_reference_to_wrong_symbol_report_without_calling_model():
+    snapshot = _fresh_snapshot()
+    changed = _state(analyst_quality=_wrong_symbol_quality("market_report"))
+    text_calls, structured_calls = [], []
+    node = create_bear_researcher(_tracked_llm(text_calls, structured_calls))
+    with run_config({"research_enabled": True}), pytest.raises(ValueError):
+        node(changed | {"research_state": snapshot})
+    assert text_calls == []
+    assert structured_calls == []
