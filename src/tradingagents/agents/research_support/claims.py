@@ -45,6 +45,7 @@ from tradingagents.agents.research_support.research_state import (
 )
 from tradingagents.agents.structured import bind_structured
 from tradingagents.dataflows.config import get_config
+from tradingagents.reliability import ErrorCategory, record_fallback
 
 CANONICAL_REPORTS_KEYS = tuple(report_key for _analyst, report_key in CANONICAL_REPORTS)
 
@@ -630,6 +631,17 @@ def extract_opening_claims(
         }
 
     mode = "text"
+    # Native structured output was explicitly unsupported, so the text route is
+    # selected here, before the single text call. This is the one actual switch
+    # point; a later content failure is not another switch.
+    record_fallback(
+        component=analyst,
+        operation="extract_opening_claims",
+        from_target="structured",
+        to_target="text",
+        reason_category=ErrorCategory.STRUCTURED_UNSUPPORTED,
+        guarantee_degraded=True,
+    )
     text_prompt = (
         f"{prompt}\n\n{TEXT_CLAIMS_INSTRUCTIONS}"
         if isinstance(prompt, str) else prompt

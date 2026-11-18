@@ -33,6 +33,7 @@ from tradingagents.agents.researchers.bear_researcher import create_bear_researc
 from tradingagents.agents.researchers.bull_researcher import create_bull_researcher
 from tradingagents.agents.state import AgentState
 from tradingagents.dataflows.config import run_config
+from tradingagents.reliability import fallback_recording_scope
 
 TRADE_DATE = "2026-01-09"
 
@@ -681,3 +682,118 @@ def test_text_route_prompt_contains_json_claims_instructions():
     assert '"claims"' in prompt
     for field in ('"text"', '"kind"', '"priority"', '"evidence_ids"'):
         assert field in prompt
+
+
+# --- H. Technical fallback recorded at the text-path selection point --------
+
+
+def _assert_one_unsupported_record(records, analyst):
+    assert len(records) == 1
+    event = records[0]
+    assert event["component"] == analyst
+    assert event["operation"] == "extract_opening_claims"
+    assert event["from_target"] == "structured"
+    assert event["to_target"] == "text"
+    assert event["reason_category"] == "structured_unsupported"
+    assert event["guarantee_degraded"] is True
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_unsupported_records_one_switch_and_one_invocation(analyst):
+    """Explicitly unsupported structured output records one fallback and one call."""
+    refs = _built_brief()
+    calls = []
+    reply = (
+        '{"claims": [{"text": "Momentum", "kind": "fact", "priority": "high", '
+        f'"evidence_ids": ["{refs[0]["id"]}"]}}]}}'
+    )
+
+    class _Unsupported:
+        def with_structured_output(self, schema):
+            raise NotImplementedError("no native structured output")
+
+        def invoke(self, prompt):
+            calls.append(prompt)
+            return AIMessage(content=reply)
+
+    records = []
+    with fallback_recording_scope(records.append):
+        record = extract_opening_claims(
+            _Unsupported(), "prompt", refs, analyst=analyst
+        )
+
+    assert record["mode"] == "text"
+    assert len(record["accepted"]) == 1
+    assert len(calls) == 1
+    _assert_one_unsupported_record(records, analyst)
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_successful_structured_output_records_no_fallback(analyst):
+    """A successful native structured call selects no text path and records nothing."""
+    refs = _built_brief()
+    captured = []
+    llm = _fake_structured_llm(
+        _draft("Momentum", evidence_ids=[refs[0]["id"]]), captured
+    )
+
+    records = []
+    with fallback_recording_scope(records.append):
+        record = extract_opening_claims(llm, "prompt", refs, analyst=analyst)
+
+    assert record["mode"] == "structured"
+    assert [route for route, _ in captured] == ["structured"]
+    assert records == []
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_native_invocation_runtime_error_records_no_fallback(analyst):
+    """A runtime error on the native call propagates and records no switch."""
+    refs = _built_brief()
+    error = RuntimeError("boom")
+
+    class _Boom:
+        def with_structured_output(self, schema):
+            structured = MagicMock()
+            structured.invoke.side_effect = error
+            return structured
+
+        def invoke(self, prompt):  # must never be called
+            raise AssertionError("text route must not run after a runtime error")
+
+    records = []
+    with fallback_recording_scope(records.append), pytest.raises(RuntimeError) as caught:
+        extract_opening_claims(_Boom(), "prompt", refs, analyst=analyst)
+
+    assert caught.value is error
+    assert records == []
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_malformed_native_reply_is_rejection_without_extra_request(analyst):
+    """A malformed native reply is a content rejection; no extra request or switch."""
+    refs = _built_brief()
+    captured = []
+
+    class _Malformed:
+        def with_structured_output(self, schema):
+            structured = MagicMock()
+            structured.invoke.side_effect = lambda prompt: (
+                captured.append(("structured", prompt))
+                or {"claims": [{"text": "no kind", "priority": "high"}]}
+            )
+            return structured
+
+        def invoke(self, prompt):  # must never be called
+            captured.append(("text", prompt))
+            return AIMessage(content="never")
+
+    records = []
+    with fallback_recording_scope(records.append):
+        record = extract_opening_claims(_Malformed(), "prompt", refs, analyst=analyst)
+
+    assert record["mode"] == "structured"
+    assert record["accepted"] == []
+    assert record["rejected"][0]["reason"] == "malformed_structured_reply"
+    assert [route for route, _ in captured] == ["structured"]
+    assert records == []
