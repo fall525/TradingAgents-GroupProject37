@@ -138,13 +138,20 @@ def test_researcher_history_contains_visible_text_only(factory, role, enhanced):
     with run_config({"research_enabled": enhanced}):
         result = factory(model)(value)
     research = result["investment_debate_state"]
-    assert research["current_response"] == f"{role} Analyst: {VISIBLE}"
     assert "PRIVATE_" not in research["history"]
     assert model.calls == 1
     assert model.reply.content == blocks(VISIBLE)
     assert value == original
     if enhanced:
-        assert result["research_state"] == original["research_state"]
+        # The cross turn runs through the validated claim path. A plain block
+        # reply is not a claims envelope, so it is rejected and replaced by a
+        # neutral summary: no raw prose (and no private markers) enters history.
+        assert research["current_response"].startswith(f"{role} Analyst: ")
+        assert VISIBLE not in research["history"]
+        assert "PRIVATE_" not in research["current_response"]
+        assert result["research_state"] != original["research_state"]
+    else:
+        assert research["current_response"] == f"{role} Analyst: {VISIBLE}"
 
 
 def test_public_structured_fallback_returns_text_and_records_one_switch():

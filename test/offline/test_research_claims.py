@@ -639,20 +639,33 @@ def _compiled_two_round_claims(captured, refs):
 
 
 def test_one_opening_claim_record_per_researcher_over_two_rounds():
-    """Four turns -> exactly one claim record per researcher (opening only)."""
+    """Four turns (openings + one cross round) -> openings once, unique claim ids."""
     captured = []
     refs = _built_brief()
-    with run_config({"research_enabled": True}):
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 1}):
         result = _compiled_two_round_claims(captured, refs).invoke(_base_state())
 
     assert result["investment_debate_state"]["count"] == 4
-    records = result["research_state"]["claim_records"]
-    analysts = [record["analyst"] for record in records]
-    assert analysts.count("bull") == 1
-    assert analysts.count("bear") == 1
+    research_state = result["research_state"]
+    # Each researcher opens exactly once across the debate.
+    openings = [o["analyst"] for o in research_state["openings"]]
+    assert openings.count("bull") == 1
+    assert openings.count("bear") == 1
+    # Every turn records claims; turn-aware ids keep them unique across the debate.
+    def _all_ids(record):
+        return [
+            c["id"]
+            for bucket in ("accepted", "duplicates", "discussion", "unresolved")
+            for c in record.get(bucket, [])
+        ]
 
-    claim_ids = [c["id"] for record in records for c in record["accepted"]]
+    claim_ids = [i for record in research_state["claim_records"] for i in _all_ids(record)]
+    assert claim_ids, "each turn must produce at least one recorded claim"
     assert len(claim_ids) == len(set(claim_ids)), f"duplicate claim ids: {claim_ids}"
+    # Opening ids keep the original ``{analyst}-claim-NN`` shape; cross ids are
+    # round-prefixed (``{analyst}-r1-claim-NN``).
+    assert any(i.startswith("bull-claim-") for i in claim_ids)
+    assert any(i.startswith("bull-r1-claim-") for i in claim_ids)
 
 
 # --- G. Text-mode prompt carries explicit JSON instructions -----------------

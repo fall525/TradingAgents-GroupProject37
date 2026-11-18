@@ -31,6 +31,7 @@ import re
 from collections.abc import Mapping
 
 from tradingagents.agents.research_support.quality import evaluate_analyst_quality
+from tradingagents.dataflows.config import get_config
 
 CANONICAL_REPORTS = (
     ("market", "market_report"),
@@ -40,6 +41,33 @@ CANONICAL_REPORTS = (
 )
 
 RESEARCH_SCHEMA_VERSION = "1"
+
+# Enhanced research runs at least one complete Bull-and-Bear cross round after
+# both openings, up to this configured cap. A round counts only after both its
+# turns commit.
+DEFAULT_MAX_CROSS_ROUNDS = 2
+_MAX_CROSS_ROUNDS_KEY = "research_max_cross_rounds"
+
+
+def _coerce_positive_int(value, name: str) -> int:
+    """Coerce a config value to a positive int, raising ``ValueError`` otherwise."""
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a positive integer")
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
+    if not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def research_max_cross_rounds() -> int:
+    """Read and validate the cross-round cap from the run configuration.
+
+    Absent -> ``DEFAULT_MAX_CROSS_ROUNDS`` (2). A present-but-invalid value (bool,
+    float, non-numeric string, zero or negative) raises ``ValueError``.
+    """
+    raw = get_config().get(_MAX_CROSS_ROUNDS_KEY, DEFAULT_MAX_CROSS_ROUNDS)
+    return _coerce_positive_int(raw, _MAX_CROSS_ROUNDS_KEY)
 
 # One leading literal excerpt per report keeps the brief compact and stable.
 _EXCERPT_MIN_CHARS = 120
@@ -383,6 +411,42 @@ def build_research_state(state: Mapping, phase: str = "opening") -> dict:
         "shared_brief": {**brief, "rendered": render_shared_brief(brief)},
         "evidence_refs": evidence_refs,
         "openings": [],
+        "expected_actor": "bull",
+        "cross_rounds": 0,
+        "max_cross_rounds": research_max_cross_rounds(),
+    }
+
+
+def completed_cross_rounds(count: int) -> int:
+    """Complete cross rounds after the two openings, from the committed turn count.
+
+    Bull and Bear each open once (turns 1 and 2). Every further pair of committed
+    turns is one complete cross round; a lone cross turn does not count.
+    """
+    if not isinstance(count, int) or count < 2:
+        return 0
+    return (count - 2) // 2
+
+
+def next_expected_actor(count: int) -> str:
+    """The actor expected to speak next, given the committed turn count."""
+    return "bull" if isinstance(count, int) and count % 2 == 0 else "bear"
+
+
+def record_turn(
+    research_state: Mapping, analyst: str, count: int, max_cross_rounds: int
+) -> dict:
+    """Return a copy of ``research_state`` advanced past one committed turn.
+
+    Records the opening once (S2-D-1), then tracks the completed cross rounds,
+    the configured cap and the actor expected next. The input is never mutated.
+    """
+    updated = record_opening(research_state, analyst)
+    return {
+        **updated,
+        "expected_actor": next_expected_actor(count),
+        "cross_rounds": completed_cross_rounds(count),
+        "max_cross_rounds": max_cross_rounds,
     }
 
 

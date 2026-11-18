@@ -10,10 +10,12 @@ from tradingagents.agents.research_support.quality import (
     render_report_material,
 )
 from tradingagents.agents.research_support.research_state import (
+    completed_cross_rounds,
     has_opening,
-    record_opening,
+    record_turn,
     render_shared_brief,
     report_material_text,
+    research_max_cross_rounds,
     validate_research_state,
 )
 from tradingagents.dataflows.config import get_config
@@ -121,6 +123,12 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
 """ + get_language_instruction()
 
         is_opening = research_state is not None and not has_opening(research_state, "bear")
+        max_cross_rounds = None
+        cross_round = 0
+        if research_state is not None:
+            max_cross_rounds = research_state.get("max_cross_rounds") or research_max_cross_rounds()
+            if not is_opening:
+                cross_round = completed_cross_rounds(investment_debate_state["count"]) + 1
         if get_config().get("research_enabled", False):
             quality_block = render_quality_summary(state)
             if quality_block:
@@ -135,7 +143,7 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
             "news_report": state.get("news_report", ""),
             "fundamentals_report": state.get("fundamentals_report", ""),
         }
-        if get_config().get("research_enabled", False) and is_opening:
+        if get_config().get("research_enabled", False) and research_state is not None:
             claim_record, research_state = record_opening_turn(
                 llm,
                 prompt,
@@ -143,24 +151,28 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
                 reports,
                 state.get("analyst_quality"),
                 analyst="bear",
+                cross_round=cross_round,
             )
             argument_text = claim_record["argument"]
         else:
             argument_text = extract_visible_text(llm.invoke(prompt).content)
 
         argument = f"Bear Analyst: {argument_text}"
+        new_count = investment_debate_state["count"] + 1
 
         new_investment_debate_state = {
             "history": real_history + "\n" + argument,
             "bear_history": bear_history + "\n" + argument,
             "bull_history": investment_debate_state.get("bull_history", ""),
             "current_response": argument,
-            "count": investment_debate_state["count"] + 1,
+            "count": new_count,
         }
 
         result = {"investment_debate_state": new_investment_debate_state}
         if research_state is not None:
-            result["research_state"] = record_opening(research_state, "bear")
+            result["research_state"] = record_turn(
+                research_state, "bear", new_count, max_cross_rounds
+            )
         return result
 
     return bear_node
