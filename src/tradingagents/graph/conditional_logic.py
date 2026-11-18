@@ -29,13 +29,14 @@ class ConditionalLogic:
             completed = 0 if count < 2 else (count - 2) // 2
             if completed >= max_cross:
                 return "Research Manager"
+            # Below the cap, enhanced research always runs another turn: derive
+            # the speaker from the committed turn count when a legacy snapshot
+            # lacks ``expected_actor``. The legacy total-turn limit is confined to
+            # the legacy path below and must not end an enhanced debate early.
             expected = research_state.get("expected_actor")
-            if expected == "bull":
-                return "Bull Researcher"
-            if expected == "bear":
-                return "Bear Researcher"
-            # Fall through to the committed-speaker flip below when the snapshot
-            # carries no expected actor.
+            if expected not in ("bull", "bear"):
+                expected = self._next_expected_actor(count)
+            return "Bull Researcher" if expected == "bull" else "Bear Researcher"
 
         if (
             state["investment_debate_state"]["count"] >= 2 * self.max_debate_rounds
@@ -53,6 +54,15 @@ class ConditionalLogic:
         )
 
         return research_max_cross_rounds()
+
+    @staticmethod
+    def _next_expected_actor(count: int) -> str:
+        """The next speaker derived from the committed turn count."""
+        from tradingagents.agents.research_support.research_state import (
+            next_expected_actor,
+        )
+
+        return next_expected_actor(count)
 
     def should_continue_risk_analysis(self, state: AgentState) -> str:
         """Determine if risk analysis should continue."""

@@ -292,3 +292,91 @@ def test_runtime_failure_before_a_turn_commits_propagates():
             pytest.raises(RuntimeError, match="provider boom"):
         graph.compile().invoke(_base_state())
     assert sink == []
+
+
+# --- Legacy snapshots without expected_actor (compatible reuse) -------------
+
+
+def _legacy_snapshot_after_openings():
+    """A valid legacy snapshot with both openings committed and no expected_actor."""
+    from tradingagents.agents.research_support.research_state import (
+        build_research_state,
+        record_opening,
+    )
+
+    snapshot = build_research_state(_base_state())
+    snapshot = record_opening(snapshot, "bull")
+    snapshot = record_opening(snapshot, "bear")
+    # A pre-cross-round snapshot: it records the openings but predates the
+    # expected_actor/cross-round fields the router now consults.
+    for key in ("expected_actor", "cross_rounds", "max_cross_rounds"):
+        snapshot.pop(key, None)
+    return snapshot
+
+
+def _route_state(count, snapshot, current_response="Bear Analyst: earlier"):
+    return {
+        "research_state": snapshot,
+        "investment_debate_state": {
+            "history": "",
+            "bull_history": "",
+            "bear_history": "",
+            "current_response": current_response,
+            "count": count,
+        },
+    }
+
+
+@pytest.mark.unit
+def test_legacy_snapshot_after_openings_routes_to_bull_to_start_cross_round():
+    """count=2, no expected_actor: enhanced routing must start a cross round at Bull."""
+    logic = ConditionalLogic(max_debate_rounds=1, max_risk_discuss_rounds=1)
+    state = _route_state(2, _legacy_snapshot_after_openings())
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 1}):
+        assert logic.should_continue_debate(state) == "Bull Researcher"
+
+
+@pytest.mark.unit
+def test_legacy_snapshot_after_first_cross_round_routes_by_turn_count():
+    """count=4 (openings + one cross round), cap=2: next speaker is Bull again."""
+    logic = ConditionalLogic(max_debate_rounds=1, max_risk_discuss_rounds=1)
+    state = _route_state(4, _legacy_snapshot_after_openings())
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 2}):
+        assert logic.should_continue_debate(state) == "Bull Researcher"
+
+
+@pytest.mark.unit
+def test_legacy_snapshot_routes_bear_after_odd_turn_count():
+    """count=3 (mid first cross round), no expected_actor: next speaker is Bear."""
+    logic = ConditionalLogic(max_debate_rounds=1, max_risk_discuss_rounds=1)
+    state = _route_state(3, _legacy_snapshot_after_openings())
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 1}):
+        assert logic.should_continue_debate(state) == "Bear Researcher"
+
+
+@pytest.mark.unit
+def test_legacy_snapshot_at_cap_routes_to_manager():
+    """count=4, cap=1: the single cross round is complete, so route to Manager."""
+    logic = ConditionalLogic(max_debate_rounds=1, max_risk_discuss_rounds=1)
+    state = _route_state(4, _legacy_snapshot_after_openings())
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 1}):
+        assert logic.should_continue_debate(state) == "Research Manager"
+
+
+@pytest.mark.unit
+def test_legacy_total_turn_limit_does_not_end_enhanced_debate_early():
+    """Enhanced routing ignores the legacy 2*max_debate_rounds cutoff below the cap."""
+    logic = ConditionalLogic(max_debate_rounds=1, max_risk_discuss_rounds=1)
+    # count=2 already reaches the legacy limit (2*1), but enhanced must continue.
+    state = _route_state(2, _legacy_snapshot_after_openings())
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 2}):
+        assert logic.should_continue_debate(state) == "Bull Researcher"
+
+
+@pytest.mark.unit
+def test_legacy_total_turn_limit_still_applies_without_enhanced_research():
+    """research_enabled=False keeps the legacy cutoff and speaker flip."""
+    logic = ConditionalLogic(max_debate_rounds=1, max_risk_discuss_rounds=1)
+    state = _route_state(2, None, current_response="Bull Analyst: earlier")
+    with run_config({"research_enabled": False}):
+        assert logic.should_continue_debate(state) == "Research Manager"
