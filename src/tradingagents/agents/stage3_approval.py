@@ -24,7 +24,7 @@ from tradingagents.agents.stage3_portfolio import (
     read_stage3_result_handoff,
 )
 from tradingagents.dataflows.date_window import get_current_date
-from tradingagents.dataflows.symbols import normalize_symbol
+from tradingagents.dataflows.symbols import crypto_base, normalize_symbol
 from tradingagents.portfolio_review.approval import (
     AccountSnapshot,
     ApprovalLimits,
@@ -39,6 +39,27 @@ RATING_ACTIONS = {
     "Buy": "BUY", "Overweight": "BUY", "Hold": "HOLD",
     "Underweight": "SELL", "Sell": "SELL",
 }
+
+# Crypto quote assets and the fiat currencies recognized by the symbol resolver.
+_PAIR_QUOTES = {
+    "BTC", "DAI", "ETH", "USDC", "USDT",
+    "AUD", "BRL", "CAD", "CHF", "CNH", "CNY", "DKK", "EUR", "GBP", "HKD",
+    "INR", "JPY", "KRW", "MXN", "NOK", "NZD", "PLN", "RUB", "SEK", "SGD",
+    "THB", "TRY", "USD", "ZAR",
+}
+
+
+def _is_quoted_pair(symbol: str) -> bool:
+    for quote in _PAIR_QUOTES:
+        if symbol.endswith(quote):
+            base = symbol.removesuffix(quote)
+            if base.endswith(("-", "/", "_")):
+                return True
+            # An undelimited pair such as BTCGBP requires a known crypto base.
+            # The resolver recognizes those bases in their standard USD pair.
+            if base and crypto_base(f"{base}-USD") == base:
+                return True
+    return False
 
 
 def _completed_handoff(state, **configuration) -> Stage3PortfolioHandoff:
@@ -108,8 +129,7 @@ def _validate_inputs(handoff: Stage3PortfolioHandoff, snapshot: AccountSnapshot,
     if handoff["asset_type"] != "stock":
         raise ValueError("The current integer-share approval engine supports stock inputs only")
     symbol = normalize_symbol(handoff["company_of_interest"])
-    if (symbol.startswith("^") or "=" in symbol
-            or symbol.endswith(("-USD", "-USDT", "-EUR", "-BTC", "-ETH"))):
+    if not symbol or symbol.startswith("^") or "=" in symbol or _is_quoted_pair(symbol):
         raise ValueError("This instrument is not supported by the stock share engine")
     if normalize_symbol(snapshot.symbol) != symbol:
         raise ValueError("The account snapshot belongs to a different instrument")

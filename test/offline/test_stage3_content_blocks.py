@@ -192,3 +192,51 @@ def test_terminal_failure_still_propagates_unchanged_without_a_retry():
         guard.wrap_risk(FACTORIES["Aggressive"](model), "Aggressive")(state)
     assert caught.value is error
     assert model.calls == 1
+
+
+@pytest.mark.parametrize(("proposal", "action"), [
+    pytest.param("- **Action**: Buy\n- **Reasoning**: Valuation supports entry.",
+                 "Buy", id="prompt-bullet"),
+    pytest.param("* **Action:** Hold\n* **Reasoning**: Await more data.",
+                 "Hold", id="asterisk-bullet"),
+    pytest.param("+ FINAL TRANSACTION PROPOSAL: **SELL**", "Sell", id="plus-bullet-final"),
+    pytest.param("Action: Buy\n- FINAL TRANSACTION PROPOSAL: **BUY**",
+                 "Buy", id="matching-declarations"),
+    pytest.param("**Action**: Sell\n- **Reasoning**: The rejected alternative was Action: Buy.",
+                 "Sell", id="action-in-reasoning"),
+    pytest.param("Hold\nReasoning: Await the next report.", "Hold", id="bare-first-line"),
+])
+def test_trader_preserves_an_unambiguous_visible_action_declaration(proposal, action):
+    state = input_state()
+    model = OneReplyModel(proposal)
+
+    update = Stage3Guard(1).wrap_trader(create_trader(model))(state)
+
+    assert update["stage3_control"]["trader_action"] == action
+    assert update["trader_investment_plan"] == proposal
+    assert [message.content for message in update["messages"]] == [proposal]
+    assert model.calls == 1
+
+
+@pytest.mark.parametrize("proposal", [
+    pytest.param("- **Action**: Sell\nFINAL TRANSACTION PROPOSAL: **BUY**",
+                 id="bullet-action-conflicts-with-final"),
+    pytest.param("Action: Buy\n* **Action:** Sell", id="plain-action-conflicts-with-bullet"),
+    pytest.param("Hold\n+ FINAL TRANSACTION PROPOSAL: **SELL**",
+                 id="bare-action-conflicts-with-bullet-final"),
+    pytest.param("- **Action**: Overweight\nFINAL TRANSACTION PROPOSAL: **BUY**",
+                 id="invalid-bulleted-action"),
+    pytest.param("Action: Buy\n- **FINAL TRANSACTION PROPOSAL**:", id="blank-bulleted-final"),
+    pytest.param("- **Reasoning**: My preferred Action: Buy is still uncertain.",
+                 id="reasoning-without-declaration"),
+])
+def test_trader_rejects_invalid_or_conflicting_visible_action_declarations(proposal):
+    state = input_state()
+    before = deepcopy(state)
+    model = OneReplyModel(proposal)
+
+    with pytest.raises(Stage3ContractError, match="TRADER_ACTION_INVALID"):
+        Stage3Guard(1).wrap_trader(create_trader(model))(state)
+
+    assert state == before
+    assert model.calls == 1

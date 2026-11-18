@@ -84,3 +84,38 @@ The three content conflicts were Report.md, the central requirements registry an
 | S3-D-1 | REQ-INV-009 | REQ-INV-020 |
 
 All upstream IDs, the remaining Stage 3 aliases and every S3 module identifier are unchanged. The merged registry has 48 unique entries with resolved dependencies: 30 upstream entries and 18 Stage 3 entries. The account and concentration source fixes and both approved test files match their pre-merge backup hashes exactly. Incoming master changed documentation only. The original upstream usage records, the Stage 3 cleanup record and the repair records are all retained. Final local verification is recorded in the appended integration AI-use entry; remote PR conflict status cannot clear until a human commits and pushes the reviewed resolution.
+
+## Stage 3 repairs and project review, 18 November 2026
+
+The review used Stage 3 head `6dfbe74` and merged team revision `ac4d691`, which includes Stage 2 PR 26 and Stage 4 PR 22. The supervisor restricted production edits to Stage 3. Both earlier numerical regressions passed at the starting commit, including rejection of the 22-share approval against a snapshot permitting 14.
+
+| Approved Stage 3 repair | Reproduction and outcome |
+|---|---|
+| S3-F-1, Trader action parsing | A bulleted Sell followed by a final Buy reached READY with a Buy action. The guard now reads explicit action labels in list items and rejects conflicting or invalid declarations before committing the proposal. Matching declarations retain the original proposal text. |
+| S3-A-1, stock eligibility | A stock-labelled `SUI-USDC` candidate received 27 shares and wrote a simulated purchase. The Stage 3 bridge now blocks empty normalized symbols and pairs using supported quote codes before creating a review binding or calling the sizing engine. It also recognizes compact pairs with a known crypto base, including `BTCGBP`. `BRK-B` and `0700.HK` still pass. Instrument recognition here is syntactic. |
+
+### Open findings
+
+These observations were reproduced offline. The location identifies the component that owns the behavior.
+
+| Component | Observation |
+|---|---|
+| Stage 3 saved decision, `agents/stage3_portfolio.py` | On a completed run where the manager's Sell required review against the Trader's Buy, substituting both manager output fields from a different Buy result permitted 27 shares. The retained receipt covers the pre-manager handoff. Exact provenance of the saved manager judgment remains a caller responsibility under the current record format. |
+| Stage 3 saved-state writer, `graph/trading_graph.py` | Logging a supported legacy result writes an absent `analyst_quality` field as JSON null. The Stage 3 fingerprint distinguishes those states, so reloading the log raises `ANALYST_QUALITY_CHANGED`. |
+| Stage 3 quality adapter, `agents/stage3_quality.py` | A malformed informational finding with a missing or list-valued ID can leave a report eligible as the only evidence for a strict directional ballot. The Stage 1 finding schema rejects these inputs. |
+| Stage 1 historical sentiment, `guardrails/ledger.py` | Historical coverage-gap strings from Yahoo, StockTwits and Reddit are classified as successful fetches. A report with all three sources unavailable entered research as evidence. |
+| Stage 1 market checks and disabled mode, `guardrails/evidence.py`, `guardrails/context.py` | A reported high of 120 triggered a price-evidence error for a snapshot with high 120 and close 100. Separately, disabling guardrails still shortened a 3,000-character tool message before the model call. |
+| Stage 2 historical research, `agents/research_support/research_state.py` | A February 1 dividend cut entered the shared brief for a January 9 analysis. A bare ISO date was ignored. A parenthesized date at the end of a clause could be removed while leaving the event visible. |
+| Stage 2 fact checking, `agents/research_support/fact_check.py` | A report saying “RSI was not 58.5” was judged consistent with the affirmative claim. The decimal point broke the negation check. |
+| Stage 4 simulated ledger and legacy handoff, `portfolio_review/account.py`, `portfolio_review/handoff.py` | `DEMO` and `demo` recorded separate 27-share purchases from the same initial version. The legacy entry also approved 27 shares with no quality metadata. Both findings remain open on the restored Stage 4 source. |
+| Stage 4 cash reserve, `portfolio_review/approval.py` | At decimal precision 6, cash 99,999.99, price 100 and a 10% reserve allowed 900 shares. The exact cap is 899. |
+| Programmatic completion, `graph/trading_graph.py` | A whitespace-only manager response could be recorded in memory and clear the checkpoint. The CLI classified the same response as a failed run. |
+| Future review and backtesting, `portfolio_review/review.py`, `backtest.py` | A Sell before a price drop from 100 to 90 received a 0% hit rate because direction was applied twice. The backtest also omitted failures returned in `Settlement.failed`. |
+
+### Submission evidence
+
+The 24 approved Stage 3 regression cases produced 18 expected failures and six passing controls before implementation. After implementation, the full offline suite passed 2,707 tests on the working branch and 2,765 in the isolated integration with `ac4d691`. Each run had four Windows platform skips. Ruff, dependency consistency, exports and both requirement registries passed.
+
+The only merge conflict identified between `6dfbe74` and `ac4d691` was `docs/ai-use-log.yaml`. A temporary combined tree retained the log entries from both parents to test the integrated source. The published PR and the personal branch were left at their existing revisions during this review.
+
+Commit `6dfbe74` changed three earlier repair/session records from `c2ef4a3` to OpenCode/DeepSeek identifiers. The new Stage 3 records use the same required agent and model identifiers, and the fixed-identity AI-use checker passes.

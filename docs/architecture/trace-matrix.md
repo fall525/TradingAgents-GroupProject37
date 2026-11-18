@@ -88,3 +88,10 @@ These central identifiers index the implemented module requirements. The module 
 | REQ-INV-018 | S3-A-1 | `src/tradingagents/agents/stage3_approval.py`, `src/tradingagents/portfolio_review/approval.py`, `src/tradingagents/portfolio_review/account.py` | `test/offline/test_stage3_approval_bridge.py`, `test/offline/test_stage4_account_review_boundaries.py`, `test/offline/test_portfolio_approval_boundaries.py` | Completed judgment, matching numerical approval inputs, exact concentration share bounds and a matching accepted disposition when review is required. The 40 added regression cases were approved before implementation and pass locally; source-owner acceptance remains separate. |
 | REQ-INV-019 | S3-TEXT-1 | `src/tradingagents/agents/stage3_text.py` | `test/offline/test_stage3_content_blocks.py` | Visible-text extraction, nonblank replies and explicit-action validation before commitment |
 | REQ-FR-020 | S3-E2E-1 | `src/tradingagents/agents/stage3_approval.py` | `test/offline/test_stage3_full_pipeline.py` | Four analyst outputs, retained receipt, separate simulated approval and audit events across graph and CLI entry points |
+
+### Stage 3 regression coverage
+
+| Requirement | Test file | Observed behavior under test |
+|---|---|---|
+| REQ-FR-016 (S3-F-1) | `test/offline/test_stage3_content_blocks.py` | The free-text Trader preserves the proposed action in the prompt's Markdown list format. Conflicting, unsupported or empty explicit declarations stop the turn before commitment. |
+| REQ-INV-018 (S3-A-1) | `test/offline/test_stage3_approval_bridge.py` | An unsupported quoted pair or empty normalized symbol cannot receive a stock quantity or review binding. The graph leaves a pre-existing simulated ledger intact. Share-class and regional stock controls retain their approvals. |

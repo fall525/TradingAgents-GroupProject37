@@ -84,8 +84,10 @@ def parse_trader_action(text: str) -> str:
     if bare:
         actions.add(bare.group().title())
     for line in lines:
-        match = re.fullmatch(r"(?:Action|FINAL TRANSACTION PROPOSAL)\s*:\s*(.*)",
-                             line, re.IGNORECASE)
+        match = re.fullmatch(
+            r"(?:(?:[-*+•]|[0-9]{1,9}[.)])\s+)?(?:Action|FINAL TRANSACTION PROPOSAL)\s*:\s*(.*)",
+            line, re.IGNORECASE,
+        )
         if match:
             value = match.group(1).strip()
             if re.fullmatch(r"Buy|Hold|Sell", value, re.IGNORECASE) is None:

@@ -430,3 +430,58 @@ def test_final_risk_count_cannot_use_float_equality_with_saved_integer():
     risk["count"] = float(risk["count"])
     with pytest.raises(Stage3ContractError):
         approve_stage3_candidate(state, **options, **inputs())
+
+
+@pytest.mark.parametrize("symbol", ["SUI-USDC", "sUi-uSdC", "BTC-GBP", "btc-jpy", "BTC-CAD", "+++"])
+def test_stock_eligibility_blocks_unsupported_symbol_before_sizing(symbol):
+    """S3-A-1: a stock-labelled handoff still requires an eligible instrument."""
+    state, options = completed_state(symbol=symbol)
+    supplied = inputs(snapshot=snapshot(symbol=symbol))
+    outcome = approve_stage3_candidate(state, **options, **supplied)
+    assert outcome.approval.status is DecisionStatus.BLOCKED
+    assert outcome.approval.reference_quantity is None
+    assert outcome.approval.approved_quantity is None
+    assert outcome.approval.account_after is None
+    assert outcome.review_binding is None
+
+
+@pytest.mark.parametrize("symbol", ["SUI-USDC", "BTC-GBP", "+++"])
+def test_stock_eligibility_refuses_business_review_binding_for_unsupported_symbol(symbol):
+    """S3-A-1: a separate business review cannot authorize unsupported stock sizing."""
+    state, options = completed_state(symbol=symbol)
+    with pytest.raises(ValueError):
+        stage3_review_binding(state, **options, **inputs(snapshot=snapshot(symbol=symbol)))
+
+
+def test_stock_eligibility_blocks_graph_application_without_changing_the_ledger(tmp_path):
+    """S3-A-1: the public graph entry cannot add a crypto pair to the simulated stock ledger."""
+    from tradingagents.graph.trading_graph import TradingAgentsGraph
+    from tradingagents.portfolio_review import AccountStore
+
+    graph = object.__new__(TradingAgentsGraph)
+    graph.config = {"max_risk_discuss_rounds": 1, "stage3_voting_enabled": False}
+    path = tmp_path / "ledger.json"
+    previous_state, _ = completed_state(symbol="BRK-B")
+    previous = graph.approve_portfolio(previous_state, **inputs(snapshot=snapshot(symbol="BRK-B")),
+                                       account_store=AccountStore(path))
+    assert previous.account_apply is not None
+    before = path.read_bytes()
+
+    crypto_state, _ = completed_state(symbol="SUI-USDC")
+    supplied = inputs(snapshot=snapshot(symbol="SUI-USDC"))
+    outcome = graph.approve_portfolio(crypto_state, **supplied, account_store=AccountStore(path))
+    assert path.read_bytes() == before
+    assert outcome.approval.status is DecisionStatus.BLOCKED
+    assert outcome.approval.approved_quantity is None
+    assert outcome.account_apply is None
+
+
+@pytest.mark.parametrize("symbol,account_symbol", [("BRK-B", "brk-b"), ("0700.HK", "700.HK")])
+def test_stock_eligibility_preserves_share_classes_and_regional_aliases(symbol, account_symbol):
+    """S3-A-1: ordinary stock classes and regional tickers retain their existing approval path."""
+    state, options = completed_state(symbol=symbol)
+    supplied = inputs(snapshot=snapshot(symbol=account_symbol))
+    outcome = approve_stage3_candidate(state, **options, **supplied)
+    assert outcome.approval.status is DecisionStatus.APPROVED
+    assert outcome.approval.approved_quantity == 27
+    assert outcome.review_binding == stage3_review_binding(state, **options, **supplied)

@@ -1312,3 +1312,41 @@ entries:
       - "Ruff, export-surface and Stage 3 registry checks passed. Post-merge full offline regression: 2683 passed, 4 skipped, 21 warnings and 108 subtests passed in 33.73 seconds in the isolated Python 3.14.8 environment, with UTF-8 and TEMP/TMP outside the user profile."
     human_review: "Prepared locally in response to the user's repository and branch-conflict screenshot. This record does not claim final source-owner acceptance, permission to commit or push, or authorization to merge into master. The earlier numerical repair tests were explicitly approved before implementation."
     notes: "The entry uses the project's required agent and model identifiers and the shared fixed-identity checker passes. Existing usage entries are preserved. A filesystem backup and separate Git stash retain the original eight repair files. No commit, push, PR metadata change or remote merge was performed."
+
+  - id: AIU-2026-11-18-S3-TRADER-INSTRUMENT-TEST
+    date: "2026-11-18"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_01a1ea71dc987470ab7924589685b10f"
+    supervisor: "CUN Zhuohong"
+    task: "Add Stage 3 regressions for contradictory free-text Trader actions and unsupported instruments reaching simulated stock approval."
+    changed_paths:
+      - "test/offline/test_stage3_content_blocks.py"
+      - "test/offline/test_stage3_approval_bridge.py"
+      - "docs/architecture/trace-matrix.md"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Before the new cases, the branch passed 2683 offline tests with four platform skips. With 24 new tests and before production changes, the full suite reported 18 expected failures, 2689 passes, and four skips."
+      - "The unmodified Trader accepted conflicting Sell and Buy declarations. The unmodified bridge allowed SUI-USDC to write a 27-share purchase to a test ledger. All six positive or compatibility controls passed."
+    human_review: "The supervisor approved the Stage 3 plan and subsequently replied 'Approve 24 tests and both Stage 3 fixes' before production changes."
+    notes: "Earlier local edits to Stage 4 and its tests were restored to the starting commit after the supervisor restricted the repair to Stage 3. The latest merged Stage 2 and 4 revisions were used as references."
+
+  - id: AIU-2026-11-18-S3-TRADER-INSTRUMENT-FIX
+    date: "2026-11-18"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_01a1ea71dc987470ab7924589685b10f"
+    supervisor: "CUN Zhuohong"
+    task: "Repair Stage 3 action parsing and stock instrument eligibility. Record additional findings from the project review."
+    changed_paths:
+      - "src/tradingagents/agents/stage3_guard.py"
+      - "src/tradingagents/agents/stage3_approval.py"
+      - "docs/stage03/governance/review-memo.md"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Final isolated Python 3.14.8 offline run on the branch: 2707 passed, four Windows platform skips, 108 subtests passed in 36.12 seconds."
+      - "Final isolated integration with master ac4d691: 2765 passed, four Windows platform skips, 108 subtests passed in 36.53 seconds."
+      - "Additional offline checks covered numbered and unordered Trader declarations, BTCGBP, ETH-DAI, currency pairs with alternate separators, stock share classes and regional stocks."
+      - "Ruff, dependency consistency, export validation and the central and Stage 3 registries passed. The branch validators covered 48 central and 18 module requirements."
+    human_review: "The supervisor approved the 24 regression cases and the two Stage 3 repairs before production changes. Publication requires separate approval."
+    notes: "The Stage 2 and Stage 4 sources and tests match the starting checkout. The entry uses the project's required agent and model identifiers."
