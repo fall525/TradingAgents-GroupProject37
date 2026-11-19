@@ -670,6 +670,188 @@ def _pending_ids(research_state: Mapping) -> list[str]:
     return sorted(_all_assignable_ids(research_state) - _answered_ids(research_state))
 
 
+_RESEARCHERS = ("bull", "bear")
+
+
+def _researcher_claims(research_state: Mapping, buckets: Sequence[str]) -> list[Mapping]:
+    """A researcher's claims from ``buckets`` in record and bucket order.
+
+    Only ``bull`` and ``bear`` records contribute; each kept claim is a mapping
+    with a non-empty ``id``. Read-only, so the order is the stored order.
+    """
+    collected = []
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping) or record.get("analyst") not in _RESEARCHERS:
+            continue
+        for bucket in buckets:
+            for claim in record.get(bucket, []):
+                if isinstance(claim, Mapping) and claim.get("id"):
+                    collected.append(claim)
+    return collected
+
+
+def _manager_pending_high_ids(research_state: Mapping) -> list[str]:
+    """Pending high-priority researcher claim ids, in stable priority order.
+
+    Pending ids come from ``pending_claims`` (or, when absent, the computed
+    pending set). Only accepted/unresolved ``bull``/``bear`` claims whose
+    priority is ``high`` are kept, so non-researcher records and lower-priority
+    pending claims are excluded.
+    """
+    stored = research_state.get("pending_claims")
+    pending = (
+        set(stored) if isinstance(stored, (list, tuple))
+        else set(_pending_ids(research_state))
+    )
+    high = [
+        claim["id"]
+        for claim in _researcher_claims(research_state, ("accepted", "unresolved"))
+        if claim.get("priority") == "high" and claim["id"] in pending
+    ]
+    return list(dict.fromkeys(high))
+
+
+def _valid_evidence_ids(research_state: Mapping) -> list[str]:
+    """The brief's evidence ids, in stored order, deduplicated."""
+    ids = []
+    for ref in research_state.get("evidence_refs") or []:
+        if isinstance(ref, Mapping) and ref.get("id"):
+            ids.append(str(ref["id"]))
+    return list(dict.fromkeys(ids))
+
+
+def _manager_disposition_targets(research_state: Mapping) -> list[tuple[Mapping, str]]:
+    """Every disposition-eligible high claim with its status, in requirement order.
+
+    Mirrors ``manager_requirements.disposition_claim_ids``: the *accepted*
+    high-priority claims then the *unresolved* high-priority claims, in record and
+    bucket order for the bull and bear researchers. Read-only. Each item pairs the
+    claim with ``"accepted"`` or ``"unresolved"`` so the renderer can label an
+    unresolved claim as a disposition target only, never accepted evidence.
+    """
+    targets: list[tuple[Mapping, str]] = []
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping) or record.get("analyst") not in _RESEARCHERS:
+            continue
+        for status, bucket in (("accepted", "accepted"), ("unresolved", "unresolved")):
+            for claim in record.get(bucket, []):
+                if (
+                    isinstance(claim, Mapping)
+                    and claim.get("id")
+                    and claim.get("priority") == "high"
+                ):
+                    targets.append((claim, status))
+    return targets
+
+
+def _render_required_dispositions(research_state: Mapping) -> str:
+    """The deterministic required-disposition section, or "" when none apply.
+
+    Lists each target's id, priority, status (accepted / unresolved) and claim
+    text on its own line so the prompt contract names every required disposition
+    target, not only the pending ones.
+    """
+    lines = []
+    for claim, status in _manager_disposition_targets(research_state):
+        priority = claim.get("priority", "medium")
+        lines.append(
+            f"- {claim['id']} [{priority}] status={status}: {claim.get('text', '')}"
+        )
+    if not lines:
+        return ""
+    return (
+        "Required dispositions (give exactly one agree/oppose/unresolved "
+        "disposition with a nonblank reason for each; unresolved claims below "
+        "are disposition targets only, not accepted evidence):\n"
+        + "\n".join(lines)
+    )
+
+
+def _manager_response_rows(research_state: Mapping) -> list[str]:
+    """One ``round/analyst target -> stance`` line per recorded valid response.
+
+    A response is rendered only when its target is an assignable researcher
+    claim id (accepted/unresolved) and its stance is in ``{agree, oppose,
+    unresolved}``; malformed, unknown-target and stance-less entries are skipped.
+    Emitted in stored order, so output is deterministic.
+    """
+    known = _all_assignable_ids(research_state)
+    rows = []
+    for entry in research_state.get("assignment_responses") or []:
+        if not isinstance(entry, Mapping):
+            continue
+        round_index = entry.get("round")
+        analyst = entry.get("analyst")
+        for response in entry.get("responses", []):
+            if not isinstance(response, Mapping):
+                continue
+            target = response.get("target")
+            stance = response.get("stance")
+            if not isinstance(target, str) or not target:
+                continue
+            if target not in known or stance not in _RESPONSE_STANCES:
+                continue
+            rows.append(f"- round {round_index} {analyst}: {target} -> {stance}")
+    return rows
+
+
+def render_manager_evidence_block(research_state: Mapping, quality_block: str = "") -> str:
+    """Deterministic, read-only evidence block for the enhanced Manager prompt.
+
+    Built purely from ``research_state`` (and an optional pre-rendered
+    ``quality_block``) with no model call. Sections, each omitted when empty:
+
+    - accepted original claims (bull then bear) with their cited ``id`` ->
+      excerpt pairs;
+    - recorded agree/oppose/unresolved responses;
+    - required dispositions: every disposition-eligible high claim (id, priority,
+      status, text), including answered claims absent from ``pending_claims``;
+    - pending high-priority claim ids;
+    - the brief's valid evidence ids;
+    - the existing Stage 1 quality limitations, passed in verbatim.
+
+    Excludes rejected claims, duplicate claim bodies (the ``duplicates`` bucket),
+    malformed/unknown responses, and any raw model reply. Nothing in
+    ``research_state`` is mutated. Returns "" when no section applies.
+    """
+    if not isinstance(research_state, Mapping):
+        return ""
+    sections = []
+
+    accepted = [
+        _claim_line(claim, research_state)
+        for claim in _researcher_claims(research_state, ("accepted",))
+        if claim.get("text")
+    ]
+    if accepted:
+        sections.append("Accepted original claims:\n" + "\n".join(accepted))
+
+    rows = _manager_response_rows(research_state)
+    if rows:
+        sections.append("Recorded agree/oppose/unresolved responses:\n" + "\n".join(rows))
+
+    required = _render_required_dispositions(research_state)
+    if required:
+        sections.append(required)
+
+    pending_high = _manager_pending_high_ids(research_state)
+    if pending_high:
+        sections.append(
+            "Pending high-priority claim ids:\n- " + "\n- ".join(pending_high)
+        )
+
+    valid_ids = _valid_evidence_ids(research_state)
+    if valid_ids:
+        sections.append("Valid evidence ids:\n- " + "\n- ".join(valid_ids))
+
+    if quality_block:
+        sections.append(quality_block)
+
+    if not sections:
+        return ""
+    return "Manager evidence handoff\n\n" + "\n\n".join(sections)
+
+
 def assign_cross_round(research_state: Mapping, round_index: int) -> dict:
     """Freeze each side's assigned opposing claim ids for one cross round.
 
