@@ -117,6 +117,14 @@ def create_bull_researcher(llm):
                     quality_block=render_quality_summary(state),
                 )
 
+        # Opening / legacy prompt: history and current_response are inline before
+        # the closing instruction (pre-Step-5 order). Cross turns replace them
+        # with the deterministic cross block instead.
+        history_line = (
+            "" if cross_block
+            else f"Conversation history of the debate: {history}\n"
+                 f"Last bear argument: {current_response}\n"
+        )
         prompt = f"""You are a Bull Analyst advocating for investing in the {target_label}. Your task is to build a strong, evidence-based case emphasizing growth potential, competitive advantages, and positive market indicators. Leverage the provided research and data to address concerns and counter bearish arguments effectively.
 
 Key points to focus on:
@@ -132,21 +140,18 @@ Market research report: {market_research_report}
 Social media sentiment report: {sentiment_report}
 Latest world affairs news: {news_report}
 {fundamentals_label}: {fundamentals_report}
-Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position.
+{history_line}{"Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position."}
 """ + get_language_instruction()
 
         if cross_block:
             # Deterministic cross-round material replaces the full debate history.
             prompt = f"{prompt}\n\n{cross_block}"
-        else:
-            # Opening (enhanced) or legacy mode: keep the history/current lines.
-            prompt = f"{prompt}\nConversation history of the debate: {history}\nLast bear argument: {current_response}"
-            if get_config().get("research_enabled", False):
-                quality_block = render_quality_summary(state)
-                if quality_block:
-                    prompt = f"{prompt}\n\n{quality_block}"
-                if shared_brief:
-                    prompt = f"{prompt}\n\n{shared_brief}"
+        elif get_config().get("research_enabled", False):
+            quality_block = render_quality_summary(state)
+            if quality_block:
+                prompt = f"{prompt}\n\n{quality_block}"
+            if shared_brief:
+                prompt = f"{prompt}\n\n{shared_brief}"
 
         reports = {
             "market_report": state.get("market_report", ""),

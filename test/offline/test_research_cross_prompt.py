@@ -191,7 +191,7 @@ def test_cross_prompt_contains_assigned_items_and_summary_with_excerpts():
     # accepted claims are present, each with the source excerpt it cites.
     assert "Your accepted claims:" in prompt
     assert "Newly accepted opposing claims:" in prompt
-    assert "excerpt:" in prompt
+    assert "excerpt id=" in prompt
     assert REPORTS["market_report"][:60] in prompt
 
 

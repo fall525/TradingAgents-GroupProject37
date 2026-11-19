@@ -322,11 +322,12 @@ def render_shared_brief(brief: Mapping) -> str:
     return "\n".join(lines)
 
 
-def _evidence_excerpts(research_state: Mapping, evidence_ids) -> list[str]:
-    """The brief excerpts for a claim's cited evidence ids, in cited order.
+def _evidence_excerpts(research_state: Mapping, evidence_ids) -> list[tuple[str, str]]:
+    """The ``(id, excerpt)`` pairs for a claim's cited evidence ids, in cited order.
 
     Deterministic and model-free: ids are resolved against the shared brief's
-    ``evidence_refs``; an id absent from the brief contributes no excerpt.
+    ``evidence_refs``; an id absent from the brief contributes nothing. Each pair
+    keeps the cited id beside its excerpt so the linkage is explicit.
     """
     refs = research_state.get("evidence_refs") or []
     by_id = {
@@ -334,12 +335,12 @@ def _evidence_excerpts(research_state: Mapping, evidence_ids) -> list[str]:
         for ref in refs
         if isinstance(ref, Mapping) and ref.get("id")
     }
-    excerpts = []
+    pairs = []
     for cid in evidence_ids or []:
         excerpt = by_id.get(str(cid))
         if excerpt:
-            excerpts.append(excerpt)
-    return excerpts
+            pairs.append((str(cid), excerpt))
+    return pairs
 
 
 def _claims_index(research_state: Mapping) -> dict[str, Mapping]:
@@ -357,39 +358,39 @@ def _claims_index(research_state: Mapping) -> dict[str, Mapping]:
 
 
 def _claim_line(claim: Mapping, research_state: Mapping) -> str:
-    """One deterministic claim line with its cited excerpts appended."""
+    """One deterministic claim line with its cited ``id`` -> excerpt pairs."""
     parts = [f"- {claim.get('id')} [{claim.get('priority', 'medium')}]: {claim.get('text', '')}"]
-    excerpts = _evidence_excerpts(research_state, claim.get("evidence_ids"))
-    for excerpt in excerpts:
-        parts.append(f'    excerpt: "{excerpt}"')
+    for cid, excerpt in _evidence_excerpts(research_state, claim.get("evidence_ids")):
+        parts.append(f'    excerpt id={cid} -> "{excerpt}"')
     return "\n".join(parts)
 
 
 def summary_of_accepted_claims(research_state: Mapping, analyst: str) -> str:
-    """A deterministic summary of one researcher's own accepted claims.
+    """A deterministic summary of one researcher's own *accepted* claims only.
 
-    Lists the researcher's accepted and unresolved claims in discovery order with
-    each claim's cited excerpt. Built purely from ``claim_records`` and the shared
-    brief (no model call). Returns "" when the researcher has none.
+    Lists the researcher's accepted claims in discovery order with each claim's
+    cited ``id`` -> excerpt pairs. Unresolved claims stay in state/assignments but
+    are not labelled accepted here. Built purely from ``claim_records`` and the
+    shared brief (no model call). Returns "" when the researcher has none.
     """
     lines = []
     for record in research_state.get("claim_records", []):
         if not isinstance(record, Mapping) or record.get("analyst") != analyst:
             continue
-        for bucket in ("accepted", "unresolved"):
-            for claim in record.get(bucket, []):
-                if isinstance(claim, Mapping) and claim.get("id") and claim.get("text"):
-                    lines.append(_claim_line(claim, research_state))
+        for claim in record.get("accepted", []):
+            if isinstance(claim, Mapping) and claim.get("id") and claim.get("text"):
+                lines.append(_claim_line(claim, research_state))
     if not lines:
         return ""
     return "Your accepted claims:\n" + "\n".join(lines)
 
 
 def newly_accepted_opposing_claims(research_state: Mapping, analyst: str) -> str:
-    """The opponent's most recently accepted claims, with cited excerpts.
+    """The opponent's most recently *accepted* claims, with cited excerpts.
 
-    Uses the opponent's latest claim record so only *newly* accepted opposing
-    claims are shown. Deterministic and model-free. Returns "" when none.
+    Uses the opponent's latest claim record's ``accepted`` bucket only, so
+    newly accepted opposing claims are shown and unresolved ones are not
+    mislabelled accepted. Deterministic and model-free. Returns "" when none.
     """
     opponent = "bear" if analyst == "bull" else "bull"
     latest = None
@@ -399,10 +400,9 @@ def newly_accepted_opposing_claims(research_state: Mapping, analyst: str) -> str
     if latest is None:
         return ""
     lines = []
-    for bucket in ("accepted", "unresolved"):
-        for claim in latest.get(bucket, []):
-            if isinstance(claim, Mapping) and claim.get("id") and claim.get("text"):
-                lines.append(_claim_line(claim, research_state))
+    for claim in latest.get("accepted", []):
+        if isinstance(claim, Mapping) and claim.get("id") and claim.get("text"):
+            lines.append(_claim_line(claim, research_state))
     if not lines:
         return ""
     return "Newly accepted opposing claims:\n" + "\n".join(lines)
@@ -411,10 +411,10 @@ def newly_accepted_opposing_claims(research_state: Mapping, analyst: str) -> str
 def render_assignment_block(research_state: Mapping, round_index: int, analyst: str) -> str:
     """Render the frozen assigned-claim block for one side's cross-turn prompt.
 
-    Lists each assigned opposing claim id (with its text and cited excerpts) using
-    a stable ``target-id=<id>`` marker, and states the one-response-per-id
-    contract. Absent or empty assignments render an empty string so the opening
-    prompt is unchanged.
+    Lists each assigned opposing claim id (with its text and cited ``id`` ->
+    excerpt pairs) using a stable ``target-id=<id>`` marker, and states the
+    one-response-per-id contract. Absent or empty assignments render an empty
+    string so the opening prompt is unchanged.
     """
     assignments = research_state.get("assignments") or {}
     frozen = assignments.get(int(round_index)) or {}
@@ -433,8 +433,8 @@ def render_assignment_block(research_state: Mapping, round_index: int, analyst: 
             lines.append(f"- target-id={cid}: (unknown claim)")
             continue
         lines.append(f"- target-id={cid}: {claim.get('text', '')}")
-        for excerpt in _evidence_excerpts(research_state, claim.get("evidence_ids")):
-            lines.append(f'    excerpt: "{excerpt}"')
+        for ev_id, excerpt in _evidence_excerpts(research_state, claim.get("evidence_ids")):
+            lines.append(f'    excerpt id={ev_id} -> "{excerpt}"')
     return "\n".join(lines)
 
 
@@ -443,16 +443,15 @@ def render_cross_turn_prompt(
 ) -> str:
     """Compose a cross-turn prompt block deterministically from ``research_state``.
 
-    Sections (each omitted when empty), in order: the shared brief (with
-    excerpts), the researcher's own accepted-claims summary, the opponent's newly
-    accepted claims, the frozen response assignments, and the relevant quality
-    limits. No full debate history and no rejected reply text are included; both
-    remain in ``research_state`` for audit. Built with no model call.
+    Sections (each omitted when empty), in order: the researcher's own accepted
+    claims (with cited id -> excerpt pairs), the opponent's newly accepted claims,
+    the frozen response assignments, and the relevant quality limits. The whole
+    shared brief is deliberately NOT included: only excerpts linked by displayed
+    claims' ``evidence_ids`` appear. No full debate history and no rejected reply
+    text are included; both remain in ``research_state`` for audit. Built with no
+    model call.
     """
     sections = []
-    shared = research_state.get("shared_brief")
-    if isinstance(shared, Mapping):
-        sections.append(render_shared_brief(shared))
     for section in (
         summary_of_accepted_claims(research_state, analyst),
         newly_accepted_opposing_claims(research_state, analyst),
@@ -463,8 +462,8 @@ def render_cross_turn_prompt(
     if quality_block:
         sections.append(quality_block)
     sections.append(
-        "Cross-round guidance: rely only on the shared brief, your accepted "
-        "claims and the assigned opposing claims above. Provide one "
+        "Cross-round guidance: rely only on your accepted claims, the assigned "
+        "opposing claims and the excerpts above. Provide one "
         "agree/oppose/unresolved response per assigned target id."
     )
     return "\n\n".join(sections)
