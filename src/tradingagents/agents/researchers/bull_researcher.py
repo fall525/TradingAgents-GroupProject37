@@ -10,10 +10,13 @@ from tradingagents.agents.research_support.quality import (
     render_report_material,
 )
 from tradingagents.agents.research_support.research_state import (
+    assign_cross_round,
     build_research_state,
     completed_cross_rounds,
     has_opening,
+    record_assignment_response,
     record_turn,
+    render_assignment_block,
     render_shared_brief,
     report_material_text,
     research_max_cross_rounds,
@@ -133,10 +136,15 @@ Use this information to deliver a compelling bull argument, refute the bear's co
         is_opening = research_state is not None and not has_opening(research_state, "bull")
         max_cross_rounds = None
         cross_round = 0
+        assignment_block = ""
         if research_state is not None:
             max_cross_rounds = research_state.get("max_cross_rounds") or research_max_cross_rounds()
             if not is_opening:
                 cross_round = completed_cross_rounds(investment_debate_state["count"]) + 1
+                research_state = assign_cross_round(research_state, cross_round)
+                assignment_block = render_assignment_block(research_state, cross_round, "bull")
+        if assignment_block:
+            prompt = f"{prompt}\n\n{assignment_block}"
         if get_config().get("research_enabled", False):
             claim_record, research_state = record_opening_turn(
                 llm,
@@ -147,6 +155,10 @@ Use this information to deliver a compelling bull argument, refute the bear's co
                 analyst="bull",
                 cross_round=cross_round,
             )
+            if cross_round >= 1:
+                research_state = record_assignment_response(
+                    research_state, cross_round, "bull", claim_record["original_reply"]
+                )
             argument_text = claim_record["argument"]
         else:
             argument_text = extract_visible_text(llm.invoke(prompt).content)

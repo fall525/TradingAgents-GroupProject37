@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from tradingagents.agents.research_support.quality import evaluate_analyst_quality
 from tradingagents.dataflows.config import get_config
@@ -68,6 +68,22 @@ def research_max_cross_rounds() -> int:
     """
     raw = get_config().get(_MAX_CROSS_ROUNDS_KEY, DEFAULT_MAX_CROSS_ROUNDS)
     return _coerce_positive_int(raw, _MAX_CROSS_ROUNDS_KEY)
+
+
+# Each cross round assigns at most this many opposing claims to each side. The
+# overflow and claims introduced later stay pending for a subsequent round.
+DEFAULT_MAX_ASSIGNED_CLAIMS_PER_ROUND = 3
+_MAX_ASSIGNED_KEY = "research_max_assigned_claims_per_round"
+
+
+def research_max_assigned_claims_per_round() -> int:
+    """Read and validate the per-round assignment budget from run configuration.
+
+    Absent -> ``DEFAULT_MAX_ASSIGNED_CLAIMS_PER_ROUND`` (3). A present-but-invalid
+    value raises ``ValueError`` (same rule as the cross-round cap).
+    """
+    raw = get_config().get(_MAX_ASSIGNED_KEY, DEFAULT_MAX_ASSIGNED_CLAIMS_PER_ROUND)
+    return _coerce_positive_int(raw, _MAX_ASSIGNED_KEY)
 
 # One leading literal excerpt per report keeps the brief compact and stable.
 _EXCERPT_MIN_CHARS = 120
@@ -306,6 +322,37 @@ def render_shared_brief(brief: Mapping) -> str:
     return "\n".join(lines)
 
 
+def render_assignment_block(research_state: Mapping, round_index: int, analyst: str) -> str:
+    """Render the frozen assigned-claim block for one side's cross-turn prompt.
+
+    Lists each assigned opposing claim id (with its text) using a stable
+    ``target-id=<id>`` marker, and states the one-response-per-id contract. Absent
+    or empty assignments render an empty string so the opening prompt is
+    unchanged.
+    """
+    assignments = research_state.get("assignments") or {}
+    frozen = assignments.get(int(round_index)) or {}
+    assigned = list(frozen.get(analyst, [])) if isinstance(frozen, Mapping) else []
+    if not assigned:
+        return ""
+    texts = {}
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping):
+            continue
+        for bucket in ("accepted", "unresolved"):
+            for claim in record.get(bucket, []):
+                if isinstance(claim, Mapping) and claim.get("id") in assigned:
+                    texts[claim["id"]] = claim.get("text", "")
+    lines = [
+        "Assigned opposing claims",
+        "Respond to each assigned claim id below with exactly one stance: "
+        "agree, oppose, or unresolved.",
+    ]
+    for cid in assigned:
+        lines.append(f"- target-id={cid}: {texts.get(cid, '')}")
+    return "\n".join(lines)
+
+
 def _stored_refs(research_state: Mapping) -> list:
     """The stored evidence references, requiring the two copies to agree.
 
@@ -414,6 +461,9 @@ def build_research_state(state: Mapping, phase: str = "opening") -> dict:
         "expected_actor": "bull",
         "cross_rounds": 0,
         "max_cross_rounds": research_max_cross_rounds(),
+        "assignments": {},
+        "assignment_responses": [],
+        "pending_claims": [],
     }
 
 
@@ -448,6 +498,188 @@ def record_turn(
         "cross_rounds": completed_cross_rounds(count),
         "max_cross_rounds": max_cross_rounds,
     }
+
+
+_PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
+_RESPONSE_STANCES = frozenset({"agree", "oppose", "unresolved"})
+
+
+def _opposing_claim_ids(research_state: Mapping, side: str) -> list[str]:
+    """The opponent's assignable claim ids, in stable priority then discovery order.
+
+    ``side`` is the analyst being assigned; the opponent is the other researcher.
+    Only ``accepted`` and ``unresolved`` claim entries are assignable. Ordering is
+    priority (high -> medium -> low) then the order the claims were discovered.
+    """
+    opponent = "bear" if side == "bull" else "bull"
+    ordered = []
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping) or record.get("analyst") != opponent:
+            continue
+        for bucket in ("accepted", "unresolved"):
+            for claim in record.get(bucket, []):
+                if isinstance(claim, Mapping) and claim.get("id"):
+                    ordered.append(claim)
+    indexed = list(enumerate(ordered))
+    indexed.sort(key=lambda pair: (_PRIORITY_ORDER.get(pair[1].get("priority"), 99), pair[0]))
+    return [claim["id"] for _index, claim in indexed]
+
+
+def _answered_ids(research_state: Mapping) -> set[str]:
+    """Claim ids that have received a valid agree/oppose/unresolved response."""
+    answered = set()
+    for entry in research_state.get("assignment_responses") or []:
+        if isinstance(entry, Mapping):
+            for response in entry.get("responses", []):
+                if isinstance(response, Mapping) and response.get("target"):
+                    answered.add(response["target"])
+    return answered
+
+
+def _all_assignable_ids(research_state: Mapping) -> set[str]:
+    """Every accepted/unresolved claim id eligible for assignment (both sides)."""
+    ids = set()
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping):
+            continue
+        for bucket in ("accepted", "unresolved"):
+            for claim in record.get(bucket, []):
+                if isinstance(claim, Mapping) and claim.get("id"):
+                    ids.add(claim["id"])
+    return ids
+
+
+def _pending_ids(research_state: Mapping) -> list[str]:
+    """Assignable claim ids not yet answered, sorted for deterministic output."""
+    return sorted(_all_assignable_ids(research_state) - _answered_ids(research_state))
+
+
+def assign_cross_round(research_state: Mapping, round_index: int) -> dict:
+    """Freeze each side's assigned opposing claim ids for one cross round.
+
+    Each side is assigned the opponent's not-yet-answered accepted/unresolved
+    claims, ordered by stable priority then discovery order and capped by the
+    configured per-round budget. Assigned but unanswered claims, overflow and
+    claims introduced later stay in ``pending_claims`` for a subsequent round.
+    Re-freezing the same round is idempotent (its frozen list is reused). The
+    input is never mutated.
+    """
+    budget = research_max_assigned_claims_per_round()
+    assignments = {int(k): v for k, v in (research_state.get("assignments") or {}).items()}
+    key = int(round_index)
+    if key in assignments and isinstance(assignments[key], Mapping):
+        return research_state
+
+    answered = _answered_ids(research_state)
+    frozen = {}
+    for side in ("bull", "bear"):
+        candidates = [cid for cid in _opposing_claim_ids(research_state, side)
+                      if cid not in answered]
+        frozen[side] = candidates[:budget]
+    assignments[key] = frozen
+    return {**research_state, "assignments": assignments,
+            "pending_claims": _pending_ids({**research_state, "assignments": assignments})}
+
+
+def parse_claim_responses(raw, assigned_ids: Sequence[str]) -> dict:
+    """Parse one agree/oppose/unresolved response per assigned id.
+
+    ``raw`` is the structured/text reply object (a mapping with a ``responses``
+    list, or a JSON string). Each assigned id must receive exactly one response
+    with a stance in ``{agree, oppose, unresolved}``. Returns:
+
+    - ``responses``: the first valid response per assigned id, in assignment order;
+    - ``missing``: assigned ids with no valid response;
+    - ``duplicate``: assigned ids answered more than once (first kept);
+    - ``invalid``: assigned ids answered with an unknown stance;
+    - ``unknown``: responded targets that were not assigned this round.
+
+    The stance is kept separate from any fact-check verdict.
+    """
+    assigned = [str(i) for i in assigned_ids]
+    responses_in = _coerce_response_list(raw)
+    seen: dict[str, dict] = {}
+    duplicate: list[str] = []
+    invalid: list[str] = []
+    unknown: list[str] = []
+    assigned_set = set(assigned)
+    for item in responses_in:
+        target = item.get("target") if isinstance(item, Mapping) else None
+        stance = item.get("stance") if isinstance(item, Mapping) else None
+        if not isinstance(target, str) or not target:
+            continue
+        if target not in assigned_set:
+            unknown.append(target)
+            continue
+        if stance not in _RESPONSE_STANCES:
+            invalid.append(target)
+            continue
+        if target in seen:
+            duplicate.append(target)
+            continue
+        seen[target] = {"target": target, "stance": stance}
+    responses = [seen[t] for t in assigned if t in seen]
+    missing = [t for t in assigned if t not in seen]
+    # Preserve first-seen order and uniqueness for the diagnostic lists.
+    return {
+        "responses": responses,
+        "missing": missing,
+        "duplicate": list(dict.fromkeys(duplicate)),
+        "invalid": list(dict.fromkeys(invalid)),
+        "unknown": list(dict.fromkeys(unknown)),
+    }
+
+
+def _coerce_response_list(raw) -> list:
+    """The raw ``responses`` list from a mapping, JSON string, or list."""
+    import json
+
+    if isinstance(raw, Mapping):
+        responses = raw.get("responses")
+        return list(responses) if isinstance(responses, (list, tuple)) else []
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            return []
+        if isinstance(parsed, Mapping) and isinstance(parsed.get("responses"), (list, tuple)):
+            return list(parsed["responses"])
+        return []
+    if isinstance(raw, (list, tuple)):
+        return list(raw)
+    return []
+
+
+def record_assignment_response(
+    research_state: Mapping, round_index: int, analyst: str, raw
+) -> dict:
+    """Record one side's responses to its frozen assignment for a round.
+
+    The assigned ids are those frozen for ``analyst`` at ``round_index``. Responses
+    are stored in ``assignment_responses`` with their stance only (never a
+    fact-check verdict). Assigned ids that were answered leave ``pending_claims``;
+    unanswered assigned ids stay pending. The input is never mutated.
+    """
+    key = int(round_index)
+    assignments = research_state.get("assignments") or {}
+    frozen = assignments.get(key) or {}
+    assigned = list(frozen.get(analyst, [])) if isinstance(frozen, Mapping) else []
+    parsed = parse_claim_responses(raw, assigned)
+    entry = {
+        "round": key,
+        "analyst": analyst,
+        "assigned": assigned,
+        "responses": parsed["responses"],
+        "missing": parsed["missing"],
+        "duplicate": parsed["duplicate"],
+        "invalid": parsed["invalid"],
+        "unknown": parsed["unknown"],
+    }
+    responses = list(research_state.get("assignment_responses") or [])
+    responses.append(entry)
+    updated = {**research_state, "assignment_responses": responses}
+    updated["pending_claims"] = _pending_ids(updated)
+    return updated
 
 
 def record_opening(research_state: Mapping, analyst: str, phase: str = "opening") -> dict:
