@@ -96,21 +96,6 @@ class TraderAction(StrEnum):
 # ---------------------------------------------------------------------------
 
 
-class ManagerDisposition(BaseModel):
-    """The Research Manager's per-claim stance on an eligible high-priority claim.
-
-    ``claim_id`` names an accepted claim id from the research brief; the
-    ``disposition`` is the Manager's own judgement (agree / oppose / unresolved)
-    and ``reason`` is the justification, which must be nonblank.
-    """
-
-    claim_id: str = Field(description="An accepted research claim id, e.g. bull-claim-00.")
-    disposition: Literal["agree", "oppose", "unresolved"] = Field(
-        description="The Manager's stance on this claim: agree, oppose or unresolved."
-    )
-    reason: str = Field(description="A short, nonblank justification for the stance.")
-
-
 class ResearchPlan(BaseModel):
     """Structured investment plan produced by the Research Manager.
 
@@ -118,12 +103,6 @@ class ResearchPlan(BaseModel):
     the rationale captures which side of the bull/bear debate carried the
     argument, and the strategic actions translate that into concrete
     instructions the trader can execute against.
-
-    ``evidence_references`` and ``dispositions`` are the Stage 2 evidence
-    handoff fields. They are optional (default empty) so a legacy plan without
-    any research brief still validates; the enhanced path requires them only
-    when the brief provides eligible claims. They are not rendered into the
-    public ``investment_plan`` text.
     """
 
     recommendation: PortfolioRating = Field(
@@ -148,20 +127,6 @@ class ResearchPlan(BaseModel):
             "including sizing guidance relative to a standard allocation. The "
             "research team does not see the caller's holdings; the trader and "
             "portfolio manager apply the actual position."
-        ),
-    )
-    evidence_references: list[str] = Field(
-        default_factory=list,
-        description=(
-            "The accepted claim ids and shared-brief evidence ids this plan "
-            "relies on. Each entry must be an id present in the research brief."
-        ),
-    )
-    dispositions: list[ManagerDisposition] = Field(
-        default_factory=list,
-        description=(
-            "Exactly one disposition with a nonblank reason for every eligible "
-            "high-priority claim named in the research evidence handoff."
         ),
     )
 

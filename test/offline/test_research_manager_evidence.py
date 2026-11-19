@@ -24,11 +24,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from tradingagents.agents.managers.research_manager import create_research_manager
+from tradingagents.agents.research_support.manager_plan import EnhancedResearchPlan
 from tradingagents.agents.research_support.research_state import (
     build_evidence_refs,
     render_manager_evidence_block,
 )
-from tradingagents.agents.schemas import PortfolioRating, ResearchPlan
+from tradingagents.agents.schemas import PortfolioRating
 from tradingagents.dataflows.config import run_config
 from tradingagents.guardrails import render_quality_summary
 
@@ -297,7 +298,7 @@ def test_empty_state_renders_empty_block():
 def _plan():
     # Carries valid dispositions/references so the enhanced-path validation
     # (Stage 2 disposition step) accepts it; this file tests prompt injection.
-    return ResearchPlan(
+    return EnhancedResearchPlan(
         recommendation=PortfolioRating.OVERWEIGHT,
         rationale="Bull evidence is stronger on balance.",
         strategic_actions="Scale in over two weeks; reassess on capex news.",

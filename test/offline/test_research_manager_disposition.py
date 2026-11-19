@@ -1,18 +1,23 @@
-"""Stage 2 Manager evidence-reference and disposition validation.
+"""Stage 2 Manager evidence-reference and disposition validation (Commit 3 fix).
 
-The enhanced Research Manager result must:
+Covers the five corrected behaviours:
 
-- reference only known accepted claim ids and valid evidence ids;
-- give exactly one disposition with a nonblank reason for every eligible
-  high-priority claim;
-- reject missing, duplicate, unknown or contradictory dispositions;
-- refuse a directional recommendation whose cited evidence is supporting-only
-  partial data.
+1. The public ``ResearchPlan`` schema is unchanged; the enhanced path uses an
+   internal ``EnhancedResearchPlan`` converted back to ``ResearchPlan`` for the
+   public three-section ``investment_plan``.
+2. Both the native structured route and the two text fallbacks
+   (structured-unsupported and schema-parse-to-text) carry and validate evidence
+   references and dispositions within the two-call budget.
+3. Accepted claim ids are separate from disposition-eligible ids: unresolved
+   high-priority claims require a disposition but cannot be cited as evidence.
+4. The Manager may independently agree / oppose / leave unresolved regardless of
+   the prior researcher response; duplicate or conflicting entries are rejected.
+5. A directional recommendation must cite at least one eligible
+   non-supporting-only source; a Hold may cite none.
 
-Validation failures use the existing single content-repair attempt and the
-programmatic Hold after the second content failure. Runtime failures propagate
-unchanged and never become Hold or free text. Action-direction mapping,
-persistence, convergence and audit events are out of scope.
+Runtime failures propagate, fallback accounting and programmatic Hold are
+preserved, and the disabled path is unchanged. Action-direction mapping is out of
+scope.
 """
 
 from __future__ import annotations
@@ -27,21 +32,23 @@ from test_research_manager_evidence import (
     _research_state,
 )
 
-from tradingagents.agents.managers.research_manager import (
-    ResearchPlanValidationError,
-    create_research_manager,
+from tradingagents.agents.managers.research_manager import create_research_manager
+from tradingagents.agents.research_support.manager_plan import (
+    EnhancedResearchPlan,
+    ManagerDisposition,
+    to_research_plan,
 )
 from tradingagents.agents.research_support.manager_validation import (
-    ManagerDisposition,
     manager_requirements,
     validate_manager_plan,
 )
 from tradingagents.agents.schemas import PortfolioRating, ResearchPlan
 from tradingagents.dataflows.config import run_config
+from tradingagents.reliability import ErrorCategory
 
 
-def _plan(recommendation=PortfolioRating.OVERWEIGHT, **kwargs):
-    return ResearchPlan(
+def _enhanced(recommendation=PortfolioRating.OVERWEIGHT, **kwargs):
+    return EnhancedResearchPlan(
         recommendation=recommendation,
         rationale="Rationale text.",
         strategic_actions="Actions text.",
@@ -54,98 +61,150 @@ def _disposition(claim_id, disposition, reason="because"):
 
 
 def _requirements_state():
-    """A research_state with two eligible high-priority claims and one low.
+    """State with accepted high claims, an unresolved high claim, and a partial.
 
-    bull-claim-00 accepted high (market), bear-claim-00 accepted high (sentiment),
-    bull-claim-01 unresolved medium (excluded from eligible high), and a
-    supporting-only evidence id from the sentiment (partial) report.
+    bull-claim-00 accepted high (market, clean), bear-claim-00 accepted high
+    (sentiment, supporting-only), bull-claim-01 unresolved high (sentiment). The
+    unresolved claim requires a disposition but must not be citeable evidence.
     """
     state = _research_state()
     state["analyst_quality"] = _partial_quality()
     state.update(REPORTS)
-    # Make the unresolved bull claim medium so it is not an eligible high claim.
-    for record in state["claim_records"]:
-        for claim in record.get("unresolved", []):
-            claim["priority"] = "medium"
-    # Mark the sentiment ref supporting-only (partial report) and keep market clean.
     for ref in state["evidence_refs"]:
         if ref["report"] == "sentiment_report":
             ref["supporting"] = True
     return state
 
 
-# --- Reference validation --------------------------------------------------
+def _market_id(state):
+    return next(r["id"] for r in state["evidence_refs"] if r["report"] == "market_report")
+
+
+def _sentiment_id(state):
+    return next(
+        r["id"] for r in state["evidence_refs"] if r["report"] == "sentiment_report"
+    )
+
+
+def _good_dispositions():
+    return [
+        _disposition("bull-claim-00", "agree"),
+        _disposition("bear-claim-00", "oppose"),
+        _disposition("bull-claim-01", "unresolved"),
+    ]
+
+
+# --- 1. Public schema unchanged + conversion -------------------------------
 
 
 @pytest.mark.unit
-def test_references_to_known_claims_and_evidence_pass():
+def test_public_research_plan_schema_is_three_fields_only():
+    """The public ResearchPlan has exactly the original three fields."""
+    assert set(ResearchPlan.model_fields) == {
+        "recommendation", "rationale", "strategic_actions"
+    }
+
+
+@pytest.mark.unit
+def test_enhanced_plan_converts_to_public_research_plan():
+    enhanced = _enhanced(
+        evidence_references=["x"], dispositions=[_disposition("bull-claim-00", "agree")]
+    )
+    public = to_research_plan(enhanced)
+    assert isinstance(public, ResearchPlan)
+    assert public.recommendation == enhanced.recommendation
+    assert public.rationale == enhanced.rationale
+    assert public.strategic_actions == enhanced.strategic_actions
+    assert not hasattr(public, "dispositions")
+
+
+# --- 3. Accepted vs disposition-eligible ids ------------------------------
+
+
+@pytest.mark.unit
+def test_unresolved_claim_requires_disposition_but_cannot_be_cited():
     state = _requirements_state()
     req = manager_requirements(state)
-    evidence_id = state["evidence_refs"][0]["id"]
-    plan = _plan(
-        evidence_references=[evidence_id, "bull-claim-00"],
+    # bull-claim-01 is unresolved (disposition-eligible, not accepted).
+    assert "bull-claim-01" in req.disposition_claim_ids
+    assert "bull-claim-01" not in req.accepted_claim_ids
+    # Citing the unresolved claim as evidence is rejected even with full dispositions.
+    plan = _enhanced(
+        recommendation=PortfolioRating.HOLD,
+        evidence_references=["bull-claim-01"],
+        dispositions=_good_dispositions(),
+    )
+    problems = validate_manager_plan(plan, req)
+    assert any("bull-claim-01" in p for p in problems)
+
+
+@pytest.mark.unit
+def test_missing_unresolved_disposition_is_rejected():
+    state = _requirements_state()
+    req = manager_requirements(state)
+    plan = _enhanced(
+        evidence_references=[_market_id(state)],
         dispositions=[
             _disposition("bull-claim-00", "agree"),
             _disposition("bear-claim-00", "oppose"),
+        ],
+    )
+    problems = validate_manager_plan(plan, req)
+    assert any("bull-claim-01" in p for p in problems)
+
+
+# --- 4. Independent stance; duplicate/conflicting rejected ----------------
+
+
+@pytest.mark.unit
+def test_manager_may_disagree_with_recorded_response():
+    state = _requirements_state()
+    # Recorded: bull disagreed (oppose) with bear-claim-00.
+    state["assignment_responses"] = [
+        {
+            "round": 1, "analyst": "bull", "assigned": ["bear-claim-00"],
+            "responses": [{"target": "bear-claim-00", "stance": "oppose"}],
+            "missing": [], "duplicate": [], "invalid": [], "unknown": [],
+        }
+    ]
+    req = manager_requirements(state)
+    # The Manager independently agrees with bear-claim-00; this must be allowed.
+    plan = _enhanced(
+        evidence_references=[_market_id(state)],
+        dispositions=[
+            _disposition("bull-claim-00", "agree"),
+            _disposition("bear-claim-00", "agree"),
+            _disposition("bull-claim-01", "unresolved"),
         ],
     )
     assert validate_manager_plan(plan, req) == []
 
 
 @pytest.mark.unit
-def test_unknown_reference_is_rejected():
+def test_duplicate_or_conflicting_disposition_is_rejected():
     state = _requirements_state()
     req = manager_requirements(state)
-    plan = _plan(
-        evidence_references=["ghost_claim_zzz"],
+    plan = _enhanced(
+        evidence_references=[_market_id(state)],
         dispositions=[
             _disposition("bull-claim-00", "agree"),
+            _disposition("bull-claim-00", "oppose"),  # conflicting repeat
             _disposition("bear-claim-00", "oppose"),
+            _disposition("bull-claim-01", "unresolved"),
         ],
     )
     problems = validate_manager_plan(plan, req)
-    assert problems
-
-
-# --- Disposition completeness and uniqueness ------------------------------
-
-
-@pytest.mark.unit
-def test_missing_disposition_for_eligible_high_claim_is_rejected():
-    state = _requirements_state()
-    req = manager_requirements(state)
-    plan = _plan(
-        dispositions=[_disposition("bull-claim-00", "agree")],
-    )
-    problems = validate_manager_plan(plan, req)
-    assert any("bear-claim-00" in p for p in problems)
-
-
-@pytest.mark.unit
-def test_duplicate_disposition_is_rejected():
-    state = _requirements_state()
-    req = manager_requirements(state)
-    plan = _plan(
-        dispositions=[
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bear-claim-00", "oppose"),
-        ],
-    )
-    problems = validate_manager_plan(plan, req)
-    assert problems
+    assert any("bull-claim-00" in p for p in problems)
 
 
 @pytest.mark.unit
 def test_unknown_disposition_claim_is_rejected():
     state = _requirements_state()
     req = manager_requirements(state)
-    plan = _plan(
-        dispositions=[
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bear-claim-00", "oppose"),
-            _disposition("bear-claim-77", "unresolved"),
-        ],
+    plan = _enhanced(
+        evidence_references=[_market_id(state)],
+        dispositions=_good_dispositions()
+        + [_disposition("bear-claim-77", "unresolved")],
     )
     problems = validate_manager_plan(plan, req)
     assert any("bear-claim-77" in p for p in problems)
@@ -155,105 +214,79 @@ def test_unknown_disposition_claim_is_rejected():
 def test_blank_reason_is_rejected():
     state = _requirements_state()
     req = manager_requirements(state)
-    plan = _plan(
+    plan = _enhanced(
+        evidence_references=[_market_id(state)],
         dispositions=[
             _disposition("bull-claim-00", "agree", reason="   "),
             _disposition("bear-claim-00", "oppose"),
+            _disposition("bull-claim-01", "unresolved"),
         ],
     )
-    problems = validate_manager_plan(plan, req)
-    assert problems
+    assert validate_manager_plan(plan, req)
+
+
+# --- 5. Directional source rule -------------------------------------------
 
 
 @pytest.mark.unit
-def test_contradictory_disposition_against_recorded_response_is_rejected():
-    state = _requirements_state()
-    # A recorded oppose for bear-claim-00; agreeing now contradicts it.
-    state["assignment_responses"] = [
-        {
-            "round": 1, "analyst": "bull", "assigned": ["bear-claim-00"],
-            "responses": [{"target": "bear-claim-00", "stance": "oppose"}],
-            "missing": [], "duplicate": [], "invalid": [], "unknown": [],
-        }
-    ]
-    req = manager_requirements(state)
-    plan = _plan(
-        dispositions=[
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bear-claim-00", "agree"),
-        ],
-    )
-    problems = validate_manager_plan(plan, req)
-    assert any("bear-claim-00" in p for p in problems)
-
-
-# --- Supporting-only partial directional rule -----------------------------
-
-
-@pytest.mark.unit
-def test_directional_plan_on_supporting_only_evidence_is_rejected():
+def test_directional_requires_a_non_supporting_source():
     state = _requirements_state()
     req = manager_requirements(state)
-    sentiment_id = next(
-        r["id"] for r in state["evidence_refs"] if r["report"] == "sentiment_report"
-    )
-    plan = _plan(
+    # Sentiment is supporting-only; bear-claim-00 cites it; so citing only these
+    # leaves no eligible non-supporting source.
+    plan = _enhanced(
         recommendation=PortfolioRating.BUY,
-        evidence_references=[sentiment_id],
-        dispositions=[
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bear-claim-00", "oppose"),
-        ],
+        evidence_references=[_sentiment_id(state), "bear-claim-00"],
+        dispositions=_good_dispositions(),
     )
     problems = validate_manager_plan(plan, req)
-    assert any("supporting" in p.lower() for p in problems)
+    assert any("non-supporting" in p.lower() for p in problems)
 
 
 @pytest.mark.unit
-def test_directional_plan_with_clean_evidence_passes_supporting_rule():
+def test_directional_with_clean_source_passes():
     state = _requirements_state()
     req = manager_requirements(state)
-    market_id = next(
-        r["id"] for r in state["evidence_refs"] if r["report"] == "market_report"
-    )
-    plan = _plan(
+    plan = _enhanced(
         recommendation=PortfolioRating.BUY,
-        evidence_references=[market_id],
-        dispositions=[
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bear-claim-00", "oppose"),
-        ],
+        evidence_references=[_market_id(state)],
+        dispositions=_good_dispositions(),
     )
     assert validate_manager_plan(plan, req) == []
 
 
 @pytest.mark.unit
-def test_hold_is_allowed_on_supporting_only_evidence():
+def test_directional_with_no_references_is_rejected():
     state = _requirements_state()
     req = manager_requirements(state)
-    sentiment_id = next(
-        r["id"] for r in state["evidence_refs"] if r["report"] == "sentiment_report"
+    plan = _enhanced(
+        recommendation=PortfolioRating.SELL,
+        evidence_references=[],
+        dispositions=_good_dispositions(),
     )
-    plan = _plan(
+    assert validate_manager_plan(plan, req)
+
+
+@pytest.mark.unit
+def test_hold_may_have_no_directional_evidence():
+    state = _requirements_state()
+    req = manager_requirements(state)
+    plan = _enhanced(
         recommendation=PortfolioRating.HOLD,
-        evidence_references=[sentiment_id],
-        dispositions=[
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bear-claim-00", "oppose"),
-        ],
+        evidence_references=[],
+        dispositions=_good_dispositions(),
     )
     assert validate_manager_plan(plan, req) == []
 
 
 @pytest.mark.unit
 def test_no_requirements_state_skips_validation():
-    """With no research_state, a legacy plan is not forced to carry dispositions."""
     req = manager_requirements(None)
-    plan = _plan()
+    plan = _enhanced(recommendation=PortfolioRating.BUY)
     assert validate_manager_plan(plan, req) == []
 
 
-# --- Node integration: repair budget, Hold, runtime propagation -----------
+# --- Node integration: structured + both text fallbacks -------------------
 
 
 def _manager_state():
@@ -278,15 +311,9 @@ def _manager_state():
 
 def _valid_plan():
     state = _requirements_state()
-    market_id = next(
-        r["id"] for r in state["evidence_refs"] if r["report"] == "market_report"
-    )
-    return _plan(
-        evidence_references=[market_id],
-        dispositions=[
-            _disposition("bull-claim-00", "agree"),
-            _disposition("bear-claim-00", "oppose"),
-        ],
+    return _enhanced(
+        evidence_references=[_market_id(state)],
+        dispositions=_good_dispositions(),
     )
 
 
@@ -298,21 +325,54 @@ def _structured_llm(replies, side_effect=None):
         structured.invoke.side_effect = list(replies)
     llm = MagicMock()
     llm.with_structured_output.return_value = structured
+    llm.invoke.return_value = MagicMock(content="unused")
     return llm, structured
 
 
+def _text_llm(texts):
+    """A provider without structured output answering with ``texts`` in order."""
+    llm = MagicMock()
+    llm.with_structured_output.side_effect = NotImplementedError("provider unsupported")
+    llm.invoke.side_effect = [MagicMock(content=t) for t in texts]
+    return llm
+
+
+def _json_plan(recommendation="Overweight", refs=None, dispositions=None):
+    import json
+
+    state = _requirements_state()
+    refs = [_market_id(state)] if refs is None else refs
+    dispositions = _good_dispositions() if dispositions is None else dispositions
+    return json.dumps(
+        {
+            "recommendation": recommendation,
+            "rationale": "Rationale text.",
+            "strategic_actions": "Actions text.",
+            "evidence_references": refs,
+            "dispositions": [
+                {"claim_id": d.claim_id, "disposition": d.disposition, "reason": d.reason}
+                for d in dispositions
+            ],
+        }
+    )
+
+
 @pytest.mark.unit
-def test_valid_dispositioned_plan_passes_in_one_call():
+def test_valid_enhanced_structured_plan_passes_in_one_call():
     llm, structured = _structured_llm([_valid_plan()])
     with run_config({"research_enabled": True}):
         result = create_research_manager(llm)(_manager_state())
     assert structured.invoke.call_count == 1
-    assert result["investment_plan"].startswith("**Recommendation**: Overweight")
+    plan_text = result["investment_plan"]
+    assert plan_text.startswith("**Recommendation**: Overweight")
+    # Public three-section format only; no dispositions leak into the plan text.
+    assert "disposition" not in plan_text.lower()
+    assert "evidence_references" not in plan_text
 
 
 @pytest.mark.unit
-def test_invalid_dispositions_are_repaired_then_accepted():
-    bad = _plan(dispositions=[_disposition("bull-claim-00", "agree")])  # missing bear
+def test_invalid_structured_then_repair_accepted():
+    bad = _enhanced(dispositions=[_disposition("bull-claim-00", "agree")])
     llm, structured = _structured_llm([bad, _valid_plan()])
     with run_config({"research_enabled": True}):
         result = create_research_manager(llm)(_manager_state())
@@ -321,13 +381,107 @@ def test_invalid_dispositions_are_repaired_then_accepted():
 
 
 @pytest.mark.unit
-def test_two_invalid_dispositions_yield_programmatic_hold():
-    bad = _plan(dispositions=[_disposition("bull-claim-00", "agree")])
+def test_two_invalid_structured_replies_yield_hold():
+    bad = _enhanced(dispositions=[_disposition("bull-claim-00", "agree")])
     llm, structured = _structured_llm([bad, bad])
     with run_config({"research_enabled": True}):
         result = create_research_manager(llm)(_manager_state())
     assert structured.invoke.call_count == 2
     assert "**Recommendation**: Hold" in result["investment_plan"]
+
+
+@pytest.mark.unit
+def test_structured_unsupported_text_fallback_carries_dispositions():
+    """Provider without structured output: a JSON text reply is parsed/validated."""
+    llm = _text_llm([_json_plan()])
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_manager_state())
+    assert result["investment_plan"].startswith("**Recommendation**: Overweight")
+    # The JSON instructions were appended to the text prompt.
+    first_prompt = llm.invoke.call_args_list[0].args[0]
+    assert "dispositions" in first_prompt and "evidence_references" in first_prompt
+
+
+@pytest.mark.unit
+def test_structured_unsupported_text_fallback_repair_then_hold():
+    """Both text replies fail disposition validation -> programmatic Hold."""
+    missing = _json_plan(dispositions=[_disposition("bull-claim-00", "agree")])
+    llm = _text_llm([missing, missing])
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_manager_state())
+    assert llm.invoke.call_count == 2
+    assert "**Recommendation**: Hold" in result["investment_plan"]
+
+
+@pytest.mark.unit
+def test_schema_parse_to_text_fallback_carries_dispositions():
+    """A schema-parse miss on the structured call switches once to JSON text."""
+    llm = MagicMock()
+    structured = MagicMock()
+    structured.invoke.return_value = None  # invoke_structured: schema-parse miss
+    llm.with_structured_output.return_value = structured
+    llm.invoke.return_value = MagicMock(content=_json_plan())
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_manager_state())
+    assert structured.invoke.call_count == 1
+    assert llm.invoke.call_count == 1
+    # The switched text prompt carries the enhanced JSON contract.
+    text_prompt = llm.invoke.call_args_list[0].args[0]
+    assert "dispositions" in text_prompt and "evidence_references" in text_prompt
+    assert result["investment_plan"].startswith("**Recommendation**: Overweight")
+
+
+@pytest.mark.unit
+def test_schema_parse_to_text_fallback_invalid_then_hold():
+    llm = MagicMock()
+    structured = MagicMock()
+    structured.invoke.return_value = None
+    llm.with_structured_output.return_value = structured
+    missing = _json_plan(dispositions=[_disposition("bull-claim-00", "agree")])
+    llm.invoke.return_value = MagicMock(content=missing)
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_manager_state())
+    assert "**Recommendation**: Hold" in result["investment_plan"]
+
+
+@pytest.mark.unit
+def test_text_fallback_repair_uses_two_call_budget():
+    """A failed JSON disposition earns exactly one text repair, then succeeds."""
+    bad = _json_plan(dispositions=[_disposition("bull-claim-00", "agree")])
+    llm = _text_llm([bad, _json_plan()])
+    with run_config({"research_enabled": True}):
+        result = create_research_manager(llm)(_manager_state())
+    # First call records the structured-unsupported switch; repair is the 2nd call.
+    assert llm.invoke.call_count == 2
+    assert result["investment_plan"].startswith("**Recommendation**: Overweight")
+
+
+@pytest.mark.unit
+def test_schema_parse_fallback_records_once():
+    llm = MagicMock()
+    structured = MagicMock()
+    structured.invoke.return_value = None
+    llm.with_structured_output.return_value = structured
+    llm.invoke.return_value = MagicMock(content=_json_plan())
+    events = []
+    import tradingagents.agents.managers.research_manager as rm
+
+    original = rm.record_fallback
+
+    def _spy(**kwargs):
+        events.append(kwargs.get("reason_category"))
+        return original(**kwargs)
+
+    rm.record_fallback = _spy
+    try:
+        with run_config({"research_enabled": True}):
+            create_research_manager(llm)(_manager_state())
+    finally:
+        rm.record_fallback = original
+    assert ErrorCategory.SCHEMA_PARSE in events
+
+
+# --- Runtime propagation, Hold, disabled path, no mutation ----------------
 
 
 @pytest.mark.unit
@@ -341,24 +495,31 @@ def test_runtime_failure_propagates_and_is_not_hold():
 
 @pytest.mark.unit
 def test_runtime_failure_on_repair_propagates():
-    bad = _plan(dispositions=[_disposition("bull-claim-00", "agree")])
+    bad = _enhanced(dispositions=[_disposition("bull-claim-00", "agree")])
     boom = TimeoutError("provider timed out")
-    structured = MagicMock()
-    structured.invoke.side_effect = [bad, boom]
-    llm = MagicMock()
-    llm.with_structured_output.return_value = structured
+    llm, structured = _structured_llm([bad, boom])
     with run_config({"research_enabled": True}), pytest.raises(TimeoutError):
         create_research_manager(llm)(_manager_state())
     assert structured.invoke.call_count == 2
 
 
 @pytest.mark.unit
-def test_validation_error_is_the_existing_type():
-    req = manager_requirements(_requirements_state())
-    plan = _plan(dispositions=[])
-    assert validate_manager_plan(plan, req)
-    # The node surfaces failures as ResearchPlanValidationError (a ValueError).
-    assert issubclass(ResearchPlanValidationError, ValueError)
+def test_disabled_path_returns_public_plan_unchanged():
+    """research_enabled=False keeps the original structured/template behaviour."""
+    plan = ResearchPlan(
+        recommendation=PortfolioRating.OVERWEIGHT,
+        rationale="r",
+        strategic_actions="a",
+    )
+    llm = MagicMock()
+    structured = MagicMock()
+    structured.invoke.return_value = plan
+    llm.with_structured_output.return_value = structured
+    with run_config({"research_enabled": False}):
+        result = create_research_manager(llm)(_manager_state())
+    assert result["investment_plan"] == (
+        "**Recommendation**: Overweight\n\n**Rationale**: r\n\n**Strategic Actions**: a"
+    )
 
 
 @pytest.mark.unit
