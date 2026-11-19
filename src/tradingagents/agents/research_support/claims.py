@@ -103,6 +103,7 @@ CLAIM_SCHEMA_VERSION = "1"
 
 ClaimKind = Literal["fact", "opinion"]
 ClaimPriority = Literal["high", "medium", "low"]
+ClaimResponseStance = Literal["agree", "oppose", "unresolved"]
 
 _KINDS = {"fact", "opinion"}
 _PRIORITIES = {"high", "medium", "low"}
@@ -141,10 +142,57 @@ class OpeningClaim(BaseModel):
     evidence_ids: list[str] = []
 
 
+class _ClaimResponse(BaseModel):
+    """One validated agree/oppose/unresolved response to an assigned claim."""
+
+    target: str
+    stance: ClaimResponseStance
+    reason: str = ""
+
+
 class _ClaimsEnvelope(BaseModel):
-    """The validated structured/text reply: a single ``claims`` list."""
+    """The validated structured/text reply: a ``claims`` list plus optional responses.
+
+    ``responses`` carries the agree/oppose/unresolved answers to the frozen
+    cross-round assignment. It is declared here so a native structured reply that
+    includes them keeps the field through ``original_reply`` (the provider payload
+    is parsed into this schema). Openings leave it empty, so the opening contract
+    is unchanged; only cross rounds populate it.
+    """
 
     claims: list[dict]
+    responses: list[_ClaimResponse] = []
+
+
+# Appended to a cross-round prompt in text mode so a provider without native
+# structured output returns both the claims and the required assignment
+# responses in one JSON object.
+TEXT_CROSS_ROUND_INSTRUCTIONS = (
+    "Respond with a single JSON object and nothing else, in this exact shape:\n"
+    "{\n"
+    '  "claims": [\n'
+    "    {\n"
+    '      "text": "<the claim, one sentence>",\n'
+    '      "kind": "fact" | "opinion",\n'
+    '      "priority": "high" | "medium" | "low",\n'
+    '      "evidence_ids": ["<id from the shared brief, e.g. market_report:0-120>"]\n'
+    "    }\n"
+    "  ],\n"
+    '  "responses": [\n'
+    "    {\n"
+    '      "target": "<target-id from the assigned opposing claims>",\n'
+    '      "stance": "agree" | "oppose" | "unresolved",\n'
+    '      "reason": "<short justification, optional>"\n'
+    "    }\n"
+    "  ]\n"
+    "}\n"
+    "Rules: each claim states its plain text in `text`; `kind` is `fact` or "
+    "`opinion`; `priority` is `high`, `medium` or `low`; `evidence_ids` lists "
+    "the shared-brief ids a fact rests on (a fact must cite at least one, an "
+    "opinion may cite none). For `responses`, give exactly one entry for every "
+    "assigned `target-id` with a `stance` of `agree`, `oppose` or `unresolved`. "
+    "Do not add any text outside the JSON object."
+)
 
 
 def _ref_ids(evidence_refs: Sequence[Mapping]) -> set[str]:
@@ -471,6 +519,10 @@ def _raw_reply(value) -> str:
         return content
     if isinstance(value, BaseModel):
         value = value.model_dump()
+        # Keep the opening ``original_reply`` byte-compatible: only emit the
+        # ``responses`` field when it actually carries assignment answers.
+        if isinstance(value, dict) and value.get("responses") == []:
+            value = {k: v for k, v in value.items() if k != "responses"}
     try:
         return json.dumps(value, default=str)
     except (TypeError, ValueError):
@@ -487,6 +539,8 @@ def _claims_from_model(value) -> list:
         return [value]
     if isinstance(value, _ClaimsEnvelope):
         return value.claims
+    if isinstance(value, BaseModel) and hasattr(value, "claims"):
+        return value.claims
     if isinstance(value, Mapping) and "claims" in value:
         return value["claims"]
     if isinstance(value, list):
@@ -497,13 +551,17 @@ def _claims_from_model(value) -> list:
     raise ValueError("unrecognised structured reply shape")
 
 
-def _bind_claims_schema(llm, analyst: str):
+def _bind_claims_schema(llm, analyst: str, cross_round: int = 0):
     """Bind the claims schema, treating an auto-generated mock as unsupported.
 
     Test doubles that never configure ``with_structured_output`` expose it only
     as an auto-created mock child. That is not a real structured capability, so
     it must take the validated-text path; real clients (and doubles that
     explicitly configure the binding) return a concrete runnable bound object.
+
+    The single ``_ClaimsEnvelope`` schema declares optional ``responses``, so a
+    cross-round structured reply keeps its assignment responses through
+    ``original_reply`` while openings (which omit them) are unchanged.
     """
     children = getattr(llm, "_mock_children", None)
     if isinstance(children, Mapping) and "with_structured_output" not in children:
@@ -555,7 +613,7 @@ def extract_opening_claims(
     """
     supporting = supporting_reports or set()
     known = known_reports or set()
-    structured_llm = _bind_claims_schema(llm, analyst)
+    structured_llm = _bind_claims_schema(llm, analyst, cross_round=cross_round)
 
     def _parse(drafts):
         return parse_opening_claims(
@@ -650,8 +708,11 @@ def extract_opening_claims(
         reason_category=ErrorCategory.STRUCTURED_UNSUPPORTED,
         guarantee_degraded=True,
     )
+    instructions = (
+        TEXT_CROSS_ROUND_INSTRUCTIONS if cross_round >= 1 else TEXT_CLAIMS_INSTRUCTIONS
+    )
     text_prompt = (
-        f"{prompt}\n\n{TEXT_CLAIMS_INSTRUCTIONS}"
+        f"{prompt}\n\n{instructions}"
         if isinstance(prompt, str) else prompt
     )
     reply = llm.invoke(text_prompt)
