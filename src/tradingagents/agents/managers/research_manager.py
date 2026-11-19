@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
 from tradingagents.agents.research_support.quality import evaluate_analyst_quality
+from tradingagents.agents.research_support.research_state import render_manager_evidence_block
 from tradingagents.agents.schemas import PortfolioRating, ResearchPlan, render_research_plan
 from tradingagents.agents.structured import (
     NO_EXTERNAL_TOOLS,
@@ -335,7 +336,18 @@ Write these sections, in this order, starting with the recommendation on its own
             if quality_rules:
                 prompt = f"{prompt}\n\n{quality_rules}"
             quality_block = render_quality_summary(state)
-            if quality_block:
+            # Stage 2 evidence handoff: a deterministic, model-free block built
+            # from research_state. When present it carries the Stage 1 quality
+            # limitations once, so the block is appended instead of the summary
+            # alone; without research_state the summary is appended unchanged so
+            # the quality text never duplicates.
+            research_state = state.get("research_state")
+            evidence_block = render_manager_evidence_block(
+                research_state, quality_block=quality_block
+            )
+            if evidence_block:
+                prompt = f"{prompt}\n\n{evidence_block}"
+            elif quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
             plan = _produce_plan(structured_llm, llm, prompt, structured_llm is None)
             investment_plan = render_research_plan(plan)

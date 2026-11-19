@@ -11,6 +11,7 @@ from tradingagents.agents.research_support.research_state import (
     has_opening,
     record_opening,
     record_opening_claims,
+    render_manager_evidence_block,
     render_shared_brief,
     report_material_text,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "has_opening",
     "record_opening",
     "record_opening_claims",
+    "render_manager_evidence_block",
     "render_report_material",
     "render_shared_brief",
     "report_material_text",
