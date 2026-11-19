@@ -40,6 +40,16 @@ _DIRECTIONAL = frozenset(
      PortfolioRating.UNDERWEIGHT, PortfolioRating.SELL}
 )
 
+# The strategic-action direction each recommendation must carry. Applied only on
+# the active enhanced path so a legacy plan without a brief is unaffected.
+ACTION_DIRECTION_BY_RATING = {
+    PortfolioRating.BUY: "increase",
+    PortfolioRating.OVERWEIGHT: "increase",
+    PortfolioRating.HOLD: "maintain",
+    PortfolioRating.UNDERWEIGHT: "reduce",
+    PortfolioRating.SELL: "exit_or_avoid",
+}
+
 
 @dataclass(frozen=True)
 class ManagerRequirements:
@@ -190,6 +200,29 @@ def _check_directional_source(plan: EnhancedResearchPlan, req: ManagerRequiremen
     ]
 
 
+def _check_action_direction(plan: EnhancedResearchPlan) -> list[str]:
+    """Require the action direction to match the recommendation mapping.
+
+    A missing direction or one that contradicts the recommendation is a content
+    problem. The public three-section plan is unaffected; the direction is an
+    internal consistency check only.
+    """
+    expected = ACTION_DIRECTION_BY_RATING.get(plan.recommendation)
+    if expected is None:
+        return []
+    if plan.action_direction is None:
+        return [
+            f"action_direction is required for recommendation "
+            f"{plan.recommendation.value!r}; expected {expected!r}"
+        ]
+    if plan.action_direction != expected:
+        return [
+            f"action_direction {plan.action_direction!r} contradicts recommendation "
+            f"{plan.recommendation.value!r}; expected {expected!r}"
+        ]
+    return []
+
+
 def validate_manager_plan(plan: EnhancedResearchPlan, requirements: ManagerRequirements) -> list[str]:
     """Return the validation problems for a plan, empty when it is valid.
 
@@ -203,4 +236,5 @@ def validate_manager_plan(plan: EnhancedResearchPlan, requirements: ManagerRequi
     problems.extend(_check_references(plan, requirements))
     problems.extend(_check_dispositions(plan, requirements))
     problems.extend(_check_directional_source(plan, requirements))
+    problems.extend(_check_action_direction(plan))
     return problems

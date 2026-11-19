@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from tradingagents.agents.schemas import PortfolioRating, ResearchPlan
 
 DispositionStance = Literal["agree", "oppose", "unresolved"]
+ActionDirection = Literal["increase", "maintain", "reduce", "exit_or_avoid"]
 
 
 class ManagerDisposition(BaseModel):
@@ -62,6 +63,14 @@ class EnhancedResearchPlan(BaseModel):
             "a standard allocation."
         ),
     )
+    action_direction: ActionDirection | None = Field(
+        default=None,
+        description=(
+            "The strategic-action direction consistent with the recommendation: "
+            "increase for Buy/Overweight, maintain for Hold, reduce for "
+            "Underweight, exit_or_avoid for Sell."
+        ),
+    )
     evidence_references: list[str] = Field(
         default_factory=list,
         description=(
@@ -97,6 +106,7 @@ TEXT_ENHANCED_INSTRUCTIONS = (
     '  "recommendation": "Buy" | "Overweight" | "Hold" | "Underweight" | "Sell",\n'
     '  "rationale": "<which arguments decided it>",\n'
     '  "strategic_actions": "<concrete steps for the trader>",\n'
+    '  "action_direction": "increase" | "maintain" | "reduce" | "exit_or_avoid",\n'
     '  "evidence_references": ["<accepted claim id or shared-brief evidence id>"],\n'
     '  "dispositions": [\n'
     "    {\n"
@@ -110,6 +120,8 @@ TEXT_ENHANCED_INSTRUCTIONS = (
     "`evidence_references`; a directional recommendation must cite at least one "
     "non-partial source, while a Hold may cite none. Give exactly one "
     "disposition with a nonblank reason for each eligible high-priority claim. "
+    "`action_direction` must match the recommendation: increase for Buy/Overweight, "
+    "maintain for Hold, reduce for Underweight, exit_or_avoid for Sell. "
     "Do not add any text outside the JSON object."
 )
 

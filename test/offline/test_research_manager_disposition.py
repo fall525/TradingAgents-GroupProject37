@@ -46,8 +46,17 @@ from tradingagents.agents.schemas import PortfolioRating, ResearchPlan
 from tradingagents.dataflows.config import run_config
 from tradingagents.reliability import ErrorCategory
 
+_DIRECTION_FOR = {
+    PortfolioRating.BUY: "increase",
+    PortfolioRating.OVERWEIGHT: "increase",
+    PortfolioRating.HOLD: "maintain",
+    PortfolioRating.UNDERWEIGHT: "reduce",
+    PortfolioRating.SELL: "exit_or_avoid",
+}
+
 
 def _enhanced(recommendation=PortfolioRating.OVERWEIGHT, **kwargs):
+    kwargs.setdefault("action_direction", _DIRECTION_FOR[recommendation])
     return EnhancedResearchPlan(
         recommendation=recommendation,
         rationale="Rationale text.",
@@ -337,7 +346,8 @@ def _text_llm(texts):
     return llm
 
 
-def _json_plan(recommendation="Overweight", refs=None, dispositions=None):
+def _json_plan(recommendation="Overweight", refs=None, dispositions=None,
+               action_direction="increase"):
     import json
 
     state = _requirements_state()
@@ -348,6 +358,7 @@ def _json_plan(recommendation="Overweight", refs=None, dispositions=None):
             "recommendation": recommendation,
             "rationale": "Rationale text.",
             "strategic_actions": "Actions text.",
+            "action_direction": action_direction,
             "evidence_references": refs,
             "dispositions": [
                 {"claim_id": d.claim_id, "disposition": d.disposition, "reason": d.reason}

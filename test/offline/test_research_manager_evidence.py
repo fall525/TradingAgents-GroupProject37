@@ -366,6 +366,7 @@ def _plan():
         recommendation=PortfolioRating.OVERWEIGHT,
         rationale="Bull evidence is stronger on balance.",
         strategic_actions="Scale in over two weeks; reassess on capex news.",
+        action_direction="increase",
         evidence_references=[_market_ref()["id"]],
         dispositions=[
             {"claim_id": "bull-claim-00", "disposition": "agree", "reason": "market"},
