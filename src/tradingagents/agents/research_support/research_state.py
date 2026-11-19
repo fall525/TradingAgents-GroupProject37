@@ -720,6 +720,53 @@ def _valid_evidence_ids(research_state: Mapping) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+def _manager_disposition_targets(research_state: Mapping) -> list[tuple[Mapping, str]]:
+    """Every disposition-eligible high claim with its status, in requirement order.
+
+    Mirrors ``manager_requirements.disposition_claim_ids``: the *accepted*
+    high-priority claims then the *unresolved* high-priority claims, in record and
+    bucket order for the bull and bear researchers. Read-only. Each item pairs the
+    claim with ``"accepted"`` or ``"unresolved"`` so the renderer can label an
+    unresolved claim as a disposition target only, never accepted evidence.
+    """
+    targets: list[tuple[Mapping, str]] = []
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping) or record.get("analyst") not in _RESEARCHERS:
+            continue
+        for status, bucket in (("accepted", "accepted"), ("unresolved", "unresolved")):
+            for claim in record.get(bucket, []):
+                if (
+                    isinstance(claim, Mapping)
+                    and claim.get("id")
+                    and claim.get("priority") == "high"
+                ):
+                    targets.append((claim, status))
+    return targets
+
+
+def _render_required_dispositions(research_state: Mapping) -> str:
+    """The deterministic required-disposition section, or "" when none apply.
+
+    Lists each target's id, priority, status (accepted / unresolved) and claim
+    text on its own line so the prompt contract names every required disposition
+    target, not only the pending ones.
+    """
+    lines = []
+    for claim, status in _manager_disposition_targets(research_state):
+        priority = claim.get("priority", "medium")
+        lines.append(
+            f"- {claim['id']} [{priority}] status={status}: {claim.get('text', '')}"
+        )
+    if not lines:
+        return ""
+    return (
+        "Required dispositions (give exactly one agree/oppose/unresolved "
+        "disposition with a nonblank reason for each; unresolved claims below "
+        "are disposition targets only, not accepted evidence):\n"
+        + "\n".join(lines)
+    )
+
+
 def _manager_response_rows(research_state: Mapping) -> list[str]:
     """One ``round/analyst target -> stance`` line per recorded valid response.
 
@@ -757,6 +804,8 @@ def render_manager_evidence_block(research_state: Mapping, quality_block: str = 
     - accepted original claims (bull then bear) with their cited ``id`` ->
       excerpt pairs;
     - recorded agree/oppose/unresolved responses;
+    - required dispositions: every disposition-eligible high claim (id, priority,
+      status, text), including answered claims absent from ``pending_claims``;
     - pending high-priority claim ids;
     - the brief's valid evidence ids;
     - the existing Stage 1 quality limitations, passed in verbatim.
@@ -780,6 +829,10 @@ def render_manager_evidence_block(research_state: Mapping, quality_block: str = 
     rows = _manager_response_rows(research_state)
     if rows:
         sections.append("Recorded agree/oppose/unresolved responses:\n" + "\n".join(rows))
+
+    required = _render_required_dispositions(research_state)
+    if required:
+        sections.append(required)
 
     pending_high = _manager_pending_high_ids(research_state)
     if pending_high:
