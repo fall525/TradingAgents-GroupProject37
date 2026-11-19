@@ -7,6 +7,11 @@ import re
 from pydantic import ValidationError
 
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
+from tradingagents.agents.research_support.manager_validation import (
+    ManagerRequirements,
+    manager_requirements,
+    validate_manager_plan,
+)
 from tradingagents.agents.research_support.quality import evaluate_analyst_quality
 from tradingagents.agents.research_support.research_state import render_manager_evidence_block
 from tradingagents.agents.schemas import PortfolioRating, ResearchPlan, render_research_plan
@@ -38,7 +43,11 @@ _SECTION_RE = re.compile(
 )
 
 
-def _validate_research_plan(plan: ResearchPlan) -> None:
+def _validate_research_plan(
+    plan: ResearchPlan,
+    requirements: ManagerRequirements | None = None,
+    research_state=None,
+) -> None:
     """Require a non-blank rationale and strategic actions on a parsed plan.
 
     The rating is enforced by the schema's enum during parsing; this checks the
@@ -48,6 +57,11 @@ def _validate_research_plan(plan: ResearchPlan) -> None:
     the plan would no longer carry exactly one Recommendation, Rationale and
     Strategic Actions in order. Line endings are normalized to LF first, so a
     heading preceded by a standalone CR (or CRLF) is still caught.
+
+    When a ``requirements`` set from an active research brief is supplied, the
+    Stage 2 evidence-reference and disposition rules are enforced too; any
+    problem surfaces as the same content-validation error so the existing repair
+    and programmatic-Hold budget applies.
     """
     if not (plan.rationale or "").strip():
         raise ResearchPlanValidationError("Research Manager rationale is blank")
@@ -62,9 +76,20 @@ def _validate_research_plan(plan: ResearchPlan) -> None:
                 f"({', '.join(embedded)}); reply must have exactly one each of "
                 f"{', '.join(_SECTION_LABELS)} in that order"
             )
+    if requirements is not None:
+        problems = validate_manager_plan(plan, requirements, research_state)
+        if problems:
+            raise ResearchPlanValidationError(
+                "Research Manager reply failed evidence/disposition validation: "
+                + "; ".join(problems)
+            )
 
 
-def _parse_research_text(text: str) -> ResearchPlan:
+def _parse_research_text(
+    text: str,
+    requirements: ManagerRequirements | None = None,
+    research_state=None,
+) -> ResearchPlan:
     """Parse a plain-text plan into a ``ResearchPlan``, enforcing the section contract.
 
     The reply must carry exactly one ``Recommendation``, ``Rationale`` and
@@ -97,11 +122,16 @@ def _parse_research_text(text: str) -> ResearchPlan:
         raise ResearchPlanValidationError(
             f"Research Manager reply has an invalid recommendation: {recommendation!r}"
         ) from exc
-    _validate_research_plan(plan)
+    _validate_research_plan(plan, requirements, research_state)
     return plan
 
 
-def _validate_structured_reply(structured_llm, prompt: str) -> ResearchPlan | None:
+def _validate_structured_reply(
+    structured_llm,
+    prompt: str,
+    requirements: ManagerRequirements | None = None,
+    research_state=None,
+) -> ResearchPlan | None:
     """One native structured call; a known parse miss returns None, runtime errors raise.
 
     Uses ``invoke_structured`` so a schema-parse failure is the eligible technical
@@ -110,13 +140,18 @@ def _validate_structured_reply(structured_llm, prompt: str) -> ResearchPlan | No
     """
     plan = invoke_structured(structured_llm, prompt, "Research Manager")
     if plan is not None:
-        _validate_research_plan(plan)
+        _validate_research_plan(plan, requirements, research_state)
     return plan
 
 
-def _validate_text_reply(llm, prompt: str) -> ResearchPlan:
+def _validate_text_reply(
+    llm, prompt: str, requirements: ManagerRequirements | None = None,
+    research_state=None,
+) -> ResearchPlan:
     """One plain-text call, parsed and validated against the section contract."""
-    return _parse_research_text(extract_visible_text(llm.invoke(prompt).content))
+    return _parse_research_text(
+        extract_visible_text(llm.invoke(prompt).content), requirements, research_state
+    )
 
 
 def _repair_prompt(prompt: str, problem: str) -> str:
@@ -202,7 +237,10 @@ def _programmatic_hold(failure: ResearchPlanValidationError) -> ResearchPlan:
     )
 
 
-def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: bool) -> ResearchPlan:
+def _produce_plan(
+    structured_llm, llm, prompt: str, enabled_without_structured: bool,
+    requirements: ManagerRequirements | None = None, research_state=None,
+) -> ResearchPlan:
     """Produce a validated plan within a two-call budget.
 
     When the provider lacks structured support entirely, the text route is
@@ -233,24 +271,29 @@ def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: 
             guarantee_degraded=True,
         )
         try:
-            return _validate_text_reply(llm, prompt)
+            return _validate_text_reply(llm, prompt, requirements, research_state)
         except ResearchPlanValidationError as failure:
             # One same-route text repair; the switch is already recorded above.
             try:
-                return _validate_text_reply(llm, _repair_prompt(prompt, str(failure)))
+                return _validate_text_reply(
+                    llm, _repair_prompt(prompt, str(failure)), requirements, research_state
+                )
             except ResearchPlanValidationError as repair_failure:
                 # Both text replies failed content validation: a programmatic Hold
                 # adds no model call and no fallback record.
                 return _programmatic_hold(repair_failure)
 
     try:
-        plan = _validate_structured_reply(structured_llm, prompt)
+        plan = _validate_structured_reply(structured_llm, prompt, requirements, research_state)
     except ResearchPlanValidationError as failure:
         # Content failure: one repair on the same structured route. A parse miss on
         # the repair spends the budget without a usable plan, so a programmatic
         # Hold is returned (no third call, no text switch, no fallback record).
         try:
-            repaired = _validate_structured_reply(structured_llm, _repair_prompt(prompt, str(failure)))
+            repaired = _validate_structured_reply(
+                structured_llm, _repair_prompt(prompt, str(failure)),
+                requirements, research_state,
+            )
         except ResearchPlanValidationError as repair_failure:
             # Both structured replies failed content validation: programmatic Hold.
             return _programmatic_hold(repair_failure)
@@ -274,7 +317,7 @@ def _produce_plan(structured_llm, llm, prompt: str, enabled_without_structured: 
         guarantee_degraded=True,
     )
     try:
-        return _validate_text_reply(llm, prompt)
+        return _validate_text_reply(llm, prompt, requirements, research_state)
     except ResearchPlanValidationError as failure:
         return _programmatic_hold(failure)
 
@@ -349,7 +392,14 @@ Write these sections, in this order, starting with the recommendation on its own
                 prompt = f"{prompt}\n\n{evidence_block}"
             elif quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
-            plan = _produce_plan(structured_llm, llm, prompt, structured_llm is None)
+            # Stage 2 evidence-reference and disposition requirements, derived
+            # read-only from the same research brief. A legacy run with no brief
+            # yields an inactive set, so its plan is validated as before.
+            requirements = manager_requirements(research_state)
+            plan = _produce_plan(
+                structured_llm, llm, prompt, structured_llm is None,
+                requirements, research_state,
+            )
             investment_plan = render_research_plan(plan)
         else:
             investment_plan = invoke_structured_or_freetext(

@@ -295,10 +295,18 @@ def test_empty_state_renders_empty_block():
 
 
 def _plan():
+    # Carries valid dispositions/references so the enhanced-path validation
+    # (Stage 2 disposition step) accepts it; this file tests prompt injection.
     return ResearchPlan(
         recommendation=PortfolioRating.OVERWEIGHT,
         rationale="Bull evidence is stronger on balance.",
         strategic_actions="Scale in over two weeks; reassess on capex news.",
+        evidence_references=[_market_ref()["id"]],
+        dispositions=[
+            {"claim_id": "bull-claim-00", "disposition": "agree", "reason": "market"},
+            {"claim_id": "bull-claim-01", "disposition": "unresolved", "reason": "open"},
+            {"claim_id": "bear-claim-00", "disposition": "oppose", "reason": "weak"},
+        ],
     )
 
 
