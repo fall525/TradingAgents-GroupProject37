@@ -275,6 +275,13 @@ _RUNTIME_ERRORS = [
     pytest.param(lambda: _http_error(openai.RateLimitError, 429), id="rate-limit"),
     pytest.param(lambda: ConnectionError("network down"), id="network-connection"),
     pytest.param(lambda: httpx.ConnectError("network"), id="network-httpx"),
+    pytest.param(
+        lambda: openai.APIConnectionError(
+            request=httpx.Request("GET", "https://example.invalid")
+        ),
+        id="api-connection",
+    ),
+    pytest.param(lambda: _http_error(openai.InternalServerError, 500), id="internal-server-5xx"),
     pytest.param(lambda: RuntimeError("unknown provider failure"), id="unknown-runtime"),
 ]
 
