@@ -10,9 +10,12 @@ from tradingagents.agents.research_support.quality import (
     render_report_material,
 )
 from tradingagents.agents.research_support.research_state import (
+    assign_cross_round,
     completed_cross_rounds,
     has_opening,
+    record_assignment_response,
     record_turn,
+    render_cross_turn_prompt,
     render_shared_brief,
     report_material_text,
     research_max_cross_rounds,
@@ -100,6 +103,31 @@ def create_bear_researcher(llm):
                 history = "(The debate is opening; no prior turns to draw on.)"
                 current_response = "(The bull analyst has not spoken yet — open with your own case.)"
 
+        is_opening = research_state is not None and not has_opening(research_state, "bear")
+        max_cross_rounds = None
+        cross_round = 0
+        cross_block = ""
+        if research_state is not None:
+            max_cross_rounds = research_state.get("max_cross_rounds") or research_max_cross_rounds()
+            if not is_opening:
+                cross_round = completed_cross_rounds(investment_debate_state["count"]) + 1
+                research_state = assign_cross_round(research_state, cross_round)
+                # Cross turns are built deterministically from research_state:
+                # brief, own accepted claims, newly accepted opposing claims and
+                # frozen assignments (each with excerpts), plus quality limits.
+                cross_block = render_cross_turn_prompt(
+                    research_state, "bear", cross_round,
+                    quality_block=render_quality_summary(state),
+                )
+
+        # Opening / legacy prompt: history and current_response are inline before
+        # the closing instruction (pre-Step-5 order). Cross turns replace them
+        # with the deterministic cross block instead.
+        history_line = (
+            "" if cross_block
+            else f"Conversation history of the debate: {history}\n"
+                 f"Last bull argument: {current_response}\n"
+        )
         prompt = f"""You are a Bear Analyst making the case against investing in the {target_label}. Your goal is to present a well-reasoned argument emphasizing risks, challenges, and negative indicators. Leverage the provided research and data to highlight potential downsides and counter bullish arguments effectively.
 
 Key points to focus on:
@@ -117,19 +145,13 @@ Market research report: {market_research_report}
 Social media sentiment report: {sentiment_report}
 Latest world affairs news: {news_report}
 {fundamentals_label}: {fundamentals_report}
-Conversation history of the debate: {history}
-Last bull argument: {current_response}
-Use this information to deliver a compelling bear argument, refute the bull's claims, and engage in a dynamic debate that demonstrates the risks and weaknesses of investing in the {target_label}.
+{history_line}{"Use this information to deliver a compelling bear argument, refute the bull's claims, and engage in a dynamic debate that demonstrates the risks and weaknesses of investing in the " + target_label + "."}
 """ + get_language_instruction()
 
-        is_opening = research_state is not None and not has_opening(research_state, "bear")
-        max_cross_rounds = None
-        cross_round = 0
-        if research_state is not None:
-            max_cross_rounds = research_state.get("max_cross_rounds") or research_max_cross_rounds()
-            if not is_opening:
-                cross_round = completed_cross_rounds(investment_debate_state["count"]) + 1
-        if get_config().get("research_enabled", False):
+        if cross_block:
+            # Deterministic cross-round material replaces the full debate history.
+            prompt = f"{prompt}\n\n{cross_block}"
+        elif get_config().get("research_enabled", False):
             quality_block = render_quality_summary(state)
             if quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
@@ -153,6 +175,10 @@ Use this information to deliver a compelling bear argument, refute the bull's cl
                 analyst="bear",
                 cross_round=cross_round,
             )
+            if cross_round >= 1:
+                research_state = record_assignment_response(
+                    research_state, cross_round, "bear", claim_record["original_reply"]
+                )
             argument_text = claim_record["argument"]
         else:
             argument_text = extract_visible_text(llm.invoke(prompt).content)

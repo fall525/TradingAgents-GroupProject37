@@ -1501,3 +1501,87 @@ entries:
       - "The full offline suite reported 2830 passed, 21 warnings."
     human_review: "The supervisor requested the legacy-snapshot routing fix with reproduction and regression tests after the openings and after the first cross round, and handles review and commits."
     notes: "Changes limited to the Stage 2 debate route and its regression tests. Enhanced routing below the cap never falls through to the legacy 2*max_debate_rounds cutoff; new snapshots, completed cross rounds and research_enabled=False are unchanged."
+
+  - id: AIU-2026-11-19-S2-012
+    date: "2026-11-19"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e11eddec1ffexOmdmK84dR7GzK"
+    supervisor: "dengrui"
+    task: "Freeze each side's assigned opposing claim ids at the start of each cross round with a finite per-round budget and stable priority ordering, keeping overflow and newly introduced claims pending. Include the assigned ids in the actual cross-turn prompt and require one agree/oppose/unresolved response per assigned id; unanswered and unassigned claims remain pending and response stance is stored separately from fact-check results."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/research_state.py"
+      - "src/tradingagents/agents/researchers/bull_researcher.py"
+      - "src/tradingagents/agents/researchers/bear_researcher.py"
+      - "test/offline/test_research_assignment.py"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Ruff (ruff check --no-cache .) passed with no errors."
+      - "Focused test/offline/test_research_assignment.py reported 19 passed."
+      - "Stage 2 research suites reported 290 passed."
+      - "The full offline suite reported 2849 passed, 21 warnings."
+    human_review: "The supervisor approved the assignment source, response channel and tests before implementation and handles review and commits."
+    notes: "Scoped to Stage 2 research state and the Bull and Bear nodes. Assignment source is the opponent's accepted/unresolved not-yet-answered claims, ordered high->medium->low then discovery order and capped by research_max_assigned_claims_per_round (default 3, positive int). Responses live in research_state['assignment_responses']; fact-check stays in claim records. No routing, guardrails, dataflows or other-stage code changed."
+
+  - id: AIU-2026-11-19-S2-013
+    date: "2026-11-19"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e11eddec1ffexOmdmK84dR7GzK"
+    supervisor: "dengrui"
+    task: "Fix cross-round response preservation for both structured and validated-text model paths. The shared claims envelope now carries optional typed assignment responses, the cross-round text contract requires responses for assigned target ids, and opening replies remain backward compatible."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/claims.py"
+      - "test/offline/test_research_assignment_structured.py"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Ruff (ruff check --no-cache .) passed with no errors."
+      - "The two assignment test files reported 27 passed."
+      - "Stage 2 research suites reported 298 passed."
+      - "The full offline suite reported 2857 passed, 21 warnings."
+    human_review: "The supervisor required the intended assignment implementation to be committed before this bug fix and requested structured and text-path regressions; the supervisor handles review and commits."
+    notes: "The bug was that structured parsing dropped responses because the envelope did not declare them, while the validated-text prompt did not require the response field. A single optional responses field preserves Stage 3 replay compatibility and leaves openings unchanged. No Stage 3 source, routing, guardrails or dataflows code changed."
+
+  - id: AIU-2026-11-19-S2-014
+    date: "2026-11-19"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e11eddec1ffexOmdmK84dR7GzK"
+    supervisor: "dengrui"
+    task: "Build deterministic cross-turn prompts from research_state without an extra model call. Cross turns use the researcher's accepted-claim summary, newly accepted opposing claims, frozen assignments, relevant quality limits and source excerpts, while full debate history and rejected replies stay in state for audit instead of being sent again."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/research_state.py"
+      - "src/tradingagents/agents/researchers/bull_researcher.py"
+      - "src/tradingagents/agents/researchers/bear_researcher.py"
+      - "test/offline/test_research_cross_prompt.py"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Ruff (ruff check --no-cache .) passed with no errors."
+      - "Focused test/offline/test_research_cross_prompt.py reported 4 passed."
+      - "Stage 2 research suites reported 302 passed."
+      - "The full offline suite reported 2861 passed, 21 warnings."
+    human_review: "The supervisor approved deterministic-summary-only prompt content and per-claim excerpt linkage, and handles review and commits."
+    notes: "Cross-turn summaries are produced from stored records with zero extra model calls and replace full history only for enhanced cross turns. Full history and rejected replies remain in research_state for audit. Opening and research_enabled=False compatibility paths remain separate."
+
+  - id: AIU-2026-11-19-S2-015
+    date: "2026-11-19"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e11eddec1ffexOmdmK84dR7GzK"
+    supervisor: "dengrui"
+    task: "Fix cross-turn prompt scoping and compatibility. Remove the whole shared brief from cross prompts, render only evidence ids and excerpts linked to displayed items, keep unresolved claims out of accepted summaries, and restore the original opening and research_enabled=False prompt ordering in both researcher nodes."
+    changed_paths:
+      - "src/tradingagents/agents/research_support/research_state.py"
+      - "src/tradingagents/agents/researchers/bull_researcher.py"
+      - "src/tradingagents/agents/researchers/bear_researcher.py"
+      - "test/offline/test_research_cross_prompt.py"
+      - "test/offline/test_research_cross_prompt_regressions.py"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Ruff (ruff check --no-cache .) passed with no errors."
+      - "The two cross-prompt test files reported 10 passed after six regressions failed before the fix."
+      - "Stage 2 research suites reported 308 passed."
+      - "The full offline suite reported 2867 passed, 21 warnings."
+      - "A final combined check of the four assignment and cross-prompt files reported 37 passed; the full offline suite reported 2867 passed, 21 warnings, 108 subtests passed."
+    human_review: "The supervisor required the intended deterministic-prompt implementation to be committed before this bug fix, approved the four correction points and handles review and commits."
+    notes: "The fixes prevent unrelated or duplicate brief excerpts from entering cross prompts, preserve explicit evidence-id-to-excerpt linkage, avoid labelling unresolved claims as accepted, and preserve legacy prompt ordering outside enhanced cross turns. Changes remain in Stage 2 research support, Bull/Bear nodes and offline tests; no Stage 1 guardrails, Stage 3 production, Stage 5 audit, routing, dataflows or LLM-client code changed."
