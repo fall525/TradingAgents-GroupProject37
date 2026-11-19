@@ -16,7 +16,7 @@ from tradingagents.agents.research_support.research_state import (
     has_opening,
     record_assignment_response,
     record_turn,
-    render_assignment_block,
+    render_cross_turn_prompt,
     render_shared_brief,
     report_material_text,
     research_max_cross_rounds,
@@ -99,6 +99,24 @@ def create_bull_researcher(llm):
                 validate_research_state(state, research_state)
             shared_brief = render_shared_brief(research_state["shared_brief"])
 
+        claim_record = None
+        is_opening = research_state is not None and not has_opening(research_state, "bull")
+        max_cross_rounds = None
+        cross_round = 0
+        cross_block = ""
+        if research_state is not None:
+            max_cross_rounds = research_state.get("max_cross_rounds") or research_max_cross_rounds()
+            if not is_opening:
+                cross_round = completed_cross_rounds(investment_debate_state["count"]) + 1
+                research_state = assign_cross_round(research_state, cross_round)
+                # Cross turns are built deterministically from research_state:
+                # brief, own accepted claims, newly accepted opposing claims and
+                # frozen assignments (each with excerpts), plus quality limits.
+                cross_block = render_cross_turn_prompt(
+                    research_state, "bull", cross_round,
+                    quality_block=render_quality_summary(state),
+                )
+
         prompt = f"""You are a Bull Analyst advocating for investing in the {target_label}. Your task is to build a strong, evidence-based case emphasizing growth potential, competitive advantages, and positive market indicators. Leverage the provided research and data to address concerns and counter bearish arguments effectively.
 
 Key points to focus on:
@@ -114,17 +132,21 @@ Market research report: {market_research_report}
 Social media sentiment report: {sentiment_report}
 Latest world affairs news: {news_report}
 {fundamentals_label}: {fundamentals_report}
-Conversation history of the debate: {history}
-Last bear argument: {current_response}
 Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position.
 """ + get_language_instruction()
 
-        if get_config().get("research_enabled", False):
-            quality_block = render_quality_summary(state)
-            if quality_block:
-                prompt = f"{prompt}\n\n{quality_block}"
-            if shared_brief:
-                prompt = f"{prompt}\n\n{shared_brief}"
+        if cross_block:
+            # Deterministic cross-round material replaces the full debate history.
+            prompt = f"{prompt}\n\n{cross_block}"
+        else:
+            # Opening (enhanced) or legacy mode: keep the history/current lines.
+            prompt = f"{prompt}\nConversation history of the debate: {history}\nLast bear argument: {current_response}"
+            if get_config().get("research_enabled", False):
+                quality_block = render_quality_summary(state)
+                if quality_block:
+                    prompt = f"{prompt}\n\n{quality_block}"
+                if shared_brief:
+                    prompt = f"{prompt}\n\n{shared_brief}"
 
         reports = {
             "market_report": state.get("market_report", ""),
@@ -132,19 +154,6 @@ Use this information to deliver a compelling bull argument, refute the bear's co
             "news_report": state.get("news_report", ""),
             "fundamentals_report": state.get("fundamentals_report", ""),
         }
-        claim_record = None
-        is_opening = research_state is not None and not has_opening(research_state, "bull")
-        max_cross_rounds = None
-        cross_round = 0
-        assignment_block = ""
-        if research_state is not None:
-            max_cross_rounds = research_state.get("max_cross_rounds") or research_max_cross_rounds()
-            if not is_opening:
-                cross_round = completed_cross_rounds(investment_debate_state["count"]) + 1
-                research_state = assign_cross_round(research_state, cross_round)
-                assignment_block = render_assignment_block(research_state, cross_round, "bull")
-        if assignment_block:
-            prompt = f"{prompt}\n\n{assignment_block}"
         if get_config().get("research_enabled", False):
             claim_record, research_state = record_opening_turn(
                 llm,

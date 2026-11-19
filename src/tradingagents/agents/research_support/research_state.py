@@ -322,35 +322,152 @@ def render_shared_brief(brief: Mapping) -> str:
     return "\n".join(lines)
 
 
+def _evidence_excerpts(research_state: Mapping, evidence_ids) -> list[str]:
+    """The brief excerpts for a claim's cited evidence ids, in cited order.
+
+    Deterministic and model-free: ids are resolved against the shared brief's
+    ``evidence_refs``; an id absent from the brief contributes no excerpt.
+    """
+    refs = research_state.get("evidence_refs") or []
+    by_id = {
+        str(ref["id"]): ref.get("excerpt", "")
+        for ref in refs
+        if isinstance(ref, Mapping) and ref.get("id")
+    }
+    excerpts = []
+    for cid in evidence_ids or []:
+        excerpt = by_id.get(str(cid))
+        if excerpt:
+            excerpts.append(excerpt)
+    return excerpts
+
+
+def _claims_index(research_state: Mapping) -> dict[str, Mapping]:
+    """Every assignable claim (accepted/unresolved) keyed by id, with its analyst."""
+    index = {}
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping):
+            continue
+        analyst = record.get("analyst")
+        for bucket in ("accepted", "unresolved"):
+            for claim in record.get(bucket, []):
+                if isinstance(claim, Mapping) and claim.get("id"):
+                    index[claim["id"]] = {**claim, "analyst": analyst}
+    return index
+
+
+def _claim_line(claim: Mapping, research_state: Mapping) -> str:
+    """One deterministic claim line with its cited excerpts appended."""
+    parts = [f"- {claim.get('id')} [{claim.get('priority', 'medium')}]: {claim.get('text', '')}"]
+    excerpts = _evidence_excerpts(research_state, claim.get("evidence_ids"))
+    for excerpt in excerpts:
+        parts.append(f'    excerpt: "{excerpt}"')
+    return "\n".join(parts)
+
+
+def summary_of_accepted_claims(research_state: Mapping, analyst: str) -> str:
+    """A deterministic summary of one researcher's own accepted claims.
+
+    Lists the researcher's accepted and unresolved claims in discovery order with
+    each claim's cited excerpt. Built purely from ``claim_records`` and the shared
+    brief (no model call). Returns "" when the researcher has none.
+    """
+    lines = []
+    for record in research_state.get("claim_records", []):
+        if not isinstance(record, Mapping) or record.get("analyst") != analyst:
+            continue
+        for bucket in ("accepted", "unresolved"):
+            for claim in record.get(bucket, []):
+                if isinstance(claim, Mapping) and claim.get("id") and claim.get("text"):
+                    lines.append(_claim_line(claim, research_state))
+    if not lines:
+        return ""
+    return "Your accepted claims:\n" + "\n".join(lines)
+
+
+def newly_accepted_opposing_claims(research_state: Mapping, analyst: str) -> str:
+    """The opponent's most recently accepted claims, with cited excerpts.
+
+    Uses the opponent's latest claim record so only *newly* accepted opposing
+    claims are shown. Deterministic and model-free. Returns "" when none.
+    """
+    opponent = "bear" if analyst == "bull" else "bull"
+    latest = None
+    for record in research_state.get("claim_records", []):
+        if isinstance(record, Mapping) and record.get("analyst") == opponent:
+            latest = record
+    if latest is None:
+        return ""
+    lines = []
+    for bucket in ("accepted", "unresolved"):
+        for claim in latest.get(bucket, []):
+            if isinstance(claim, Mapping) and claim.get("id") and claim.get("text"):
+                lines.append(_claim_line(claim, research_state))
+    if not lines:
+        return ""
+    return "Newly accepted opposing claims:\n" + "\n".join(lines)
+
+
 def render_assignment_block(research_state: Mapping, round_index: int, analyst: str) -> str:
     """Render the frozen assigned-claim block for one side's cross-turn prompt.
 
-    Lists each assigned opposing claim id (with its text) using a stable
-    ``target-id=<id>`` marker, and states the one-response-per-id contract. Absent
-    or empty assignments render an empty string so the opening prompt is
-    unchanged.
+    Lists each assigned opposing claim id (with its text and cited excerpts) using
+    a stable ``target-id=<id>`` marker, and states the one-response-per-id
+    contract. Absent or empty assignments render an empty string so the opening
+    prompt is unchanged.
     """
     assignments = research_state.get("assignments") or {}
     frozen = assignments.get(int(round_index)) or {}
     assigned = list(frozen.get(analyst, [])) if isinstance(frozen, Mapping) else []
     if not assigned:
         return ""
-    texts = {}
-    for record in research_state.get("claim_records", []):
-        if not isinstance(record, Mapping):
-            continue
-        for bucket in ("accepted", "unresolved"):
-            for claim in record.get(bucket, []):
-                if isinstance(claim, Mapping) and claim.get("id") in assigned:
-                    texts[claim["id"]] = claim.get("text", "")
+    index = _claims_index(research_state)
     lines = [
         "Assigned opposing claims",
         "Respond to each assigned claim id below with exactly one stance: "
         "agree, oppose, or unresolved.",
     ]
     for cid in assigned:
-        lines.append(f"- target-id={cid}: {texts.get(cid, '')}")
+        claim = index.get(cid)
+        if claim is None:
+            lines.append(f"- target-id={cid}: (unknown claim)")
+            continue
+        lines.append(f"- target-id={cid}: {claim.get('text', '')}")
+        for excerpt in _evidence_excerpts(research_state, claim.get("evidence_ids")):
+            lines.append(f'    excerpt: "{excerpt}"')
     return "\n".join(lines)
+
+
+def render_cross_turn_prompt(
+    research_state: Mapping, analyst: str, round_index: int, quality_block: str = ""
+) -> str:
+    """Compose a cross-turn prompt block deterministically from ``research_state``.
+
+    Sections (each omitted when empty), in order: the shared brief (with
+    excerpts), the researcher's own accepted-claims summary, the opponent's newly
+    accepted claims, the frozen response assignments, and the relevant quality
+    limits. No full debate history and no rejected reply text are included; both
+    remain in ``research_state`` for audit. Built with no model call.
+    """
+    sections = []
+    shared = research_state.get("shared_brief")
+    if isinstance(shared, Mapping):
+        sections.append(render_shared_brief(shared))
+    for section in (
+        summary_of_accepted_claims(research_state, analyst),
+        newly_accepted_opposing_claims(research_state, analyst),
+        render_assignment_block(research_state, round_index, analyst),
+    ):
+        if section:
+            sections.append(section)
+    if quality_block:
+        sections.append(quality_block)
+    sections.append(
+        "Cross-round guidance: rely only on the shared brief, your accepted "
+        "claims and the assigned opposing claims above. Provide one "
+        "agree/oppose/unresolved response per assigned target id."
+    )
+    return "\n\n".join(sections)
 
 
 def _stored_refs(research_state: Mapping) -> list:
