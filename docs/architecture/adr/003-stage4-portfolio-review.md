@@ -15,4 +15,17 @@ Focused Stage 4/reliability tests pass 124 cases. Full offline testing on the cu
 
 ## Open items
 
-The final Stage 3 control/vote schema, full DecisionRecord/ReviewRecord persistence, memory admission policy, and live account adapter require later interface agreement.
+The final Stage 3 control/vote schema and bound review bridge are now supplied by the integrated Stage 3
+receiving modules. Stage 4 now persists complete DecisionRecord and ReviewRecord values, keeps fixed-window
+PENDING/REJECTED outcomes, admits ACCEPTED reviews once, and exposes an as-of, reduction-only memory suggestion.
+Live brokerage/account adapters, authenticated reviewer identity, and benchmark-relative alpha remain outside
+the simulated Stage 4 boundary.
+
+## Completion addendum
+
+The current implementation adds `records.py`, `ReviewPlan`/`evaluate_review`, `RecordStore`,
+`AcceptedMemoryStore`, `admit_review`, and `suggest_reduction`. The new path preserves the original PM fields,
+does not recalculate the Stage 3 vote, and never grants execution authority. The supplied master(6) snapshot
+passes 199 focused Stage3/Stage4 cases and 2,956 offline cases with the three existing macOS failures in
+Windows-only lock simulation tests. The local checkout reproduces 90 focused Stage4 cases and 1,722 passes,
+with the same three macOS failures plus one sandbox cleanup failure in `test_no_data_handling.py`.

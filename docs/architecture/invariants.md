@@ -76,3 +76,19 @@
 - **Enforcing component**: src/tradingagents/portfolio_review/handoff.py
 - **Verification**: test/offline/test_stage4_full.py
 - **Fallback on violation**: block the handoff and stop account application until the handoff contract is corrected and reviewed.
+
+## INV-S4-2 Decision records retain the numerical basis
+
+- **Statement**: a persisted DecisionRecord retains the complete account snapshot, sizing rule, limits, approval quantities, status and source handoff used for the decision.
+- **Requirement**: REQ-FR-021
+- **Enforcing component**: `src/tradingagents/portfolio_review/records.py` (`DecisionRecord`, `RecordStore`)
+- **Verification**: `test/offline/test_pm_records_memory.py` checks lossless decimal serialization and idempotent record replay.
+- **Fallback on violation**: reject the record and obtain a fresh approval from the current snapshot.
+
+## INV-S4-3 Historical memory is time-bounded and reduction-only
+
+- **Statement**: only ACCEPTED reviews available by the candidate's `as_of` date can influence a later candidate. A suggestion preserves direction, never increases quantity and remains within the caller's hard limit.
+- **Requirement**: REQ-INV-021
+- **Enforcing component**: `src/tradingagents/portfolio_review/memory.py` (`admit_review`, `suggest_reduction`)
+- **Verification**: `test/offline/test_pm_records_memory.py` covers duplicate admission, future-review exclusion and adverse same-direction reduction.
+- **Fallback on violation**: ignore the historical suggestion and run the ordinary deterministic approval.

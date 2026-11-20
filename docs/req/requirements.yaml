@@ -497,8 +497,8 @@ requirements:
     - test/offline/test_stage4_full.py
     depends_on:
     - REQ-FR-011
-    tradeoff: The current primitive is deterministic and benchmark-free. Full ReviewRecord
-      admission and benchmark alpha remain follow-up work.
+    tradeoff: The current primitive is deterministic and benchmark-free. Benchmark-relative alpha remains an
+      application-level follow-up, while fixed-window ReviewRecord admission is implemented separately.
   - id: REQ-FR-015
     title: Memory feedback adapter
     type: functional
@@ -515,8 +515,8 @@ requirements:
     - test/offline/test_stage4_full.py
     depends_on:
     - REQ-FR-014
-    tradeoff: The adapter reuses the existing memory log and avoids a second storage
-      system. Full ACCEPTED/PENDING/REJECTED admission policy remains open.
+    tradeoff: The adapter reuses the existing memory log for compatibility. The separate bounded admission store
+      adds ACCEPTED/PENDING/REJECTED handling without introducing a vector database or second model path.
   - id: REQ-INV-009
     title: Stage 4 never authorizes execution
     type: invariant
@@ -535,6 +535,47 @@ requirements:
     - REQ-FR-012
     tradeoff: The zero-tolerance boundary prevents live execution coupling and requires
       callers to supply a separate execution system.
+  - id: REQ-FR-021
+    title: Stage 4 persists complete review records and admits validated experience
+    type: functional
+    statement: Stage 4 shall persist all numerical decision inputs and fixed-window review outcomes,
+      retain PENDING and REJECTED outcomes with reasons, and admit an ACCEPTED outcome at most once per
+      decision and evaluation window.
+    fit_criterion: Metric duplicate_or_incomplete_review_records_admitted. Threshold 0. Verification through
+      test/offline/test_pm_records_memory.py.
+    priority: should
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design and current portfolio_review/records.py and memory.py
+    verification:
+    - test/offline/test_pm_records_memory.py
+    depends_on:
+    - REQ-FR-014
+    - REQ-FR-015
+    tradeoff: A small append-only JSON record store supplies deterministic replay and duplicate protection;
+      external retention, access and deletion remain application responsibilities.
+    notes: DecisionRecord and ReviewRecord preserve the full supplied numerical basis. Missing future data
+      stays PENDING and invalid identity or quantities become REJECTED.
+  - id: REQ-INV-021
+    title: Historical experience can only reduce a current candidate
+    type: invariant
+    statement: An admitted historical review shall never reverse a candidate direction, increase its quantity,
+      or bypass an existing hard limit. Future observations must be filtered by the decision and evaluation
+      dates before they influence a candidate.
+    fit_criterion: Metric historical_suggestions_that_increase_or_reverse_candidates. Threshold 0. Verification
+      through test/offline/test_pm_records_memory.py.
+    priority: must
+    status: implemented
+    owner: Stage 4 (Portfolio Manager)
+    source: Stage 4 revised portfolio-review design and current portfolio_review/memory.py
+    verification:
+    - test/offline/test_pm_records_memory.py
+    depends_on:
+    - REQ-FR-021
+    tradeoff: A conservative same-direction reduction rule limits useful adaptation in exchange for a fail-closed
+      boundary around historical influence.
+    notes: Only ACCEPTED same-symbol reviews available at as_of are considered. The current policy can reduce
+      by at most half per adverse review and returns HOLD when the quantity reaches zero.
 
   # ================= Stage 3 additions (2026-11-17) =================
   - id: REQ-FR-016

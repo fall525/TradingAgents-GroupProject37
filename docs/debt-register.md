@@ -18,3 +18,8 @@
 - Review the register at the end of every sprint.
 
 | DEBT-007 | hidden dependency / integration debt | Stage 4 handoff and memory | Current Stage 4 uses the normalized stage3.portfolio_handoff.v1 compatibility path and a thin memory adapter. The final stage3_control/stage3_vote schema and full memory admission policy are not yet integrated. | Cross-stage acceptance and future-memory guarantees remain incomplete | Stage 3 interface freeze and next Stage 4 integration round | Stage 3 + Stage 4 |
+| DEBT-008 | boundary debt | Stage 4 external adapters | DecisionRecord/ReviewRecord and bounded memory admission are implemented for deterministic local simulation. Live account authenticity, reviewer authentication and benchmark-relative alpha remain application responsibilities. | Production integrations cannot claim live-account or benchmark guarantees | Add an approved external adapter contract and benchmark source | Stage 4 + receiving application |
+
+DEBT-007 resolution note: the bounded local DecisionRecord/ReviewRecord admission path is now implemented and
+covered by `test/offline/test_pm_records_memory.py`. The remaining boundary is the external receiving application,
+which must supply the final Stage3 settings, reviewer authority and durable production adapters.

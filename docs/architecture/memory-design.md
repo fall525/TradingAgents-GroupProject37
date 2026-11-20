@@ -50,3 +50,16 @@
 
 - Schema version: `1.0`; breaking changes bump the version and record the migration strategy in the ADR.
 - Backward compatibility with old checkpoints: all reads are `.get()`-defensive; absence means `unknown`.
+
+## Stage 4 bounded review memory
+
+Stage 4 keeps its DecisionRecord and ReviewRecord outside the LangGraph state channel. `RecordStore` persists
+the complete numerical decision basis and uses the repository file-lock helper plus temporary-file replacement.
+The record key is stable across replays. A different payload for an existing decision or review key is rejected.
+
+`evaluate_review()` uses one fixed future boundary and the same initial snapshot for Actual, Reference and HOLD.
+Missing observations remain `PENDING`; invalid identity, dates or quantities become `REJECTED`; only a complete
+calculation becomes `ACCEPTED`. `AcceptedMemoryStore` admits an accepted review once per decision and evaluation
+window. `suggest_reduction()` filters by both decision and evaluation dates and can only reduce the current
+same-direction candidate within its existing hard limit. No future observation is written into the original
+decision, and no memory suggestion can authorize execution.

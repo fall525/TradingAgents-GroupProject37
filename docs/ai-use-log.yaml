@@ -1139,7 +1139,6 @@ entries:
       - "git diff --check -> clean"
     human_review: "Review-only session; no Stage 4 source changes made. Supervisor to confirm before commit."
     notes: "Documentation review performed with the school DeepSeek V4 Flash model (cityu/CS5351/DeepSeek-V4-Flash) via OpenCode session ses_e21daed88ffea9m6x266Pzldvd. The reviewed Stage 4 documents were authored earlier in this PR; this entry records only the review and AI-use log repair."
-
   - id: AIU-2026-11-17-S2-003
     date: "2026-11-17"
     agent: "opencode"
@@ -1225,6 +1224,51 @@ entries:
     human_review: "Reviewed by supervisor; documentation-only count correction."
     notes: "No runtime or test behaviour changed."
 
+  - id: AIU-2026-11-20-S4-003
+    date: "2026-11-20"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e081008d9ffervNgyjM88qUS2K"
+    supervisor: "shizhongqi"
+    task: "Attempted a read-only school-model review of the Stage 4 DecisionRecord, ReviewRecord, bounded memory admission and reduction-only suggestion changes. The OpenCode provider returned an unexpected server error before the review began."
+    changed_paths:
+      - "docs/ai-use-log.yaml"
+    reviewed_paths: []
+    verification:
+      - "OpenCode run returned UnknownError before model work; no source or test files were changed by this session."
+    human_review: "The supervisor was informed that the designated model review could not start because the provider returned a server error."
+    notes: "This entry records a genuine failed review attempt and does not claim implementation authorship or successful verification."
+  - id: AIU-2026-11-20-S4-004
+    date: "2026-11-20"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    supervisor: "shizhongqi"
+    session: "ses_e21daed88ffea9m6x266Pzldvd"
+    task: "Read-only review of the existing Stage 4 DecisionRecord/ReviewRecord persistence, bounded memory admission, fixed-window Actual/Reference/HOLD evaluation, PENDING/REJECTED/ACCEPTED states, duplicate admission protection, as-of filtering, reduction-only historical influence, execution-authority boundary, requirements-to-test traceability, and the documented distinction between the supplied master(6) snapshot and this local checkout. This session reviewed the existing implementation and documents; it did not author the source changes."
+    changed_paths:
+      - "docs/ai-use-log.yaml"
+    reviewed_paths:
+      - "AGENTS.md"
+      - "docs/req/requirements.yaml"
+      - "docs/architecture/invariants.md"
+      - "docs/architecture/memory-design.md"
+      - "docs/architecture/trace-matrix.md"
+      - "docs/architecture/adr/003-stage4-portfolio-review.md"
+      - "docs/review-memo.md"
+      - "docs/debt-register.md"
+      - "Report.md"
+      - "src/tradingagents/portfolio_review/__init__.py"
+      - "src/tradingagents/portfolio_review/records.py"
+      - "src/tradingagents/portfolio_review/review.py"
+      - "src/tradingagents/portfolio_review/memory.py"
+      - "test/offline/test_pm_records_memory.py"
+    verification:
+      - "python scripts/validate_requirements.py -> 32 requirements valid"
+      - "ruff check --no-cache src/tradingagents/portfolio_review test/offline/test_pm_records_memory.py -> All checks passed"
+      - "pytest test/offline/test_pm_records_memory.py test/offline/test_stage4_full.py test/offline/test_pm_approval.py test/offline/test_m1_reliability.py -q -> 90 passed"
+      - "git diff --check -> clean"
+    human_review: "Read-only review session with the designated school model; no source or test changes were made. Supervisor to confirm before commit."
+    notes: "Review performed with the school DeepSeek V4 Flash model (cityu/CS5351/DeepSeek-V4-Flash) via OpenCode session ses_e21daed88ffea9m6x266Pzldvd. Implementation and documents agree on persistence, fixed-window evaluation, review states, duplicate admission, as-of filtering, reduction-only influence, the execution boundary, and the master(6)-vs-local-checkout distinction; requirements-to-test traceability for REQ-FR-021 and REQ-INV-021 is present in requirements.yaml, invariants.md and trace-matrix.md. This entry records only the review and log update."
   - id: AIU-2026-11-18-S2-005
     date: "2026-11-18"
     agent: "opencode"

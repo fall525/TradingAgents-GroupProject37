@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any
 
 from .approval import ApprovalResult, DecisionStatus
+from .records import DecisionRecord, ReviewRecord, ScenarioOutcome
 
 
 class FutureRunKind(StrEnum):
@@ -105,3 +108,111 @@ class FutureRunReview:
             "holding_days": self.holding_days,
             "reflection": reflection,
         }
+
+
+@dataclass(frozen=True)
+class ReviewPlan:
+    """A fixed evaluation window chosen before future prices are known."""
+
+    holding_days: int
+    evaluation_at: str | None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.holding_days, bool) or not isinstance(self.holding_days, int):
+            raise ValueError("holding_days must be an integer")
+        if self.holding_days <= 0:
+            raise ValueError("holding_days must be positive")
+        if self.evaluation_at is not None:
+            _parse_date(self.evaluation_at, "evaluation_at")
+
+
+def _parse_date(value: str, name: str) -> date:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be an ISO date")
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an ISO date") from exc
+
+
+def _scenario(record: DecisionRecord, name: str, quantity: int, outcome_price: Decimal) -> ScenarioOutcome:
+    snapshot = record.snapshot
+    entry_price = snapshot.price
+    initial_value = snapshot.value
+    if quantity < 0:
+        raise ValueError("scenario quantity must be non-negative")
+    if record.action == "BUY":
+        cash = snapshot.cash - entry_price * quantity
+        shares = snapshot.shares + quantity
+    elif record.action == "SELL":
+        cash = snapshot.cash + entry_price * quantity
+        shares = snapshot.shares - quantity
+    else:
+        cash, shares = snapshot.cash, snapshot.shares
+    if cash < 0 or shares < 0:
+        raise ValueError(f"{name} scenario would create an invalid account")
+    final_value = cash + shares * outcome_price
+    return ScenarioOutcome(
+        name=name,
+        action=record.action if quantity else "HOLD",
+        quantity=quantity,
+        entry_price=entry_price,
+        outcome_price=outcome_price,
+        initial_value=initial_value,
+        final_value=final_value,
+        pnl=final_value - initial_value,
+    )
+
+
+def evaluate_review(
+    record: DecisionRecord,
+    review_plan: ReviewPlan,
+    market_observations: Mapping[str, Any],
+) -> ReviewRecord:
+    """Evaluate Actual, Reference and HOLD at one fixed future boundary.
+
+    Missing observations or an unreached evaluation boundary produce PENDING.
+    Invalid identity, price or quantity data produce REJECTED. Future values are
+    read only here and never mutate the original decision record.
+    """
+    if not isinstance(record, DecisionRecord):
+        raise ValueError("record must be a DecisionRecord")
+    if not isinstance(review_plan, ReviewPlan):
+        raise ValueError("review_plan must be a ReviewPlan")
+    if not isinstance(market_observations, Mapping):
+        raise ValueError("market_observations must be a mapping")
+    if review_plan.evaluation_at is None:
+        return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
+                            record.decision_at, None, "PENDING",
+                            "evaluation window is not configured")
+    observed_at = market_observations.get("price_at")
+    if observed_at is None or market_observations.get("price") is None:
+        return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
+                            record.decision_at, None, "PENDING",
+                            "future market observation is not available")
+    try:
+        target = _parse_date(review_plan.evaluation_at, "evaluation_at")
+        observed_date = _parse_date(observed_at, "price_at")
+        decision_date = _parse_date(record.decision_at, "decision_at")
+        if observed_date < target or target < decision_date:
+            return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
+                                record.decision_at, observed_at, "PENDING",
+                                "evaluation window has not reached its fixed boundary")
+        outcome_price = _price(market_observations["price"], "outcome_price")
+        actual_quantity = market_observations.get("actual_quantity", record.approved_quantity or 0)
+        if (isinstance(actual_quantity, bool) or not isinstance(actual_quantity, int)
+                or actual_quantity < 0
+                or record.approved_quantity is None
+                or actual_quantity > record.approved_quantity):
+            raise ValueError("actual_quantity is outside the approved quantity")
+        scenarios = (
+            _scenario(record, "ACTUAL", actual_quantity, outcome_price),
+            _scenario(record, "REFERENCE", record.reference_quantity or 0, outcome_price),
+            _scenario(record, "HOLD", 0, outcome_price),
+        )
+    except (TypeError, ValueError, ArithmeticError) as exc:
+        return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
+                            record.decision_at, str(observed_at), "REJECTED", str(exc))
+    return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
+                        record.decision_at, str(observed_at), "ACCEPTED",
+                        "validated fixed-window review", scenarios)
