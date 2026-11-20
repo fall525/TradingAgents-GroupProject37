@@ -1,86 +1,123 @@
-// Course file-level governance artifact; default deny.
-// Intended evaluation: last matching rule wins; broad fallbacks precede specific grants.
-// Original Stage 1 grants/additive wiring are retained; Stage 5 ask is task-scoped.
-// Not a verified native OpenCode configuration or OS enforcement mechanism.
-// ADR-006 and the permission model describe authority; human review is required.
+// opencode file-level permission model (project level)
+// Rule: default deny (no read, no write); every path is explicitly whitelisted.
+// Enforced together with AGENTS.md section 4 and human supervision.
+// This file is a course governance artifact; actual execution still follows human approval and AGENTS.md.
 {
   "schema_version": "1.0",
   "project": "TradingAgents-GroupProject37",
-  "default": { "read": "deny", "write": "deny" },
+  "default": {
+    "read": "deny",
+    "write": "deny"
+  },
   "rules": [
-    // Broad fallback: lower priority than the specific grants below
-    {"path": "**", "read": "deny", "write": "deny"},
-    {"path": "src/tradingagents/**", "read": "allow", "write": "deny"},
-    {"path": "src/cli/**", "read": "allow", "write": "deny"},
-    {"path": "test/**", "read": "allow", "write": "deny"},
-    {"path": "docs/**", "read": "allow", "write": "deny"},
-    {"path": "prompts/**", "read": "allow", "write": "deny"},
-    {"path": "AGENTS.md", "read": "allow", "write": "deny"},
-    {"path": "Prompt.md", "read": "allow", "write": "deny"},
-    {"path": ".github/**", "read": "allow", "write": "deny"},
-    {"path": ".opencode/**", "read": "allow", "write": "deny"},
-    {"path": ".agent/**", "read": "allow", "write": "deny"},
-    {"path": "pyproject.toml", "read": "allow", "write": "deny"},
-    {"path": "default_config.py", "read": "allow", "write": "deny"},
-    // Original Stage 1 grants and ADR-002 additive wiring, unchanged
-    {"path": "src/tradingagents/guardrails/**", "read": "allow", "write": "allow"},
-    {"path": "src/tradingagents/agents/analysts/**", "read": "allow", "write": "allow"},
-    {"path": "test/offline/test_guardrails_*.py", "read": "allow", "write": "allow"},
-    {"path": "src/tradingagents/agents/state.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/graph/setup.py", "read": "allow", "write": "ask"},
-    // Stage 5: ask requires an exact approved task; no permanent write authority
-    {"path": "src/tradingagents/reliability.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/agents/structured.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/default_config.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/llm_clients/factory.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/dataflows/router.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/dataflows/vendors/yahoo/common.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/dataflows/vendors/reddit.py", "read": "allow", "write": "ask"},
-    {"path": "src/cli/audit.py", "read": "allow", "write": "ask"},
-    {"path": "src/cli/run.py", "read": "allow", "write": "ask"},
-    {"path": "src/cli/main.py", "read": "allow", "write": "ask"},
-    {"path": "src/cli/stats_handler.py", "read": "allow", "write": "ask"},
-    {"path": "src/tradingagents/baseline.py", "read": "allow", "write": "ask"},
-    {"path": "examples/baseline_manifest.json", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_m1_reliability.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_structured_agents.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_m2_audit.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_m2_recovery.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_baseline.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_vendor_routing.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_vendor_errors.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_cli_display.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_cli_no_console.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_cli_memory_log.py", "read": "allow", "write": "ask"},
-    {"path": "test/offline/test_research_enabled.py", "read": "allow", "write": "ask"},
-    {"path": "docs/ai-use-log.yaml", "read": "allow", "write": "ask"},
-    {"path": "docs/experiments/stage5/baseline/baseline_manifest.json", "read": "allow", "write": "ask"},
-    {"path": "docs/experiments/stage5/baseline/baseline_cases.csv", "read": "allow", "write": "ask"},
-    {"path": "docs/experiments/stage5/baseline/baseline_summary.md", "read": "allow", "write": "ask"},
-    {"path": "docs/req/requirements.yaml", "read": "allow", "write": "ask"},
-    {"path": "architecture-blueprint.md", "read": "allow", "write": "ask"},
-    {"path": "docs/architecture/adr/*stage5*.md", "read": "allow", "write": "ask"},
-    {"path": "docs/architecture/invariants.md", "read": "allow", "write": "ask"},
-    {"path": "docs/architecture/trace-matrix.md", "read": "allow", "write": "ask"},
-    {"path": "docs/architecture/memory-design.md", "read": "allow", "write": "ask"},
-    {"path": "docs/architecture/permission-model.md", "read": "allow", "write": "ask"},
-    {"path": "docs/architecture/runtime-policy-catalog.md", "read": "allow", "write": "ask"},
-    {"path": "docs/architecture/evaluation-table.md", "read": "allow", "write": "ask"},
-    {"path": "docs/code-governance/structural-constraints.md", "read": "allow", "write": "ask"},
-    {"path": "docs/code-governance/mcp-tool-manifest.md", "read": "allow", "write": "ask"},
-    // Final protections: other stages and sensitive files
-    {"path": "src/tradingagents/agents/researchers/**", "read": "allow", "write": "deny"},
-    {"path": "src/tradingagents/agents/trader/**", "read": "allow", "write": "deny"},
-    {"path": "src/tradingagents/agents/managers/**", "read": "allow", "write": "deny"},
-    {"path": "src/tradingagents/agents/risk_mgmt/**", "read": "allow", "write": "deny"},
-    {"path": "src/tradingagents/agents/stage3_*.py", "read": "allow", "write": "deny"},
-    {"path": "src/tradingagents/portfolio_review/**", "read": "allow", "write": "deny"},
-    {"path": ".env", "read": "deny", "write": "deny"},
-    {"path": ".env.*", "read": "deny", "write": "deny"},
-    {"path": "*.env", "read": "deny", "write": "deny"},
-    {"path": "*.env.*", "read": "deny", "write": "deny"},
-    {"path": "*.pem", "read": "deny", "write": "deny"},
-    {"path": "*.key", "read": "deny", "write": "deny"},
-    {"path": ".git/**", "read": "deny", "write": "deny"}
+    // ---- Writable in this stage (Stage 1 analyst layer) ----
+    { "path": "src/tradingagents/guardrails/**", "read": "allow", "write": "allow" },
+    { "path": "src/tradingagents/agents/analysts/**", "read": "allow", "write": "allow" },
+    { "path": "test/offline/test_guardrails_*.py", "read": "allow", "write": "allow" },
+
+    // ---- Additive wiring only per ADR-002 (human review required) ----
+    { "path": "src/tradingagents/agents/state.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/graph/setup.py", "read": "allow", "write": "ask" },
+
+    // ---- Read-only (frozen; writes denied) ----
+    { "path": "src/tradingagents/**", "read": "allow", "write": "deny" },
+    { "path": "src/cli/**", "read": "allow", "write": "deny" },
+    { "path": "test/**", "read": "allow", "write": "deny" },
+    { "path": "docs/**", "read": "allow", "write": "deny" },
+    { "path": "prompts/**", "read": "allow", "write": "deny" },
+    { "path": "AGENTS.md", "read": "allow", "write": "deny" },
+    { "path": "Prompt.md", "read": "allow", "write": "deny" },
+    { "path": ".github/**", "read": "allow", "write": "deny" },
+    { "path": ".opencode/**", "read": "allow", "write": "deny" },
+    { "path": ".agent/**", "read": "allow", "write": "deny" },
+    { "path": "pyproject.toml", "read": "allow", "write": "deny" },
+    { "path": "default_config.py", "read": "allow", "write": "deny" },
+
+    // ---- Everything else is denied ----
+    { "path": "**", "read": "deny", "write": "deny" },
+
+    // ---- Stage 5 (S5) additions: BEGIN ----
+    // The complete Stage 1 block above keeps its original text and order.
+    // Intended last-match evaluation: this overlay follows the legacy catch-all.
+    // Compatibility entries restate the original S1 read-only rules and five grants.
+    // This retains the reviewed effective policy; it adds no new S1 authority.
+    // Native OpenCode / OS enforcement has not been independently verified.
+
+    // S5 compatibility: original S1 read-only baseline and precise grants
+    { "path": "src/tradingagents/**", "read": "allow", "write": "deny" },
+    { "path": "src/cli/**", "read": "allow", "write": "deny" },
+    { "path": "test/**", "read": "allow", "write": "deny" },
+    { "path": "docs/**", "read": "allow", "write": "deny" },
+    { "path": "prompts/**", "read": "allow", "write": "deny" },
+    { "path": "AGENTS.md", "read": "allow", "write": "deny" },
+    { "path": "Prompt.md", "read": "allow", "write": "deny" },
+    { "path": ".github/**", "read": "allow", "write": "deny" },
+    { "path": ".opencode/**", "read": "allow", "write": "deny" },
+    { "path": ".agent/**", "read": "allow", "write": "deny" },
+    { "path": "pyproject.toml", "read": "allow", "write": "deny" },
+    { "path": "default_config.py", "read": "allow", "write": "deny" },
+    { "path": "src/tradingagents/guardrails/**", "read": "allow", "write": "allow" },
+    { "path": "src/tradingagents/agents/analysts/**", "read": "allow", "write": "allow" },
+    { "path": "test/offline/test_guardrails_*.py", "read": "allow", "write": "allow" },
+    { "path": "src/tradingagents/agents/state.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/graph/setup.py", "read": "allow", "write": "ask" },
+
+    // S5 task-scoped ask rules: exact task approval required
+    { "path": "src/tradingagents/reliability.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/agents/structured.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/default_config.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/llm_clients/factory.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/dataflows/router.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/dataflows/vendors/yahoo/common.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/dataflows/vendors/reddit.py", "read": "allow", "write": "ask" },
+    { "path": "src/cli/audit.py", "read": "allow", "write": "ask" },
+    { "path": "src/cli/run.py", "read": "allow", "write": "ask" },
+    { "path": "src/cli/main.py", "read": "allow", "write": "ask" },
+    { "path": "src/cli/stats_handler.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/baseline.py", "read": "allow", "write": "ask" },
+    { "path": "examples/baseline_manifest.json", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_m1_reliability.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_structured_agents.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_m2_audit.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_m2_recovery.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_baseline.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_vendor_routing.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_vendor_errors.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_cli_display.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_cli_no_console.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_cli_memory_log.py", "read": "allow", "write": "ask" },
+    { "path": "test/offline/test_research_enabled.py", "read": "allow", "write": "ask" },
+    { "path": "docs/ai-use-log.yaml", "read": "allow", "write": "ask" },
+    { "path": "docs/experiments/stage5/baseline/baseline_manifest.json", "read": "allow", "write": "ask" },
+    { "path": "docs/experiments/stage5/baseline/baseline_cases.csv", "read": "allow", "write": "ask" },
+    { "path": "docs/experiments/stage5/baseline/baseline_summary.md", "read": "allow", "write": "ask" },
+    { "path": "docs/req/requirements.yaml", "read": "allow", "write": "ask" },
+    { "path": "architecture-blueprint.md", "read": "allow", "write": "ask" },
+    { "path": "docs/architecture/adr/*stage5*.md", "read": "allow", "write": "ask" },
+    { "path": "docs/architecture/invariants.md", "read": "allow", "write": "ask" },
+    { "path": "docs/architecture/trace-matrix.md", "read": "allow", "write": "ask" },
+    { "path": "docs/architecture/memory-design.md", "read": "allow", "write": "ask" },
+    { "path": "docs/architecture/permission-model.md", "read": "allow", "write": "ask" },
+    { "path": "docs/architecture/runtime-policy-catalog.md", "read": "allow", "write": "ask" },
+    { "path": "docs/architecture/evaluation-table.md", "read": "allow", "write": "ask" },
+    { "path": "docs/code-governance/structural-constraints.md", "read": "allow", "write": "ask" },
+    { "path": "docs/code-governance/mcp-tool-manifest.md", "read": "allow", "write": "ask" },
+
+    // S5 protections: other stages and sensitive files
+    { "path": "src/tradingagents/agents/researchers/**", "read": "allow", "write": "deny" },
+    { "path": "src/tradingagents/agents/trader/**", "read": "allow", "write": "deny" },
+    { "path": "src/tradingagents/agents/managers/**", "read": "allow", "write": "deny" },
+    { "path": "src/tradingagents/agents/risk_mgmt/**", "read": "allow", "write": "deny" },
+    { "path": "src/tradingagents/agents/stage3_*.py", "read": "allow", "write": "deny" },
+    { "path": "src/tradingagents/portfolio_review/**", "read": "allow", "write": "deny" },
+    { "path": ".env", "read": "deny", "write": "deny" },
+    { "path": ".env.*", "read": "deny", "write": "deny" },
+    { "path": "*.env", "read": "deny", "write": "deny" },
+    { "path": "*.env.*", "read": "deny", "write": "deny" },
+    { "path": "*.pem", "read": "deny", "write": "deny" },
+    { "path": "*.key", "read": "deny", "write": "deny" },
+    { "path": ".git/**", "read": "deny", "write": "deny" }
+    // ---- Stage 5 (S5) additions: END ----
+
   ]
 }

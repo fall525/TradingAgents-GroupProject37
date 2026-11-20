@@ -89,7 +89,7 @@ All W entries require task approval; their inclusion records the supplied M1–M
 
 ### Ordering and enforcement
 
-The JSONC file is a course-specific governance artifact, not a verified native OpenCode configuration. Its intended rule evaluation is last matching rule wins. Broad fallback/read-only rules precede specific Stage 1 grants and Stage 5 ask rules; final secrets and protected business-path denials take precedence. There is no final catch-all denial that swallows the specific grants.
+The JSONC file is a course-specific governance artifact, not a verified native OpenCode configuration. The original Stage 1 block is retained in full, in its original order. A clearly marked Stage 5 (S5) block is appended after the legacy catch-all. Under the intended last-match semantics, its compatibility entries restate the existing read-only baseline and five specific Stage 1 grants, followed by task-scoped Stage 5 ask rules and final protections. This preserves the already reviewed effective policy without deleting Stage 1 content or granting new Stage 1 authority; the legacy catch-all cannot swallow the later S5 block.
 
 The original Stage 1 guardrails/analyst permissions and two ADR-002 additive wiring permissions remain. Stage 5 ask means that a concrete approved task is required, not that historical ownership grants future writes. Role and task constraints continue to apply even when a path matches.
 
