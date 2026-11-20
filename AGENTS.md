@@ -109,3 +109,60 @@ The Stage 1 writable and frozen lists above describe its original module work. S
 The active Stage 3 boundary is the existing research plan, guarded Trader proposal, ordered risk discussion and optional final vote. Stage 4 retains quantity calculation, account and price inputs, business review and optional local account application. The graph approval entry supplies saved Stage 3 configuration and requires the validated completed receipt.
 
 Source owners review shared changes to graph, account, approval, audit and reliability code. The declared contribution does not grant blanket access to other files or establish a completed source-owner review. Preserve existing exports, checkpoints and upstream report text.
+
+## Stage 5 — Baseline, Run Audit and Reliability Constraints
+
+### Build target and applicability
+
+Stage 5 extends existing TradingAgents with deterministic classification/bounded recovery (FR-001/002/003), CLI audit (AUD-001) and six-case aggregation/comparison (BAS-001). Existing Graph/Agents retain investment decisions. Audit and Baseline observe, record and evaluate without changing ratings.
+
+This section applies to Stage 5 tasks only. Original Stage 1 guardrails permissions/additive wiring and the existing Stage 3 integration rules remain stage-specific. Historical Stage 5 changes do not authorize future writes; each task names its exact approved files.
+
+### Read before edit
+
+1. Read central Stage 5 requirements and related invariants; identify the behaviors behind BAS-001, AUD-001 and FR-001/002/003.
+2. Read Blueprint Stage 5, ADR-006 and `docs/architecture/{invariants,trace-matrix,runtime-policy-catalog,memory-design,permission-model,evaluation-table}.md`.
+3. Read Structural/Verification Constraints, MCP Tool Manifest, both rule files and JSONC permissions.
+4. Check current master, working branch, actual source, callers and tests. Old plans are not source facts.
+5. Read Prompt.md. Propose scope, interfaces, tests and cross-stage effects before implementation; obtain actual human approval for plan/tests.
+
+CI uses Python 3.13; local versions must be reported accurately. Use `ruff check --no-cache .` and `python -m pytest test/offline`. Live tests/paid experiments need separate human authorization. This documentation-alignment task changes no runtime behavior and grants no new feature implementation.
+
+### Module responsibilities
+
+| Component | Path | Stage 5 responsibility |
+|---|---|---|
+| Shared reliability | `src/tradingagents/reliability.py` | ErrorCategory, safe FailureInfo, RecoveryBudget, record_fallback |
+| Structured Helpers | `src/tradingagents/agents/structured.py` | Separate compatibility failure from runtime failure; preserve signatures |
+| Configuration/Factory | `src/tradingagents/default_config.py`, `src/tradingagents/llm_clients/factory.py` | Validate/forward per-request timeout to supported clients |
+| Router/Vendors | `src/tradingagents/dataflows/router.py`, Yahoo common, Reddit | Bounded idempotent reads, configured switches, retry ownership |
+| CLI audit | `src/cli/audit.py`, run/main/stats_handler | Lifecycle, four outcomes, safe observable metrics and artifacts |
+| Baseline | `src/tradingagents/baseline.py`, example Manifest | Read-only aggregation, pairing and synthetic example |
+| Tests | Approved M1/M2/Baseline and affected CLI/Router/Agent tests | Positive/negative requirements and compatibility regression |
+
+Shared Helper, Factory, Router, CLI and existing-test work lists affected functions/callers and regression evidence. Stage 5 does not modify State, Graph topology/routing, Agent Prompts, S1–S4 business logic, trading approval or result fields without separate cross-stage approval.
+
+### Integration contracts
+
+1. Preserve AgentState, Graph order, `final_trade_decision`, `final_rating`, factory signatures and tool returns. Add no Stage 5 State channel.
+2. Only explicitly unsupported Structured, None and definite Schema/parse failures permit free-text. Runtime timeout/auth/rate/network/Provider/unknown errors propagate; do not fabricate Hold/BUY/SELL/success.
+3. `llm_timeout_seconds` controls one request. Extra application retries default to zero and require shared RecoveryBudget permission for idempotent Router reads. Do not infer SDK attempts.
+4. Actual switching boundaries own technical fallback; business Hold/REVIEW or approval reduction is not fallback. S4 owns PM-local wiring/tests.
+5. CLI outcomes are success, review_required, failed, interrupted; audit_status is independent. Observer failure preserves the original business result/exception. Exclude complete Prompts, Responses, secrets, raw exceptions and personal absolute paths.
+6. Baseline is read-only, pairs case_id values and retains failed/Pending/unknown facts and correct Hold denominators. Keep Baseline, Candidate and derived settlement sources separate.
+7. Stage 5 adds no checkpoint-recovery/cross-process resume feature; do not claim one in tests or delivery.
+
+### ADD, approval and delivery
+
+Identify requirements, scenarios, drivers, acceptance metrics and existing reusable mechanisms. Compare only necessary tactics; define responsibilities/interfaces without a generic recovery platform or event bus. Propose independently verifiable steps with exact files, tests, negative cases and risks, then obtain human approval. Implement approved tests/behavior in small steps and retain actual failures/skips.
+
+Review prioritizes P0/P1, contracts, safety, normal-path failures and required gates. Record nonblocking limits without endless review expansion. Report changes, mapping, evidence, risks and next steps; the human decides acceptance and merge. Explicit user authorization for a documentation task does not establish historical human approvals.
+
+### Verification and change policy
+
+- Every requirement has a test mapping; each invariant has a violation-catching negative. Offline tests use fakes, no network, secrets or real accounts.
+- Run targeted tests, applicable full offline regression and static checks. Do not delete/weaken tests or change gate checkers to hide failure.
+- Update affected D1/D2 ownership/permission/test mapping and actual AI-use evidence together. Preserve the existing Stage 1–4 text and historical records.
+- Ordinary features cannot modify shared governance, workflows or checkers. This task authorizes only its listed documentation/ID integration; safety permission policy remains subject to human review.
+- Record real Agent/model/session information. If the fixed AI-use checker rejects actual tool identity, report the conflict instead of inventing a compliant identity or rewriting the checker.
+- Local checks do not establish GitHub Actions or Branch Protection success. Frozen Original data is not a Candidate result, and unobserved Provider/SDK behavior is not verified evidence.

@@ -48,3 +48,53 @@ Choose **A**: best durability, parallel safety, and downstream usability, with o
 - Review forbids edits to `agents/state.py` / `graph/setup.py` -> re-evaluate B;
 - The subgraph architecture changes (whitelist removed or analysts become sequential) -> re-evaluate C/A;
 - Envelope size becomes a checkpoint-performance problem -> consider "disk + state reference" hybrid.
+
+## Stage 5 — Architecture Candidate Evaluation
+
+### Decision problem
+
+The existing Graph, Structured Helper, Factory, Router, CLI and Decision Log need testable classification, bounded recovery, technical fallback, audit and Baseline comparison while preserving Graph, State, rating and interface contracts. Drivers are visible runtime failure, consistent cross-stage semantics, traceable facts, bounded extra-call cost and offline verification within existing modules.
+
+### Candidates
+
+| ID | Approach | Summary |
+|---|---|---|
+| A (selected) | Shared Reliability Core + CLI side-path Audit + bounded Router recovery + read-only Baseline | Shared deterministic semantics/budget; actual call boundaries decide retry/fallback; CLI owns run outcomes; aggregator reads stored facts |
+| B | Independent Agent/Stage-local error handling and statistics | Fewer shared-interface edits, but duplicated policy and inconsistent accounting |
+| C | Graph-level middleware and event platform | Intercept execution and coordinate events/recovery; richer observation but invasive execution/state changes |
+
+### Dimensions and weights
+
+| Dimension | Weight | Focus |
+|---|---:|---|
+| Existing architecture/interface compatibility | 0.25 | Preserve order, State, public APIs and rating semantics |
+| Runtime safety and consistent errors | 0.25 | Propagation, permitted fallback only and no fabricated outcomes |
+| Audit/evidence completeness | 0.15 | Outcomes, usage coverage, actual switches and settlement provenance |
+| Offline testability | 0.15 | Isolated timeout, parse, Router and Audit injections, including negatives |
+| Complexity and extra-call cost | 0.15 | Bounded implementation, default retry cost and coordination risk |
+| Extension cost | 0.05 | Evolving categories, observation points and bounded recovery |
+
+Scores are design judgments from 1–5 (5 best), not experimental measurements. Weighted total is the sum of score times weight.
+
+| Dimension | A | B | C |
+|---|---|---|---|
+| Compatibility | 5 (minimal boundary extensions) | 4 (distributed edits) | 2 (Graph wiring) |
+| Safety/consistency | 5 (common categories, boundary decisions) | 2 (policy drift) | 4 (central interception, more execution semantics) |
+| Audit completeness | 3 (run facts, no full call tree) | 2 (scattered formats) | 5 (event-level observation) |
+| Testability | 5 (isolated classification/budget/audit/aggregation) | 3 (cross-caller assembly) | 3 (scheduler/event concurrency) |
+| Complexity/cost | 5 (zero extra retries by default) | 2 (duplication and fragmented budgets) | 1 (platform maintenance) |
+| Extension | 3 (incremental ports) | 3 (quick local edits, costly consistency) | 5 (richer platform) |
+| Weighted total | 4.60 | 2.70 | 3.10 |
+
+### Conclusion
+
+Select A: deterministic shared categories, Structured eligibility and retry budgets address the main safety risks while preserving contracts. CLI audit and read-only aggregation allow fake-LLM, failure-injection and fixed-case verification without a new execution framework.
+
+B is initially easy locally but risks divergent Timeout, Schema Parse, No Data and fallback semantics and fragmented budgets. C offers a richer call chain but changes Graph boundaries, adds persistence/concurrency work and exceeds the required run-level audit scope.
+
+### Re-evaluation triggers
+
+- Actual integration proves existing Helper/Router boundaries cannot preserve consistent exception/fallback semantics.
+- Approved audit fields cannot express a critical failure/quality metric and tests demonstrate the lightweight design is insufficient.
+- A new approved requirement needs whole-Graph deadlines, cross-process recovery or call-level event tracing.
+- Material Graph scheduling, Agent interface or experiment-input changes invalidate current responsibilities and tests.

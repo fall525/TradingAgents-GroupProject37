@@ -572,3 +572,79 @@
 - **Operational metadata**: AI-use log entry AIU-2026-11-11-004.
 - **Security & efficiency**: No credentials; offline demo.
 - **Verdict**: APPROVE.
+
+## Stage 5 — Historical Review Summaries
+
+The following records translate the supplied D4 handoff. Dates, verdicts and historical counts identify that handoff's development/review cycle; they are not claims that this documentation task reran those checks or obtained a new human approval. The later historical-source reruns have different counts and remain separate evidence. Current source and the frozen publication were independently checked during alignment; private review archives are not uploaded or asserted to be repository files.
+
+### RM-2026-11-05-S5-M1 — Shared Reliability and Structured boundaries
+
+- **Scope**: reliability, Structured Helper, configuration, Factory and M1/Structured tests; FR-001/002/003.
+- **Spec alignment**: Safe categories only; per-request timeout; compatibility fallback only for unsupported Structured/definite parsing; runtime failures propagate.
+- **Architecture alignment**: Existing signatures/callers; no Graph, State, Prompt or business-field changes.
+- **Code/test evidence reported in the handoff**: Initial review found P0: bare JSONDecodeError can originate in a damaged SDK HTTP response, not model-text parsing. Real Adapter offline tests for chat/completions and responses subsequently required original exception propagation, zero free-text and zero fallback. Reported results: 109 related passes, 1326 full offline passes / 3 skips, Ruff passed. These are historical counts, not current acceptance totals.
+- **Operational metadata**: The handoff cites separate test preapproval, execution and focused P0-fix records; those approvals are not recreated here.
+- **Security/efficiency**: No raw exception/secrets in summaries; no ordinary LLM application retry.
+- **Historical verdict**: CHANGES REQUIRED initially; the supplied record reports the focused repair/regression completed and later stages used that interface.
+- **Related defect**: BUG-2026-11-05-01. No new Provider middleware.
+
+### RM-2026-11-05-S5-M2 — CLI Audit and bounded Router recovery
+
+- **Scope**: CLI Audit/run/main/stats, reliability, Router, Yahoo/Reddit and M2 tests; AUD-001 and FR-001/002/003.
+- **Spec/architecture**: Four outcomes, safe atomic persistence, Scope isolation, run-shared budget, configured Vendor fallback, CLI-owned audit, no State/Graph/Hold changes.
+- **Code/test evidence reported in the handoff**: Independent focused groups of 73 and 133, totaling 206 passes; Ruff/Diff passed. Development full regression was reported as 1373 passed / 3 skipped; it was not rerun by that reviewer.
+- **Operational metadata**: Per-run identity, failed/interrupted paths and unknown SDK attempts/usage retained.
+- **Security/efficiency**: No raw Prompt/Response/exception/secrets; default zero application retry; synchronized budget check/consume.
+- **Historical verdict**: APPROVE (M2 independent review: PASS).
+- **Boundary**: M2 shared audit and data recovery, not later integration or Candidate execution.
+
+### RM-2026-11-07-S5-M3 — Read-only Baseline aggregation/comparison
+
+- **Scope**: baseline.py, example Manifest, offline CLI and Baseline tests; BAS-001.
+- **Spec/architecture**: Exact case_id pairing; failures/Pending retained; specified metrics; no external execution, rerun, price fetch or Decision Log write.
+- **Code/test evidence reported in the handoff**: M3-T01–T10 preapproved with Red evidence, then all passed; full offline 1509 passed / 3 skipped; Ruff, Diff, CLI demonstration and AI-use preflight passed. Synthetic examples are not investment-performance evidence.
+- **Operational metadata**: Three aggregation outputs; missing usage is not a reliable zero.
+- **Security/efficiency**: Stored inputs only; no paid calls or price requests.
+- **Historical verdict**: APPROVE (M3-C local delivery acceptance).
+- **Limitation**: Later Original normalization is a separate input format; see DEBT-009.
+
+### RM-2026-11-12-S5-M4-A — Independent P0/P1 integration review
+
+- **Scope**: A1 default Decision Log artifact, A2 safe unknown exception-type diagnostics, A3 CLI persistence tests; Audit/reliability/run and corresponding tests.
+- **Spec**: A1 permits only the validated default log reference; A2 accepts a bounded safe identifier; failed A3 outcomes must not have successful-run persistence effects.
+- **Architecture**: No Memory/Settlement/Graph/Baseline rewrite; Audit JSON/Markdown share facts.
+- **Code/test evidence reported in the handoff**: A1/A2 had no P0/P1. A3 P1: `_execute_analysis()` persisted the Decision Log and called checkpoint cleanup before outer terminal classification. Blank/invalid ratings could become pending entries before CLI reported failed. Four invalid outcomes were reproduced with real persistence.
+- **Operational metadata**: That review was read-only and did not itself repair source; independent report/reproduction retained separately.
+- **Security/efficiency**: A2 does not leak raw exceptions. A3 could contaminate seed/settlement inputs.
+- **Historical verdict**: CHANGES REQUIRED (A3 P1 blocked M4 closure).
+- **Related defect**: BUG-2026-11-12-01.
+
+### RM-2026-11-13-S5-M4-C — P1 repair, regression and PR #11 preparation
+
+- **Scope**: A3 pre-persistence validation, M4-B Research-to-Audit fallback cases and M4-C scope/gates; CLI run/audit, reliability and three tests.
+- **Spec**: Only success/review_required enter existing successful persistence; invalid outcomes remain failed. Actual Structured-to-Free-text records once; same-route business Hold records zero.
+- **Architecture**: Existing persistence calls reordered; Graph/State and other stages' business code unchanged. No new checkpoint recovery.
+- **Code/test evidence reported in the handoff**: A3 Red 2 passed / 4 failed; Green 6 passed; related regression 205 passed. M4-C full offline 1616 passed / 0 failed / 3 skipped. Ruff, Diff, Compile, Pip, Export, Test Approval, Semantic and Permission checks passed.
+- **Operational metadata**: Local AI-use gate initially failed because the compared commits did not contain the new log. Subsequent log preparation is separate; retained Git history includes the M4 merge `7d8cd57`. An earlier gate failure is not erased by a later pass.
+- **Security/efficiency**: Safe diagnostics and actual-switch ownership retained; checker not modified.
+- **Historical verdict**: APPROVE for implementation/local offline acceptance; the then-failed AI-use gate still required a compliant actual submission.
+- **Boundary**: Local results do not establish live-provider, full Candidate or six-case paired-comparison completion.
+
+### RM-2026-11-18-S5-FR003 — PM technical fallback audit wiring
+
+- **Scope**: PM-local Structured-to-Free-text, shared record_fallback and audit tests; FR-003.
+- **Spec**: One record before actual free-text; none for normal Structured or business HOLD/REVIEW; runtime errors propagate.
+- **Architecture**: Existing recorder port and business return/Prompt preserved.
+- **Code/test evidence**: The handoff reports the missing recorder repaired and a Codex code review passed. Current source contains PM-local wiring and M1 tests; current focused-test results are recorded separately. This does not recreate a historical independent review.
+- **Operational/security**: Switches enter Stage 5 counters without Prompt/Response/raw exception data or an extra call.
+- **Historical verdict**: APPROVE (FR-003 code review, as reported).
+- **Related defect**: BUG-2026-11-17-03.
+
+### RM-2026-11-20-S5-DOCS — Current documentation alignment
+
+- **Scope**: D1–D4 English integration and Stage 5 identity mapping against master `60bd05684c14dcc8f4b27607b347ca05eccef37c`.
+- **Identity**: Preserve 50 existing requirements; add 17 Stage 5 objects with conflict-free IDs. The Stage 5 draft DEBT-007 is renamed DEBT-009; Stage 4 DEBT-007 remains intact.
+- **Evidence**: Frozen Manifest/CSV/summary match the supplied reference bytes. Original cases are 2024-03-15/2024-09-16; Candidate remains unexecuted and native strict Manifest validation remains failed for the normalized publication.
+- **Governance**: The JSONC ordering documents last-match intent; actual native/OS enforcement is unverified. This task changes no checker or runtime behavior.
+- **D5**: The user authorized submission of the existing local `transcripts/61023592-guoleilei.md` and `transcripts/ses_e6d33c50affesSjrDTepP1U84N.json` preserving their contents except for the subsequently requested Markdown trailing-space and JSON final-blank-line cleanup. The JSON is an edited, merged M1–M3 reading reference (227 + 713 + 491 message identities), with changed display identity/timestamps; it is not one unchanged native session and does not supply M4/M5 raw evidence. Its assistant metadata records custom-foundry/flash; the annotation model/session labels remain unreconciled. These limitations are retained explicitly rather than rewriting the supplied D5.
+- **Current verdict**: ACCEPTED BY USER for the D1–D4 integration, translations, identity mapping, permissions and recorded validation. Final review explicitly excludes an AI-use Log change and authorizes commit/push of the documentation branch with the existing D5 files; PR creation/merge remain manual. The existing AI-use checker still requires a Log update for triggering document paths, so that machine gate remains unresolved without changing either the Log or checker. This final approval does not recreate historical approvals, certify D5 provenance, or claim hosted CI success.

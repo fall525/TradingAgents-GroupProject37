@@ -56,3 +56,52 @@ Branch protection must additionally require the `checks` job and human review fo
 - Per requirement: passing test output plus the corresponding commit;
 - Per invariant: red/green record of the violation test;
 - Semantic changes (prompts): a human evaluation record (`docs/architecture/evaluation-logbook.md`); offline tests must not be presented as a substitute.
+
+## Stage 5 — Verification Constraints
+
+### Three tiers
+
+| Tier | Content | Tools/evidence |
+|---|---|---|
+| Structural | Reliability dependencies; Helper/Router/CLI contracts; permissions and D1 Schema | Ruff, export/permission/requirements scripts, API Diff and module review |
+| Regression | M1–M4 behavior and existing Graph/Agent/Router/CLI contracts | `python -m pytest test/offline` |
+| Behavioral | Categories, propagation, timeout/budget, actual fallback, four outcomes and aggregation | M1/M2/Baseline tests; fake LLM/Graph, MockTransport and injected faults |
+
+### Requirement and invariant obligations
+
+- BAS-001: Baseline tests verify fixed cases, aggregation, denominators and exact case_id pairing. Frozen Original outputs supply actual experiment facts; they do not prove Candidate execution or native strict-Manifest compatibility.
+- AUD-001: M2/CLI tests verify success, review_required, failed, interrupted, redaction, atomic writes and observer isolation.
+- FR-001: M1 tests verify safe categories; damaged HTTP JSON and unknown errors do not trigger free-text.
+- FR-002: M1/M2/Vendor tests verify request timeout, runtime propagation and bounded idempotent reads.
+- FR-003: Test one record for actual switches, zero without switching, and no runtime fallback. Exercise the actual PM branch; a shared-Helper test is insufficient. The handoff reports local PM wiring/review; current test results remain separate evidence.
+- INV-S5-1–INV-S5-5: Trace Matrix maps invalid outcomes, Audit I/O, interface changes, metric errors and duplicate fallback to violation-catching tests.
+- Offline cases use fakes, temporary data and frozen fixtures without real model credentials or network calls.
+
+### Test-first and approval
+
+Define requirements, invariants, interfaces and tests, then obtain human approval before implementation. Establish Red/reproduction, verify Green and run existing regression. Unapproved safety changes do not proceed; other-stage work needs its owner's authority. Review prioritizes P0/P1, compatibility, safety and regression; ordinary follow-up covers nonblockers.
+
+```bash
+ruff check --no-cache .
+python -m pytest test/offline
+python scripts/validate_requirements.py
+python scripts/check_exports.py
+python scripts/check_permissions.py
+```
+
+GitHub Test Approval, Static/Contract/Permission, Schema, Semantic, Regression and AI-use gates remain those in the unchanged workflow. Local execution does not establish hosted CI or Branch Protection success. The course permission artifact requires independent runtime-enforcement evidence.
+
+### Historical handoff evidence
+
+These are attributed archival summaries, not current-suite totals, recreated approvals or results newly executed by this documentation task. Later historical-source reruns are separate cycles with different counts.
+
+| Round | Reported evidence |
+|---|---|
+| M1 | 109 focused passes; 1326 offline passes / 3 skips |
+| M2 | 206 independent focused passes; development offline 1373 / 3 |
+| M3 | T01–T10 passed; offline 1509 / 3 |
+| M4-A3 | Red 2 passed / 4 failed; Green 6 passed; related regression 205 passed |
+| M4-C | Offline 1616 / 3; Ruff/Compile/Pip/Export/Test Approval/Semantic/Permission passed; local AI-use gate initially failed |
+| M5 Original | Six fixed cases; published Manifest/CSV/summary match the accepted B6/B7 format and metric data |
+
+Current alignment verification is delivered separately with commands, exit codes, environment and limitations. Historical verdicts, known failures and skipped cases are retained rather than replaced by a later run's success.

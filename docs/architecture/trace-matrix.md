@@ -97,3 +97,43 @@ These central identifiers index the implemented module requirements. The module 
 |---|---|---|
 | REQ-FR-016 (S3-F-1) | `test/offline/test_stage3_content_blocks.py` | The free-text Trader preserves the proposed action in the prompt's Markdown list format. Conflicting, unsupported or empty explicit declarations stop the turn before commitment. |
 | REQ-INV-018 (S3-A-1) | `test/offline/test_stage3_approval_bridge.py` | An unsupported quoted pair or empty normalized symbol cannot receive a stock quantity or review binding. The graph leaves a pre-existing simulated ledger intact. Share-class and regional stock controls retain their approvals. |
+
+## Stage 5 — Baseline, Run Audit and Reliability Traceability
+
+| Requirement ID | Requirement | Enforcing component | Verification | Runtime monitoring | Status |
+|---|---|---|---|---|---|
+| REQ-FR-022 | Six-case identities and configuration (BAS-001) | Frozen Manifest, `src/tradingagents/baseline.py` | `test/offline/test_baseline.py`; published six-case Manifest | Case/run IDs, configuration, completeness | implemented |
+| REQ-FR-023 | Read-only aggregation and case_id pairing (BAS-001) | `src/tradingagents/baseline.py` | `test/offline/test_baseline.py`: repeatability, no external calls, exact pairing | Three outputs; missing cases | implemented |
+| REQ-FR-024 | Four outcomes and runtime/decision-quality metrics (BAS-001) | `src/tradingagents/baseline.py` | `test/offline/test_baseline.py`: status, usage, duration, Pending, Hold, Alpha | Outcome counts, coverage, P50, directional metrics, Mean Alpha | implemented |
+| REQ-FR-025 | Four CLI terminal outcomes (AUD-001) | `src/cli/run.py`, `src/cli/audit.py` | `test/offline/test_m2_audit.py`, `test/offline/test_cli_commands.py` | Audit status and final_rating | verified |
+| REQ-FR-026 | Redacted observable metrics (AUD-001) | Audit, stats handler, reliability | `test/offline/test_m2_audit.py`: whitelist, redaction, missing usage | Calls, known tokens, usage coverage, errors and fallback | verified |
+| REQ-FR-027 | Atomic JSON and same-source Markdown (AUD-001) | AuditSession and CLI | `test/offline/test_m2_audit.py`: injected writes, atomic replace, consistency | status, audit_status, files | verified |
+| REQ-FR-028 | Classification and safe FailureInfo (FR-001) | `src/tradingagents/reliability.py` | `test/offline/test_m1_reliability.py`, `test/offline/test_m2_recovery.py` | ErrorCategory, safe_message, retry/fallback eligibility | verified |
+| REQ-FR-029 | Request timeout and runtime propagation (FR-002) | Configuration, Factory, Structured Helper | `test/offline/test_m1_reliability.py`, `test/offline/test_structured_agents.py` | Timeout settings, runtime failures, forbidden free-text calls | verified |
+| REQ-FR-030 | Bounded idempotent-read retry (FR-002) | RecoveryBudget and Router | `test/offline/test_m2_recovery.py`, `test/offline/test_vendor_routing.py` | Shared allowance, extra calls, exhaustion | verified |
+| REQ-FR-031 | Restricted Structured-to-Free-text switch (FR-003) | Helper, actual PM branch, record_fallback | `test/offline/test_m1_reliability.py`, including PM local-node cases | Actual calls, recorder count, forbidden fallback | implemented |
+| REQ-FR-032 | Configured Vendor fallback (FR-003) | Router and reliability | `test/offline/test_m2_recovery.py`, `test/offline/test_vendor_routing.py` | Vendor provenance, actual switches, exhaustion | verified |
+| REQ-INV-022 | Failure cannot fabricate success (INV-S5-1) | Structured Helper and CLI | `test/offline/test_m1_reliability.py`, `test/offline/test_m2_audit.py`, `test/offline/test_cli_memory_log.py` | Failed outcomes, Decision Log/checkpoint effects | verified |
+| REQ-INV-023 | Observer failure preserves business (INV-S5-2) | AuditSession and recorder | `test/offline/test_m2_audit.py`, `test/offline/test_m1_reliability.py` | Business outcome and observable audit_status | verified |
+| REQ-INV-024 | Preserve Graph/State/interfaces (INV-S5-3) | Reliability Scope, CLI, existing Graph/State | `test/offline/test_graph_end_to_end.py`; protected API Diff | Unauthorized fields, signatures or routing changes | verified |
+| REQ-INV-025 | Unknown/Pending/Hold denominators (INV-S5-4) | Baseline aggregator | `test/offline/test_baseline.py` | Unknown usage, Pending, case counts and directional denominators | implemented |
+| REQ-INV-026 | At most one actual-switch record (INV-S5-5) | Recorder, Helper, Router and PM | `test/offline/test_m1_reliability.py`, `test/offline/test_m2_recovery.py` | Duplicates and records without switching | implemented |
+| ARCH-EA-003 | Reliability dependencies and CLI-owned audit | Reliability and AuditSession | `test/offline/test_m1_reliability.py`, `test/offline/test_m2_audit.py`; import review | Reverse imports and unexpected Python API Audit | verified |
+
+### Stage 5 invariant-to-test mapping
+
+| Invariant | Verification |
+|---|---|
+| INV-S5-1 (REQ-INV-022) | M1 exception propagation; M2 failed outcomes; CLI invalid-decision persistence negatives |
+| INV-S5-2 (REQ-INV-023) | Audit write-failure returns/exceptions; recorder isolation |
+| INV-S5-3 (REQ-INV-024) | Full-Graph and Structured tests; protected API Diff |
+| INV-S5-4 (REQ-INV-025) | Unknown usage, Pending, failed/interrupted and Hold fixtures |
+| INV-S5-5 (REQ-INV-026) | No-switch zero records; no duplicate switch records; FR-003 separately checks completeness |
+
+```bash
+ruff check --no-cache .
+python -m pytest test/offline
+python -m pytest -q test/offline/test_m1_reliability.py test/offline/test_m2_recovery.py test/offline/test_m2_audit.py test/offline/test_baseline.py
+```
+
+These statuses retain the supplied implementation/verification classification. The documentation-alignment run has separate dated validation results; historical test counts are not current-suite totals. The extended published Original Manifest is not accepted by the native strict reader; Candidate comparison has not been executed.

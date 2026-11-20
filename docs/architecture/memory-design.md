@@ -63,3 +63,45 @@ calculation becomes `ACCEPTED`. `AcceptedMemoryStore` admits an accepted review 
 window. `suggest_reduction()` filters by both decision and evaluation dates and can only reduce the current
 same-direction candidate within its existing hard limit. No future observation is written into the original
 decision, and no memory suggestion can authorize execution.
+
+## Stage 5 — Run State and Persistence
+
+Stage 5 separates run-time recovery control, CLI audit and investment records. The budget lives for one run; independent files store run facts; aggregation reads existing evidence without owning Graph state or investment decisions.
+
+### Run-scoped RecoveryBudget and Audit Scope
+
+- **Type/owner**: `src/tradingagents/reliability.py` provides RecoveryBudget and fallback-recording Scopes. CLI creates/binds them at run start; Router requests retry permission and records actual Vendor switches.
+- **Lifetime**: Each CLI run has an independent budget. Concurrent idempotent reads within that run share it. Scope exit restores the previous context; later runs do not inherit consumed attempts.
+- **Writes**: `request_retry()` consumes one extra attempt only for eligible classified idempotent reads. `snapshot()` observes used/remaining allowance. Default `app_retry_max_attempts=0` adds no application call.
+- **Reads**: Router reads the current budget; CLI reads safe counts/reasons. Ordinary Agents do not mutate it. The Python API without a bound CLI Scope creates no extra application retries or CLI Audit.
+- **Concurrency**: Allocation and snapshots are synchronized to prevent run-wide overruns and cross-run counter leakage.
+- **Boundary**: Budgets, recorders and collectors do not enter AgentState or its merge protocol.
+
+### Persistent artifacts and ownership
+
+| Resource | Writer | Reader | Contents/timing |
+|---|---|---|---|
+| `<run_dir>/audit/run_audit.json` | CLI AuditSession | CLI, reviewers, aggregator | Running at start; terminal status, audit completeness, whitelisted configuration, observed usage and safe failures at finish |
+| `<run_dir>/audit/run_audit.md` | CLI AuditSession | Reviewers | Rendered from the same terminal JSON object; no independent metric calculation |
+| Usage/retry/fallback snapshots | StatsCallbackHandler and reliability | AuditSession | Observed calls/tokens/coverage, permitted additional attempts and actual technical switches |
+| Native Decision Log | Existing project decision workflow | Existing workflow; aggregator read-only | Investment rating and native settlement status; Stage 5 does not replace decision ownership |
+| Manifest / Cases CSV / Summary MD | Offline aggregator | Reviewers/comparison | Generated from fixed-case Audit and Decision Log inputs without overwriting them |
+| Original Derived Settlement Sidecar | Separate offline settlement step | Normalization adapter read-only | Derived returns/Alpha from historical prices; native Pending remains unchanged |
+
+Run IDs distinguish execution. Constrained relative artifact references prevent unrelated outputs from appearing to belong to a case. Baseline and Candidate use independent logs and matching case_id values, preventing settlement contamination.
+
+### Interruption and completion
+
+- Valid final five-tier ratings produce success; explicit REVIEW produces review_required; runtime exceptions or invalid/missing decisions produce failed; caught external interruption produces interrupted.
+- Business status and audit_status are independent. Audit write failure cannot alter the rating, return or original exception.
+- JSON uses a same-directory temporary file and `os.replace()`. Markdown uses the same terminal facts. They are not a cross-file transaction, and Markdown existence does not establish a terminal JSON outcome.
+- Forced termination can leave running JSON. Do not automatically relabel it failed/interrupted. Stage 5 adds no checkpoint-recovery or cross-run resume service; a restarted process does not restore the old RecoveryBudget.
+
+### Versions, retention and privacy
+
+- Audit has an explicit Schema Version; Manifest records identities, code provenance and actual configuration. Changed schemas/denominators require updated read/compare contracts.
+- Unknown tokens, SDK HTTP attempts and SDK retry counts remain unavailable. Pending has no Alpha; Hold does not enter directional hit rate.
+- Existing run/results-directory management controls retention. Stage 5 adds no background cleanup, external audit service or cross-process recovery.
+- Persist only allowed Provider/model identifiers, safe configuration, calls/tokens, redacted failure categories, fallback provenance and safe artifact references. Exclude complete Prompts, Responses, AgentState, API keys, authentication headers, raw exceptions and sensitive tool parameters.
+
+Related: `REQ-FR-022`–`REQ-FR-027`, `REQ-FR-030`, `REQ-INV-023`–`REQ-INV-025`, `ARCH-EA-003`; INV-S5-2/3/4. The published Original experiment uses an explicitly extended normalized Manifest and separate settlement adapter, not a successful native strict-Manifest aggregation.
