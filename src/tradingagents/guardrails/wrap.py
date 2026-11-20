@@ -101,7 +101,7 @@ def guard_analyst(*, analyst, report_key, node, tools=()):
     """Wrap one analyst node with terminal-round grading (REQ-FR-006, REQ-FR-008)."""
     quality_key = _canonical_analyst(analyst)
 
-    def wrapped(state):
+    def run_node(state):
         if not config.enabled():
             return node(state)
 
@@ -156,5 +156,13 @@ def guard_analyst(*, analyst, report_key, node, tools=()):
         merged = dict(result)
         merged["analyst_quality"] = {quality_key: envelope}
         return merged
+
+    def wrapped(state):
+        try:
+            return run_node(state)
+        finally:
+            # A failed model call, an empty reply or a disabled guard must not
+            # leave this turn's prefetched sources for a later run on the worker.
+            consume_prefetch(quality_key)
 
     return wrapped

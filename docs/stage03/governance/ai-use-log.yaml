@@ -1,0 +1,48 @@
+schema_version: "1.0"
+project: "CS5351 TradingAgents Group Project 37"
+maintainer: "zhuohongcun"
+notes: >
+  The erroneous imported historical records remain removed following the
+  owner's attestation. The entry below records only that session's
+  usage-record cleanup work. Earlier implementation session evidence and
+  source-owner acceptance remain pending.
+
+entries:
+  - id: AIU-2026-11-17-S3-001
+    date: "2026-11-17"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e169e6038ffeNQQytLe54dzti3"
+    supervisor: "CUN Zhuohong"
+    task: "Reviewed and corrected the Stage 3 AI-use records and associated report and delivery manifest. Removed the erroneous imported provider records following the owner attestation. This session did not implement the earlier Stage 3 trading workflow."
+    changed_paths:
+      - "Report.md"
+      - "docs/ai-use-log.yaml"
+      - "docs/code-governance/stage3-imported-records.json"
+      - "docs/stage03/governance/ai-use-log.yaml"
+      - "docs/stage03/governance/delivery-manifest.json"
+    verification:
+      - "Recorded session check: python scripts/check_ai_use_log.py -> 63 log entries valid in that earlier snapshot; this does not establish the current PR gate result."
+      - "Recorded session check: ruff check --no-cache . -> All checks passed."
+      - "Recorded session check: python -m pytest test/offline/test_stage3_governance.py -q -> 13 passed, 1 warning."
+      - "Recorded session check: python -m pytest test/offline/test_stage3_requirement_metadata.py test/offline/test_stage3_owner_cover.py -q -> 25 passed, 1 warning."
+      - "Project-scoped local OpenCode metadata and completed edit records confirm the session, actual provider/model and listed repository paths."
+    human_review: "The cleanup followed the owner attestation. Review of this appended record and source-owner acceptance remain pending."
+    notes: "This record covers usage-record cleanup only and does not establish earlier implementation authorship or complete Stage 3 D5 evidence."
+
+# Entry format follows the Stage 2 and Stage 4 examples in docs/ai-use-log.yaml.
+# Append genuine recorded sessions in this order. This commented template is
+# not a usage record.
+#   - id: AIU-YYYY-MM-DD-S3-NNN
+#     date: "<YYYY-MM-DD>"
+#     agent: "<actual agent>"
+#     model: "<actual model>"
+#     session: "<actual session ID>"
+#     supervisor: "<human supervisor>"
+#     task: "<concrete work completed in the session>"
+#     changed_paths:
+#       - "<changed repository path>"
+#     verification:
+#       - "<command> -> <actual result>"
+#     human_review: "<actual review outcome, or pending review>"
+#     notes: "<session evidence or limitations>"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -16,7 +17,7 @@ from .approval import (
     DecisionStatus,
     approve,
 )
-from .handoff import Stage3Handoff
+from .handoff import HandoffError, Stage3Handoff, _integrated_state, _stage3_options
 
 _RATING_ACTIONS = {
     "BUY": "BUY",
@@ -39,6 +40,7 @@ class PortfolioReviewOutcome:
     review_reasons: tuple[str, ...]
     approval: ApprovalResult
     account_apply: AccountApplyResult | None = None
+    review_binding: str | None = None
 
 
 def _rating(state: dict[str, Any]) -> str | None:
@@ -87,8 +89,36 @@ def approve_portfolio_state(
     *,
     review_status: str | None = None,
     account_store: AccountStore | None = None,
+    stage3_config: Mapping[str, Any] | None = None,
+    review=None,
 ) -> PortfolioReviewOutcome:
     """Validate the Stage 3 receipt, apply the PM direction and persist safely."""
+    if not isinstance(state, Mapping):
+        raise HandoffError("Agent state must be a mapping")
+    if stage3_config is not None or _integrated_state(state):
+        from tradingagents.agents.stage3_approval import approve_stage3_candidate
+
+        options = _stage3_options(stage3_config)
+        if review_status is not None:
+            raise HandoffError("Integrated approval requires a bound review record, not review_status")
+        result = approve_stage3_candidate(
+            state, **options, snapshot=snapshot, rule=rule, limits=limits, review=review,
+        )
+        handoff = Stage3Handoff._from_receipt(result.handoff, state["risk_debate_state"]["history"])
+        applied = None
+        if account_store is not None and result.approval.status is DecisionStatus.APPROVED:
+            applied = account_store.apply(snapshot, result.approval)
+        return PortfolioReviewOutcome(
+            handoff=handoff,
+            portfolio_rating=result.portfolio_rating.upper(),
+            portfolio_action=result.portfolio_action,
+            review_reasons=result.review_reasons,
+            approval=result.approval,
+            account_apply=applied,
+            review_binding=result.review_binding,
+        )
+    if review is not None:
+        raise HandoffError("A bound review requires saved Stage 3 configuration")
     handoff = Stage3Handoff.from_state(state)
     rating = _rating(state)
     reasons = list(handoff.review_reasons)

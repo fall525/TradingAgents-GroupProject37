@@ -10,14 +10,21 @@ from tradingagents.agents.research_support.quality import (
     render_report_material,
 )
 from tradingagents.agents.research_support.research_state import (
+    assign_cross_round,
     build_research_state,
+    completed_cross_rounds,
     has_opening,
-    record_opening,
+    record_assignment_response,
+    record_turn,
+    render_cross_turn_prompt,
     render_shared_brief,
     report_material_text,
+    research_max_cross_rounds,
+    validate_research_state,
 )
 from tradingagents.dataflows.config import get_config
 from tradingagents.guardrails import render_quality_summary
+from tradingagents.message_content import extract_visible_text
 
 
 def _report_material(state) -> dict:
@@ -35,7 +42,12 @@ def _report_material(state) -> dict:
         "news_report": report_material_text(state.get("news_report", ""), trade_date),
         "fundamentals_report": report_material_text(state.get("fundamentals_report", ""), trade_date),
     }
-    results = evaluate_analyst_quality(state.get("analyst_quality"), reports)
+    results = evaluate_analyst_quality(
+        state.get("analyst_quality"),
+        reports,
+        symbol=state.get("company_of_interest"),
+        trade_date=trade_date,
+    )
     return render_report_material(results)
 
 
@@ -77,10 +89,42 @@ def create_bull_researcher(llm):
             # S2-B-1: initialize the snapshot on the first turn; reuse the stored
             # one afterwards so its snapshot_id stays stable across debate rounds.
             research_state = state.get("research_state")
-            if not research_state:
+            if research_state is None:
                 research_state = build_research_state(state, phase="opening")
+            else:
+                # Reusing a stored snapshot: verify it still matches this run
+                # before the brief is used or the model is called (S2-B-1).
+                # Any non-None value is validated, including an explicit {} or
+                # [], so a malformed snapshot cannot bypass the check.
+                validate_research_state(state, research_state)
             shared_brief = render_shared_brief(research_state["shared_brief"])
 
+        claim_record = None
+        is_opening = research_state is not None and not has_opening(research_state, "bull")
+        max_cross_rounds = None
+        cross_round = 0
+        cross_block = ""
+        if research_state is not None:
+            max_cross_rounds = research_state.get("max_cross_rounds") or research_max_cross_rounds()
+            if not is_opening:
+                cross_round = completed_cross_rounds(investment_debate_state["count"]) + 1
+                research_state = assign_cross_round(research_state, cross_round)
+                # Cross turns are built deterministically from research_state:
+                # brief, own accepted claims, newly accepted opposing claims and
+                # frozen assignments (each with excerpts), plus quality limits.
+                cross_block = render_cross_turn_prompt(
+                    research_state, "bull", cross_round,
+                    quality_block=render_quality_summary(state),
+                )
+
+        # Opening / legacy prompt: history and current_response are inline before
+        # the closing instruction (pre-Step-5 order). Cross turns replace them
+        # with the deterministic cross block instead.
+        history_line = (
+            "" if cross_block
+            else f"Conversation history of the debate: {history}\n"
+                 f"Last bear argument: {current_response}\n"
+        )
         prompt = f"""You are a Bull Analyst advocating for investing in the {target_label}. Your task is to build a strong, evidence-based case emphasizing growth potential, competitive advantages, and positive market indicators. Leverage the provided research and data to address concerns and counter bearish arguments effectively.
 
 Key points to focus on:
@@ -96,12 +140,13 @@ Market research report: {market_research_report}
 Social media sentiment report: {sentiment_report}
 Latest world affairs news: {news_report}
 {fundamentals_label}: {fundamentals_report}
-Conversation history of the debate: {history}
-Last bear argument: {current_response}
-Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position.
+{history_line}{"Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position."}
 """ + get_language_instruction()
 
-        if get_config().get("research_enabled", False):
+        if cross_block:
+            # Deterministic cross-round material replaces the full debate history.
+            prompt = f"{prompt}\n\n{cross_block}"
+        elif get_config().get("research_enabled", False):
             quality_block = render_quality_summary(state)
             if quality_block:
                 prompt = f"{prompt}\n\n{quality_block}"
@@ -114,9 +159,7 @@ Use this information to deliver a compelling bull argument, refute the bear's co
             "news_report": state.get("news_report", ""),
             "fundamentals_report": state.get("fundamentals_report", ""),
         }
-        claim_record = None
-        is_opening = research_state is not None and not has_opening(research_state, "bull")
-        if get_config().get("research_enabled", False) and is_opening:
+        if get_config().get("research_enabled", False):
             claim_record, research_state = record_opening_turn(
                 llm,
                 prompt,
@@ -124,24 +167,32 @@ Use this information to deliver a compelling bull argument, refute the bear's co
                 reports,
                 state.get("analyst_quality"),
                 analyst="bull",
+                cross_round=cross_round,
             )
+            if cross_round >= 1:
+                research_state = record_assignment_response(
+                    research_state, cross_round, "bull", claim_record["original_reply"]
+                )
             argument_text = claim_record["argument"]
         else:
-            argument_text = llm.invoke(prompt).content
+            argument_text = extract_visible_text(llm.invoke(prompt).content)
 
         argument = f"Bull Analyst: {argument_text}"
+        new_count = investment_debate_state["count"] + 1
 
         new_investment_debate_state = {
             "history": history + "\n" + argument,
             "bull_history": bull_history + "\n" + argument,
             "bear_history": investment_debate_state.get("bear_history", ""),
             "current_response": argument,
-            "count": investment_debate_state["count"] + 1,
+            "count": new_count,
         }
 
         result = {"investment_debate_state": new_investment_debate_state}
         if research_state is not None:
-            result["research_state"] = record_opening(research_state, "bull")
+            result["research_state"] = record_turn(
+                research_state, "bull", new_count, max_cross_rounds
+            )
         return result
 
     return bull_node

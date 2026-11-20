@@ -32,6 +32,19 @@ app = typer.Typer(
 )
 
 
+@app.command()
+def doctor(
+    offline: bool = typer.Option(False, "--offline", help="Check local offline prerequisites without requiring hosted keys."),
+):
+    """Inspect local model settings without sending a provider request."""
+    from tradingagents.startup import format_startup_report, inspect_startup
+
+    report = inspect_startup(offline=offline)
+    typer.echo(format_startup_report(report))
+    if not report.ready:
+        raise typer.Exit(code=1)
+
+
 @app.callback(invoke_without_command=True)
 def analyze(
     ctx: typer.Context,

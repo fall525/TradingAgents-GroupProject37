@@ -1,9 +1,9 @@
 # CS5351 Agentic Software Engineering Project — Team Report
 
-> Draft for the team submission. Team names, student IDs, relative-contribution
-> weights and the per-member reflections are marked **TODO** and must be filled
-> by the team before submission. The Stage 1 (analyst guardrails) content below
-> is implemented and verified in this repository.
+> Technical review draft. This report documents the Stage 1 analyst guardrails
+> and shared governance evidence. Team membership details, agreed contribution
+> weights and individual reflections remain incomplete. The Stage 3 technical
+> report and confirmed author details are in `docs/stage03/`.
 
 ## 1. Project overview
 
@@ -28,22 +28,24 @@ state/checkpoint or the report bytes.
 
 ## 2. Team composition and relative contributions
 
-**TODO: replace the placeholder names, student IDs and weights with the team's
-actual data. The course uses an average contribution of 1.0; a member with a
-lower contribution receives a lower weight and a stronger contributor a higher
-weight.**
+The team's approved membership details and relative contribution weights have
+not been consolidated in this report. The Stage 3 author details below are
+recorded in `docs/stage03/Stage03_Author_EN.md`. Other member details and all
+weights remain pending team confirmation. The course uses an average
+contribution of 1.0, with lower or higher weights reflecting the team's agreed
+assessment.
 
 | Member | Student ID | Main responsibilities | Relative contribution |
 |---|---|---|---|
-| TODO | TODO | Stage 1 analyst guardrails: requirements, ADR, implementation, tests, CI | TODO |
-| TODO | TODO | Stage 2 researchers / Research Manager | TODO |
-| TODO | TODO | Stage 3 trader / risk debate | TODO |
-| shizhongqi | 60414267 | Stage 4 portfolio manager / memory | TODO |
-| TODO | TODO | Stage 5 audit / baseline / reporting | TODO |
+| Pending team confirmation | Pending team confirmation | Stage 1 analyst guardrails: requirements, ADR, implementation, tests, CI | Not recorded |
+| Pending team confirmation | Pending team confirmation | Stage 2 researchers / Research Manager | Not recorded |
+| CUN Zhuohong | 60580313 | Stage 3 trader / risk debate | Not recorded |
+| shizhongqi | 60414267 | Stage 4 portfolio manager / memory | Not recorded |
+| Pending team confirmation | Pending team confirmation | Stage 5 audit / baseline / reporting | Not recorded |
 
-The contribution weights must sum to the number of members; the final report
-must present the agreed weights and the evidence for them (commits, reviews,
-transcripts).
+The final contribution assessment requires agreed weights that sum to the
+number of members, supported by commits, reviews and transcripts. That
+assessment remains outstanding in this review draft.
 
 ## 3. Software engineering process
 
@@ -54,9 +56,11 @@ We used a machine-readable requirements registry
 entry follows the course's Appendix M catalogue: official ID prefixes
 (`REQ-FR-*`, `REQ-INV-*`, `ARCH-EA-*`, `REQ-COST-*`, `REQ-GOV-*`), a fit
 criterion of the form **metric + threshold + verification**, a MoSCoW priority,
-an explicit `depends_on` list and an explicit trade-off. The registry currently
-contains 24 requirements: 10 functional, 1 cost, 8 invariant, 2 architectural
-constraint and 3 governance entries.
+an explicit `depends_on` list and an explicit trade-off. The original Stage 1
+registry contains 24 requirements: 10 functional, 1 cost, 8 invariant,
+2 architectural constraint and 3 governance entries. The shared registry now
+retains those entries and appends 18 Stage 3 requirements, for 42 in total.
+Appendix A retains the Stage 1 counts.
 
 The requirements were not written once and frozen. A structured audit against
 the design report, the team's Stage 2–5 documents and the Appendix M review
@@ -111,11 +115,13 @@ cached local `ruff check .` can mask issues; the team now uses
 
 Verification has three tiers:
 
-- **Structural**: `ruff --no-cache`, `pip check`, `compileall`, the
+- **Structural**: `ruff check --no-cache .`, `pip check`, `compileall`, the
   export-surface gate and the permission/frozen-path gate.
-- **Regression**: `python -m pytest test/offline` (1715 tests). The only local
-  failures are the three known macOS-only `test_cache_writes` cases caused by
-  the missing `errno.EDEADLOCK` (DEBT-001); Linux CI is unaffected.
+- **Regression**: the complete offline suite. The historical Stage 1 snapshot
+  recorded 1715 passed and three known macOS-only `test_cache_writes` failures
+  caused by the missing `errno.EDEADLOCK` (DEBT-001). Current integrated-source
+  results, interpreter versions and platform qualifications are recorded
+  separately in `docs/stage03/governance/delivery-manifest.json`.
 - **Behavioural**: fixed-sample positive/negative tests for every requirement
   and invariant, including a full offline scripted graph run that asserts four
   quality envelopes and four persisted quality files.
@@ -134,96 +140,7 @@ the AI-use log gate. Branch protection must additionally require the `checks`
 job and human review for safety-critical paths; that part is a repository
 setting.
 
-## 4. Process quality evidence
-
-### 4.1 Requirement volatility and ambiguity
-
-- 24 requirements are verified; the cost requirement is REQ-COST-001 (send-time compaction).
-- The audit split one ambiguous requirement (D-1) into recording and
-  classification, and removed D-5 after evidence showed the observed stall was a
-  provider issue rather than a code defect.
-- The boundary between Stage 1 and downstream integration is documented: the
-  downstream one-line `render_quality_summary` calls belong to the Stage 2/3/4
-  owners because those paths are frozen for Stage 1.
-
-### 4.2 Defect trends
-
-| Defect | Detection | Class | Fix |
-|---|---|---|---|
-| Wrapper missed tool results stored in state | Supervisor review against the real node shape | Hidden dependency | Merge state + result histories with dedupe; regression test |
-| WRAP-UP turn was not compacted | Supervisor review of `take_turn` | Coverage gap | Move compaction to function entry; regression test |
-| CI `I001` masked by local ruff cache | GitHub CI | Environment/process | Import fix; use `ruff --no-cache` locally |
-| Three macOS-only lock tests | Local baseline | Environment/test portability | DEBT-001; do not modify tests |
-
-### 4.3 Co-evolution of artifacts
-
-Requirements, ADR, invariants, trace matrix, review memos, debt register, bug
-diary, CI gates and the AI-use log were updated in the same sprint as the code.
-The AI-use log uses the project's opencode agent, model and session for every
-entry; the review memo records each verdict; the annotated D5 transcript marks
-each human intervention and its rationale.
-
-### 4.4 What human oversight caught that the agent did not
-
-- Three weak render-fidelity assertions that would have passed a stub.
-- The result-first ledger bug that would have made D-1/D-2 blind in production.
-- The missing WRAP-UP compaction that would have defeated half of the cost
-  saving on the largest send.
-- A cached-lint false green that only fresh CI exposed.
-- Scope drift risks: the agent was stopped from expanding into frozen layers,
-  and the downstream integration boundary was assigned to the owning stages.
-
-## 5. Individual reflections
-
-**TODO: add one 300–500 word reflection per member, with name and student ID.**
-
-Template:
-
-> **Name / Student ID** — What I owned; what the agent did well; where I had to
-> intervene; what I learned about supervising AI-generated code; one concrete
-> defect or design decision I caught; how I would change the process next time.
-
-## 6. AI use and transcripts
-
-- `docs/ai-use-log.yaml`: every AI-assisted batch with agent, model, session,
-  changed paths, verification and human review.
-- `transcripts/60249509-qiutian.md` and the raw
-  `transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json`: the annotated opencode
-  session for Stage 1.
-- `AGENTS.md`, `Prompt.md`, `.opencode/rules.md`, `.agent/rules.md`: the
-  coding-agent governance and launch prompt.
-
-## 7. Limitations and future work
-
-- The semantic-evaluation gate blocks unapproved `prompts/` changes and requires a
-  new EVA PASS plus a prompt-version bump; no prompt change was made in this
-  iteration, so no model-based evaluation was required.
-- The first-version audit does not cover analyst data-plane degradation (team
-  decision, DEBT-004).
-- Quality-file persistence uses the results directory; downstream prompt
-  injection is owned by the consuming stages.
-- The report length is well below the 10,000-word / 15-page target until the team
-  adds member sections and reflections.
-
-## Appendix A — Stage 1 requirement counts
-
-| Type | Count |
-|---|---:|
-| Functional (`REQ-FR-*`) | 10 |
-| Cost (`REQ-COST-*`) | 1 |
-| Invariant (`REQ-INV-*`) | 8 |
-| Architectural constraint (`ARCH-EA-*`) | 2 |
-| Governance (`REQ-GOV-*`) | 3 |
-| **Total** | **24** |
-
-## Appendix B — Verification snapshot
-
-- `ruff check --no-cache .`: pass
-- `python -m pytest test/offline`: 1715 passed; 3 known macOS-only failures
-- D7 gate scripts: schema (24 requirements), exports, test approval, semantic
-  gate, AI-use log, permissions — all pass locally
-
-### 3.4 Stage 4 — Portfolio Management
+### 3.6 Stage 4 — Portfolio Management
 
 Stage 4 addresses the gap between a Portfolio Manager's textual rating and a
 safe, reproducible portfolio action. The upstream Trader and risk discussion
@@ -320,6 +237,58 @@ external account adapters,
 authenticated reviewer identity and benchmark-relative alpha remain application
 boundaries.
 
+## 4. Process quality evidence
+
+### 4.1 Requirement volatility and ambiguity
+
+- The 24 Stage 1 requirements retain their verified registry status; the Stage 1 cost requirement is REQ-COST-001 (send-time compaction). The 18 appended Stage 3 requirements have their own implementation and verification references.
+- The audit split one ambiguous requirement (D-1) into recording and
+  classification, and removed D-5 after evidence showed the observed stall was a
+  provider issue rather than a code defect.
+- The boundary between Stage 1 and downstream integration is documented: the
+  downstream one-line `render_quality_summary` calls belong to the Stage 2/3/4
+  owners because those paths are frozen for Stage 1.
+
+### 4.2 Defect trends
+
+| Defect | Detection | Class | Fix |
+|---|---|---|---|
+| Wrapper missed tool results stored in state | Supervisor review against the real node shape | Hidden dependency | Merge state + result histories with dedupe; regression test |
+| WRAP-UP turn was not compacted | Supervisor review of `take_turn` | Coverage gap | Move compaction to function entry; regression test |
+| CI `I001` masked by local ruff cache | GitHub CI | Environment/process | Import fix; use `ruff --no-cache` locally |
+| Three macOS-only lock tests | Local baseline | Environment/test portability | DEBT-001; do not modify tests |
+
+### 4.3 Co-evolution of artifacts
+
+Requirements, ADR, invariants, trace matrix, review memos, debt register, bug
+diary, CI gates and the AI-use log were updated in the same sprint as the code.
+The inherited AI-use entries identify opencode and
+`cityu/CS5351/DeepSeek-V4-Flash`. The appended Stage 3 entry records an
+OpenCode session using the same identifier for usage-record
+review and cleanup. It does not establish authorship of earlier Stage 3
+implementation work. Erroneous imported provider records remain removed
+following the owner's attestation; the supplied Stage 1 transcript does not
+establish Stage 3 tool or model usage.
+The review memo records each verdict; the annotated D5 transcript marks
+Stage 1 human interventions and their rationale.
+
+### 4.4 What human oversight caught that the agent did not
+
+- Three weak render-fidelity assertions that would have passed a stub.
+- The result-first ledger bug that would have made D-1/D-2 blind in production.
+- The missing WRAP-UP compaction that would have defeated half of the cost
+  saving on the largest send.
+- A cached-lint false green that only fresh CI exposed.
+- Scope drift risks: the agent was stopped from expanding into frozen layers,
+  and the downstream integration boundary was assigned to the owning stages.
+
+## 5. Individual reflections
+
+The Stage 4 reflection below is retained from the merged contribution. Other
+members' reflections remain outstanding. The deliverable requires a 300–500
+word reflection per member, identified by name and student ID; team completion
+is not established by this one supplied account.
+
 ### shizhongqi — Individual Reflection
 
 **Name / Student ID: shizhongqi / 60414267**
@@ -357,3 +326,61 @@ feature as delivered. In a future iteration I would freeze the Stage 3
 handoff schema and the future-review record earlier, then make the AI-use
 session, test evidence, and report paragraph part of the same review
 checklist.
+
+## 6. AI use and transcripts
+
+- `docs/ai-use-log.yaml`: shared records of agent, model, session, changed paths,
+  verification and human review. Historical course records identify
+  OpenCode/DeepSeek sessions, including the local repair and integration
+  records.
+- `docs/stage03/governance/ai-use-log.yaml`: Stage 3 module record. The erroneous
+  imported provider records were removed on 2026-11-17 at the owner's
+  attestation. One independently verified OpenCode/DeepSeek session is now
+  recorded for usage-record cleanup only.
+- `docs/code-governance/stage3-imported-records.json`: the erroneous imported
+  provider evidence was cleared on 2026-11-17; no replacement is claimed.
+- `transcripts/60249509-qiutian.md` and the raw
+  `transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json`: the annotated OpenCode
+  session identifying CityU DeepSeek for Stage 1. It does not cover Stage 3.
+- The unchanged shared AI-use checker requires the designated OpenCode/DeepSeek
+  identity. The 68 inherited master entries satisfy it. The verified Stage 3
+  entry uses its actual personal-provider identifier, which does not satisfy
+  the checker's fixed CityU identifier. That policy mismatch and the incomplete
+  earlier Stage 3 session evidence remain outstanding.
+- `AGENTS.md`, `Prompt.md`, `.opencode/rules.md`, `.agent/rules.md`: the
+  coding-agent governance and launch prompt.
+
+## 7. Limitations and future work
+
+- The semantic-evaluation gate blocks unapproved `prompts/` changes and requires a
+  new EVA PASS plus a prompt-version bump; no prompt change was made in this
+  iteration, so no model-based evaluation was required.
+- The first-version audit does not cover analyst data-plane degradation (team
+  decision, DEBT-004).
+- Quality-file persistence uses the results directory; downstream prompt
+  injection is owned by the consuming stages.
+- The report length is well below the 10,000-word / 15-page target until the team
+  adds member sections and reflections.
+
+## Appendix A — Stage 1 requirement counts
+
+| Type | Count |
+|---|---:|
+| Functional (`REQ-FR-*`) | 10 |
+| Cost (`REQ-COST-*`) | 1 |
+| Invariant (`REQ-INV-*`) | 8 |
+| Architectural constraint (`ARCH-EA-*`) | 2 |
+| Governance (`REQ-GOV-*`) | 3 |
+| **Total** | **24** |
+
+## Appendix B — Historical Stage 1 verification snapshot
+
+- `ruff check --no-cache .`: pass
+- `python -m pytest test/offline`: 1715 passed; 3 known macOS-only failures
+- D7 gate scripts at that baseline: schema (24 requirements), exports, test
+  approval, semantic gate, AI-use log and permissions passed locally.
+
+These retained results describe the Stage 1 baseline. They do not establish
+acceptance of the current integrated branch. Current run records and the
+actual pull-request checks must be read separately, including the outstanding
+course-session and source-owner review requirements described in section 6.

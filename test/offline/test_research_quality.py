@@ -47,6 +47,12 @@ def _state(quality, overrides=None):
     }
     if overrides:
         reports.update(overrides)
+    # Bind each envelope's report_md to the live report text so the fixtures are
+    # identity-consistent with the state (Stage 2 validates identity before
+    # accepting a report as evidence).
+    for analyst, envelope in list((quality or {}).items()):
+        if isinstance(envelope, dict) and "report_md" in envelope and not envelope.get("report_md"):
+            envelope["report_md"] = reports.get(f"{analyst}_report", "")
     return {
         "company_of_interest": "NVDA",
         "asset_type": "stock",

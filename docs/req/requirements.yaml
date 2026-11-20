@@ -576,3 +576,345 @@ requirements:
       boundary around historical influence.
     notes: Only ACCEPTED same-symbol reviews available at as_of are considered. The current policy can reduce
       by at most half per adverse review and returns HOLD when the quantity reaches zero.
+
+  # ================= Stage 3 additions (2026-11-17) =================
+  - id: REQ-FR-016
+    title: Trader proposal action and message agreement
+    type: functional
+    statement: The Trader produces one explicit action and a matching proposal message.
+    fit_criterion: Metric proposal_message_mismatches. Threshold 0. Verification through test/offline/test_stage3_contract.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-F-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_guard.py
+    verification:
+    - test/offline/test_stage3_contract.py
+    depends_on: []
+    tradeoff: An ambiguous proposal is rejected instead of inferring its action from general reasoning.
+    notes: Module ID S3-F-1. The existing graph and downstream manager need an unambiguous candidate that
+      matches the committed message.
+  - id: REQ-INV-020
+    title: Ordered risk discussion preserves every prior turn
+    type: invariant
+    statement: Risk speeches follow Aggressive, Conservative and Neutral order without erasing history.
+    fit_criterion: Metric order_or_history_violations_accepted. Threshold 0. Verification through test/offline/test_stage3_contract.py,
+      test/offline/test_stage3_graph.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-D-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_guard.py
+    verification:
+    - test/offline/test_stage3_contract.py
+    - test/offline/test_stage3_graph.py
+    depends_on:
+    - REQ-FR-016
+    tradeoff: Strict turn and history checks stop malformed updates rather than skipping a risk role.
+    notes: Module ID S3-D-1. A complete ordered discussion lets every risk viewpoint respond to the same
+      proposal and preserves its review trail.
+  - id: REQ-INV-010
+    title: One completed-debate ballot per risk role
+    type: invariant
+    statement: When voting is enabled, each risk role commits one ballot after the complete debate.
+    fit_criterion: Metric duplicate_or_premature_ballots_accepted. Threshold 0. Verification through test/offline/test_stage3_voting.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-V-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_voting.py
+    verification:
+    - test/offline/test_stage3_voting.py
+    depends_on:
+    - REQ-INV-020
+    tradeoff: Ballots add model requests but remain separate from repeated discussion rounds.
+    notes: Module ID S3-V-1. A final ballot must reflect the completed discussion and cannot give a role
+      extra voting influence.
+  - id: REQ-FR-017
+    title: Deterministic weighted vote with a unique winner
+    type: functional
+    statement: When voting is enabled, ordinary code uses fixed positive role weights and requires a unique
+      highest score.
+    fit_criterion: Metric tied_results_forwarded. Threshold 0. Verification through test/offline/test_stage3_voting.py,
+      test/offline/test_stage3_state_integrity.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-V-2 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_voting.py
+    verification:
+    - test/offline/test_stage3_voting.py
+    - test/offline/test_stage3_state_integrity.py
+    depends_on:
+    - REQ-INV-010
+    tradeoff: A tied result stops handoff for review rather than selecting a recovery action.
+    notes: Module ID S3-V-2. Deterministic counting makes the advisory result reproducible and prevents
+      a tied score from becoming a fabricated action.
+  - id: REQ-INV-011
+    title: Exclude unusable direct evidence from Stage 3 decisions
+    type: invariant
+    statement: Missing, failed and mismatched direct reports are excluded from usable model context and
+      cannot support ballots when voting is enabled.
+    fit_criterion: Metric unavailable_evidence_accepted. Threshold 0. Verification through test/offline/test_stage3_quality.py,
+      test/offline/test_stage3_compatibility.py, test/offline/test_stage3_interfaces.py, test/offline/test_stage3_state_integrity.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-Q-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_quality.py
+    verification:
+    - test/offline/test_stage3_quality.py
+    - test/offline/test_stage3_compatibility.py
+    - test/offline/test_stage3_interfaces.py
+    - test/offline/test_stage3_state_integrity.py
+    depends_on: []
+    tradeoff: The consumer preserves original reports while restricting their direct use. It does not verify
+      every repeated natural-language claim.
+    notes: Module ID S3-Q-1. Unavailable or mismatched direct evidence must not become usable support simply
+      because its original text remains in state.
+  - id: REQ-INV-012
+    title: Legacy directional ballots require corroboration and review
+    type: invariant
+    statement: When voting is enabled and compatible policy accepts a genuinely absent quality channel,
+      directional ballots require two available report channels and remain unverified.
+    fit_criterion: Metric legacy_direction_without_corroboration_accepted. Threshold 0. Verification through
+      test/offline/test_stage3_compatibility.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-Q-2 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_voting.py
+    verification:
+    - test/offline/test_stage3_compatibility.py
+    depends_on:
+    - REQ-INV-011
+    - REQ-SEC-001
+    tradeoff: Compatibility preserves advisory operation with portfolio review. Separate report fields do
+      not prove independent underlying sources.
+    notes: Module ID S3-Q-2. Legacy compatibility must not promote missing quality metadata into verified
+      evidence or permit a directional ballot based on one report field.
+  - id: REQ-SEC-001
+    title: Malformed quality metadata cannot enter the legacy route
+    type: security
+    statement: Malformed or supplied unknown metadata cannot use the absence-only legacy path.
+    fit_criterion: Metric malformed_metadata_bypasses. Threshold 0. Verification through test/offline/test_stage3_compatibility.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-Q-3 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_quality.py
+    verification:
+    - test/offline/test_stage3_compatibility.py
+    depends_on: []
+    tradeoff: Unknown or malformed supplied metadata excludes affected evidence instead of silently entering
+      the legacy path.
+    notes: Module ID S3-Q-3. Malformed supplied metadata must not gain the more permissive treatment reserved
+      for genuine absence.
+  - id: REQ-INV-013
+    title: Portfolio handoff requires complete validated processing
+    type: invariant
+    statement: A complete discussion and, when enabled, a finalized valid vote precede portfolio handoff.
+    fit_criterion: Metric incomplete_handoffs_accepted. Threshold 0. Verification through test/offline/test_stage3_voting.py,
+      test/offline/test_stage3_compatibility.py, test/offline/test_stage3_interfaces.py, test/offline/test_stage3_state_integrity.py,
+      test/offline/test_stage3_portfolio.py, test/offline/test_stage3_examples.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-H-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_portfolio.py
+    verification:
+    - test/offline/test_stage3_voting.py
+    - test/offline/test_stage3_compatibility.py
+    - test/offline/test_stage3_interfaces.py
+    - test/offline/test_stage3_state_integrity.py
+    - test/offline/test_stage3_portfolio.py
+    - test/offline/test_stage3_examples.py
+    depends_on:
+    - REQ-FR-016
+    - REQ-INV-020
+    - REQ-INV-015
+    tradeoff: Disabling voting removes ballots but does not remove the complete-discussion and state-consistency
+      guards.
+    notes: Module ID S3-H-1. The Portfolio Manager must receive a complete consistent advisory candidate
+      in either configured route.
+  - id: REQ-FR-018
+    title: Proposal carries evidence and review restrictions
+    type: functional
+    statement: When voting is enabled, the existing proposal text carries evidence quality and review requirements
+      without granting execution authority.
+    fit_criterion: Metric missing_required_handoff_sections. Threshold 0. Verification through test/offline/test_stage3_compatibility.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-O-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_voting.py
+    verification:
+    - test/offline/test_stage3_compatibility.py
+    depends_on:
+    - REQ-FR-017
+    - REQ-INV-011
+    tradeoff: Textual review information supports advisory continuation but cannot approve quantity, account
+      or price prerequisites.
+    notes: Module ID S3-O-1. The existing text-only manager must receive the voting result and its limitations
+      without a new execution contract.
+  - id: REQ-INV-014
+    title: Compatible recovery preserves committed risk work
+    type: invariant
+    statement: Checkpoint recovery retains completed speeches and, when voting is enabled, committed ballots.
+    fit_criterion: Metric committed_votes_repeated_on_resume. Threshold 0. Verification through test/offline/test_stage3_graph.py,
+      test/offline/test_stage3_voting.py, test/offline/test_stage3_compatibility.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-R-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_voting.py
+    verification:
+    - test/offline/test_stage3_graph.py
+    - test/offline/test_stage3_voting.py
+    - test/offline/test_stage3_compatibility.py
+    depends_on:
+    - REQ-INV-015
+    tradeoff: Committed state is retained, but a request that failed before commitment can be repeated.
+    notes: Module ID S3-R-1. A compatible restart must continue from committed work rather than duplicating
+      completed participation.
+  - id: REQ-INV-015
+    title: Changed protected evidence invalidates saved Stage 3 work
+    type: invariant
+    statement: Changed inputs, proposals, quality or debate state cannot be silently reused.
+    fit_criterion: Metric inconsistent_snapshots_accepted. Threshold 0. Verification through test/offline/test_stage3_contract.py,
+      test/offline/test_stage3_quality.py, test/offline/test_stage3_voting.py, test/offline/test_stage3_interfaces.py,
+      test/offline/test_stage3_state_integrity.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-I-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_guard.py
+    verification:
+    - test/offline/test_stage3_contract.py
+    - test/offline/test_stage3_quality.py
+    - test/offline/test_stage3_voting.py
+    - test/offline/test_stage3_interfaces.py
+    - test/offline/test_stage3_state_integrity.py
+    depends_on: []
+    tradeoff: Consistency digests reject changed snapshots but are not authorization signatures for an untrusted
+      state store.
+    notes: Module ID S3-I-1. A later step must use the same protected research, proposal, evidence and discussion
+      basis as its committed predecessors.
+  - id: REQ-COST-003
+    title: Vote finalization adds no model call
+    type: cost
+    statement: When voting is enabled, Trader vote finalization has no extra model call.
+    fit_criterion: Metric finalizer_model_calls. Threshold 0. Verification through test/offline/test_stage3_voting.py,
+      test/offline/test_stage3_compatibility.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-COST-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_voting.py
+    verification:
+    - test/offline/test_stage3_voting.py
+    - test/offline/test_stage3_compatibility.py
+    depends_on:
+    - REQ-FR-017
+    tradeoff: The finalizer adds no model request, while ballot collection still adds requests. No net cost
+      saving is claimed.
+    notes: Module ID S3-COST-1. Ballot counting and proposal formatting are deterministic operations and
+      need no additional model judgment.
+  - id: REQ-INV-016
+    title: Integration preserves independent shared configuration
+    type: invariant
+    statement: Applying Stage 3 preserves independent shared configuration and rejects conflicts before
+      writing.
+    fit_criterion: Metric cross_stage_contract_violations_accepted. Threshold 0. Verification through test/offline/test_stage3_shared_config.py,
+      test/offline/test_stage3_patch_portability.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-SHARED-1 in docs/stage03/governance/requirements.yaml and tools/apply_stage03.py
+    verification:
+    - test/offline/test_stage3_shared_config.py
+    - test/offline/test_stage3_patch_portability.py
+    depends_on: []
+    tradeoff: A conflict requires a reviewed merge instead of replacing a complete shared file.
+    notes: Module ID S3-SHARED-1. The module must integrate without overwriting independently owned shared
+      configuration or accepting a conflicting patch.
+  - id: REQ-INV-017
+    title: Observation preserves callbacks and terminal failures
+    type: invariant
+    statement: Stage 3 preserves model callbacks, helper results and terminal failure semantics under optional
+      observation.
+    fit_criterion: Metric cross_stage_contract_violations_accepted. Threshold 0. Verification through test/offline/test_stage3_runtime_contract.py,
+      test/offline/test_stage3_latest_compatibility.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-AUDIT-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_voting.py
+    verification:
+    - test/offline/test_stage3_runtime_contract.py
+    - test/offline/test_stage3_latest_compatibility.py
+    depends_on: []
+    tradeoff: Callback preservation supports the supplied CLI audit and usage-coverage facilities without
+      moving lifecycle ownership into Stage 3 or inventing unavailable usage.
+    notes: Module ID S3-AUDIT-1. Optional runtime observation must not change model results, supported fallback
+      behavior or terminal failures.
+  - id: REQ-FR-019
+    title: Completed portfolio result retains a validated receiving record
+    type: functional
+    statement: The completed Portfolio Manager result preserves a revalidatable Stage 3 receiving record
+      without adding a graph node or a top-level state channel.
+    fit_criterion: Metric completed_receipts_lost_or_changed. Threshold 0. Verification through test/offline/test_stage3_approval_bridge.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-H-2 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_portfolio.py
+    verification:
+    - test/offline/test_stage3_approval_bridge.py
+    depends_on:
+    - REQ-INV-013
+    tradeoff: The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently
+      clearing review.
+    notes: Module ID S3-H-2. Completed results retain the original receiving boundary for direct reads and
+      saved-state replay.
+  - id: REQ-INV-018
+    title: Numerical approval requires matching inputs and accepted bound review
+    type: invariant
+    statement: Numerical approval requires a completed portfolio decision and matching supported account
+      and quote inputs. Any required business review must be accepted and bound to the current evidence.
+    fit_criterion: Metric invalid_or_review_restricted_candidates_approved. Threshold 0. Verification through
+      test/offline/test_stage3_approval_bridge.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-A-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_approval.py
+    verification:
+    - test/offline/test_stage3_approval_bridge.py
+    depends_on:
+    - REQ-FR-019
+    tradeoff: The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently
+      clearing review.
+    notes: Module ID S3-A-1. The bridge separates unrestricted valid inputs from candidates whose risk or
+      direction changes require a current review disposition.
+  - id: REQ-INV-019
+    title: Stage 3 consumes visible nonambiguous model text
+    type: invariant
+    statement: Trader, risk and voting nodes consume only visible message text and reject empty or ambiguous
+      outputs.
+    fit_criterion: Metric hidden_or_empty_content_accepted. Threshold 0. Verification through test/offline/test_stage3_content_blocks.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-TEXT-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_text.py
+    verification:
+    - test/offline/test_stage3_content_blocks.py
+    depends_on:
+    - REQ-FR-016
+    tradeoff: The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently
+      clearing review.
+    notes: Module ID S3-TEXT-1. Only visible supported content can become a proposal, speech or ballot.
+  - id: REQ-FR-020
+    title: Five-stage integration preserves separate simulated approval and audit
+    type: functional
+    statement: The actual analyst, research, trading, portfolio approval and audit components operate through
+      one tested integration route.
+    fit_criterion: Metric cross_stage_acceptance_mismatches. Threshold 0. Verification through test/offline/test_stage3_full_pipeline.py.
+    priority: must
+    status: implemented
+    owner: Stage 3 (CUN Zhuohong)
+    source: Existing Stage 3 requirement S3-E2E-1 in docs/stage03/governance/requirements.yaml and src/tradingagents/agents/stage3_approval.py
+    verification:
+    - test/offline/test_stage3_full_pipeline.py
+    depends_on:
+    - REQ-INV-018
+    - REQ-INV-019
+    tradeoff: The safe route rejects incomplete or stale evidence instead of inventing a quantity or silently
+      clearing review.
+    notes: Module ID S3-E2E-1. The end-to-end route must preserve evidence and keep advisory completion
+      separate from numerical approval.

@@ -21,14 +21,15 @@ from tradingagents.guardrails import config
 ANALYSTS = ("market", "sentiment", "news", "fundamentals")
 
 _SEVERITY_ORDER = {"info": 0, "warn": 1, "error": 2}
+_SUMMARY_BYTE_LIMIT = 300
 
 _RULES = (
     "RULES:",
-    "- A dimension with status UNKNOWN or missing is UNKNOWN and is never evidence.",
-    "- A partial dimension is lower weight; cite its provenance when you rely on it.",
-    "- A dimension with an error finding is treated as missing.",
-    "- State which dimensions you relied on in your reasoning.",
-    "- Absence of this block is not health; treat unknown data as unknown.",
+    "UNKNOWN/missing:no evidence",
+    "partial:low weight,cite provenance",
+    "error=missing",
+    "Say data relied on",
+    "Absent:not health",
 )
 
 
@@ -63,13 +64,27 @@ def _flags(findings, floor: int) -> list[str]:
     for finding in findings:
         if _SEVERITY_ORDER[finding["severity"]] < floor:
             continue
-        rule_id = str(finding.get("id", "")).strip() or "issue"
-        message = str(finding.get("message", "")).strip()
+        rule_id = " ".join(str(finding.get("id", "")).split()) or "issue"
+        message = " ".join(str(finding.get("message", "")).split())
         flag = f"{rule_id}: {message}" if message else rule_id
-        flag = flag[:80]
+        flag = flag[:80].replace("|", r"\|")
         if flag not in seen:
             seen.append(flag)
     return seen
+
+
+def _block(rows, *, counts=False):
+    lines = ["## Data Quality Summary", "", "| Analyst | Status | Flags |", "|---|---|---|"]
+    for analyst, status, flags in rows:
+        if not flags:
+            text = "—"
+        elif counts:
+            text = f"{len(flags)} flag" if len(flags) == 1 else f"{min(len(flags), 9)}{'+' if len(flags) > 9 else ''} flags"
+        else:
+            text = "; ".join(flags)
+        lines.append(f"|{analyst}|{status}|{text}|")
+    lines.extend(("", *_RULES))
+    return "\n".join(lines)
 
 
 def render_quality_summary(state=None) -> str:
@@ -101,21 +116,18 @@ def render_quality_summary(state=None) -> str:
             flags = _flags(findings, floor)
             if status != "ok" or flags:
                 any_issue = True
-            rows.append((analyst, status, "; ".join(flags) if flags else "—"))
+            rows.append((analyst, status, flags))
 
         if not any_issue:
             return ""
 
-        lines = [
-            "## Data Quality Summary (deterministic, auto-generated)",
-            "",
-            "| Analyst | Status | Flags |",
-            "|---|---|---|",
-        ]
-        lines.extend(f"| {analyst} | {status} | {flags} |" for analyst, status, flags in rows)
-        lines.append("")
-        lines.extend(_RULES)
-        return "\n".join(lines)
+        block = _block(rows)
+        if len(block.encode("utf-8")) > _SUMMARY_BYTE_LIMIT:
+            # A tokenizer token consumes at least one byte. The byte ceiling
+            # gives a conservative token bound without a tokenizer dependency.
+            # Counts describe the eligible flags, leaving full findings in state.
+            block = _block(rows, counts=True)
+        return block
     except Exception:  # noqa: BLE001 - REQ-INV-004: render must never raise
         return ""
 

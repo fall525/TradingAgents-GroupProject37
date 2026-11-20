@@ -5,6 +5,7 @@ import json
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from tradingagents.guardrails.context import compact_for_send
+from tradingagents.message_content import copy_visible_message, extract_visible_text
 
 WRAP_UP = (
     "You have used every tool round this report allows. Write your final report "
@@ -24,9 +25,9 @@ def take_turn(prompt, llm, tools, messages):
         # The prompt lists the tools it offers; a model told of tools it cannot
         # call may still try, and some providers then answer with nothing.
         prompt = prompt.partial(tool_names="none; your tool rounds are spent")
-        result = (prompt | llm).invoke(_as_text(messages))
+        result = copy_visible_message((prompt | llm).invoke(_as_text(messages)))
         return result, result.content
-    result = (prompt | llm.bind_tools(tools)).invoke(messages)
+    result = copy_visible_message((prompt | llm.bind_tools(tools)).invoke(messages))
     return result, "" if result.tool_calls else result.content
 
 
@@ -35,11 +36,14 @@ def _as_text(messages):
     written = []
     for message in messages:
         if isinstance(message, AIMessage) and message.tool_calls:
-            said = message.content if isinstance(message.content, str) else ""
+            said = extract_visible_text(message.content)
             calls = "; ".join(f"{c['name']}({json.dumps(c['args'], default=str)})" for c in message.tool_calls)
             written.append(AIMessage(content=f"{said}\n[Called {calls}]".strip()))
         elif isinstance(message, ToolMessage):
-            written.append(HumanMessage(content=f"[{message.name or 'Tool'} returned]\n{message.content}"))
+            returned = extract_visible_text(message.content)
+            written.append(HumanMessage(content=f"[{message.name or 'Tool'} returned]\n{returned}"))
+        elif isinstance(message, AIMessage):
+            written.append(copy_visible_message(message))
         else:
             written.append(message)
     return written

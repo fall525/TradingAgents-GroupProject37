@@ -231,8 +231,7 @@ def _read_decision_log(path):
 
 def _decision_entries(text, keys, *, validate_headers=False):
     entries = {}
-    for block in text.split(TradingMemoryLog._SEPARATOR):
-        header = block.strip().split("\n", 1)[0].strip()
+    for header in TradingMemoryLog.entry_headers(text):
         if not header:
             continue
         fields = []
@@ -255,11 +254,9 @@ def check_baseline_seed(manifest_path):
     planned = {(case["ticker"], case["trade_date"]): case["case_id"] for case, _ in inputs}
     text = _read_decision_log(log_path)
     entries = _decision_entries(text, planned.keys(), validate_headers=True)
-    # store_decision checks any matching tag line, including one outside a parsed header.
-    tag_lines = [line for line in text.splitlines() if line.endswith("]")]
     conflicts = [
         case_id for (ticker, day), case_id in planned.items()
-        if (ticker, day) in entries or any(line.startswith(f"[{day} | {ticker} |") for line in tag_lines)
+        if (ticker, day) in entries
     ]
     if conflicts:
         raise ValueError(f"Decision log seed overlaps planned cases: {', '.join(conflicts)}")

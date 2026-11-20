@@ -432,7 +432,21 @@ def _claim_scale_state():
         "news_report": REPORTS["news_report"],
         "fundamentals_report": REPORTS["fundamentals_report"],
         "analyst_quality": {
-            a: {"analyst": a, "status": "ok", "findings": [], "coverage": {}}
+            a: {
+                "schema_version": "1.0",
+                "analyst": a,
+                "symbol": "NVDA",
+                "trade_date": "2026-01-09",
+                "report_md": {
+                    "market": MARKET_REPORT,
+                    "sentiment": REPORTS["sentiment_report"],
+                    "news": REPORTS["news_report"],
+                    "fundamentals": REPORTS["fundamentals_report"],
+                }[a],
+                "status": "ok",
+                "findings": [],
+                "coverage": {},
+            }
             for a in ("market", "sentiment", "news", "fundamentals")
         },
         "investment_debate_state": {
@@ -513,7 +527,16 @@ def _real_brief_refs(report_text, trade_date="2026-01-09"):
     )
 
     quality = {
-        a: {"analyst": a, "status": "ok", "findings": [], "coverage": {}}
+        a: {
+            "schema_version": "1.0",
+            "analyst": a,
+            "symbol": "NVDA",
+            "trade_date": trade_date,
+            "report_md": report_text if a == "market" else "",
+            "status": "ok",
+            "findings": [],
+            "coverage": {},
+        }
         for a in ("market", "sentiment", "news", "fundamentals")
     }
     state = {
@@ -683,7 +706,16 @@ def test_two_date_brief_span_historical_consistent_future_not_accepted():
 
     report = "NVDA closed at $100 on 2026-01-05. NVDA closed at $999 on 2026-01-12."
     quality = {
-        a: {"analyst": a, "status": "ok", "findings": [], "coverage": {}}
+        a: {
+            "schema_version": "1.0",
+            "analyst": a,
+            "symbol": "NVDA",
+            "trade_date": "2026-01-09",
+            "report_md": report if a == "market" else "",
+            "status": "ok",
+            "findings": [],
+            "coverage": {},
+        }
         for a in ("market", "sentiment", "news", "fundamentals")
     }
     state = {

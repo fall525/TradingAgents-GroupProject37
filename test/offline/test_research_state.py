@@ -64,7 +64,16 @@ BRIEF_HEADING = "Shared research brief"
 def _quality():
     """All-ok Stage 1 envelopes read from the original analyst_quality channel."""
     return {
-        analyst: {"analyst": analyst, "status": "ok", "findings": [], "coverage": {}}
+        analyst: {
+            "schema_version": "1.0",
+            "analyst": analyst,
+            "symbol": "NVDA",
+            "trade_date": TRADE_DATE,
+            "report_md": REPORTS[f"{analyst}_report"],
+            "status": "ok",
+            "findings": [],
+            "coverage": {},
+        }
         for analyst in ("market", "sentiment", "news", "fundamentals")
     }
 
@@ -264,6 +273,8 @@ _FAR_FUTURE_MARK = "A far-future passage that must never be cited"
 def _state_with_market(market_text):
     state = _base_state()
     state["market_report"] = market_text
+    # Keep the market envelope identity-consistent with the substituted report.
+    state["analyst_quality"]["market"]["report_md"] = market_text
     return state
 
 
@@ -386,7 +397,7 @@ def test_stage1_quality_is_read_from_analyst_quality():
     state["analyst_quality"] = {
         **_quality(),
         "market": {
-            "analyst": "market",
+            **_quality()["market"],
             "status": "ok",
             "findings": [{"id": "D-2", "severity": "error", "message": "x", "evidence": "e"}],
             "coverage": {},
@@ -547,20 +558,44 @@ def test_disabled_path_tracks_no_openings_and_keeps_debate_behavior():
 _FOLLOWUP_MARKER = "BEAR_FOLLOWUP_MARKER_5d2e"
 
 
+def _first_brief_id(prompt):
+    """The first evidence id rendered in a prompt's shared brief, if any."""
+    import re
+
+    match = re.search(r"id=(\S+)", prompt)
+    return match.group(1) if match else None
+
+
+def _claim_reply(prompt, text):
+    """A valid claims-envelope text reply citing a real brief id (an opinion)."""
+    import json
+
+    evidence_id = _first_brief_id(prompt)
+    claim = {"text": text, "kind": "opinion", "priority": "high",
+             "evidence_ids": [evidence_id] if evidence_id else []}
+    return json.dumps({"claims": [claim]})
+
+
 def _two_round_debate_llm(captured):
     """Bull and Bear fake models for a two-round (four-turn) debate.
 
-    Bull answers once per visit; Bear's first (opening) answer and its
-    follow-up answer are distinct so the test can tell the turns apart.
+    Both researchers answer through the validated claim path: each reply is a
+    valid claims envelope so its accepted text (the unique marker) reaches the
+    debate history. Bear's first (opening) answer and its follow-up are distinct.
     """
-    bull_llm = _recording_llm(captured, _BULL_UNIQUE)
+    def _bull(prompt):
+        captured.append(prompt)
+        return AIMessage(content=_claim_reply(prompt, _BULL_UNIQUE))
+
+    bull_llm = MagicMock()
+    bull_llm.invoke.side_effect = _bull
     bear_calls = {"n": 0}
 
     def _bear(prompt):
         captured.append(prompt)
         bear_calls["n"] += 1
         text = _BEAR_UNIQUE if bear_calls["n"] == 1 else _FOLLOWUP_MARKER
-        return AIMessage(content=text)
+        return AIMessage(content=_claim_reply(prompt, text))
 
     bear_llm = MagicMock()
     bear_llm.invoke.side_effect = _bear
@@ -597,7 +632,7 @@ def _compiled_two_round_debate(captured):
 def test_each_opening_recorded_once_over_two_rounds():
     """S2-D-1: four completed turns -> exactly two opening records (bull, bear)."""
     captured = []
-    with run_config({"research_enabled": True}):
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 1}):
         result = _compiled_two_round_debate(captured).invoke(_base_state())
 
     debate = result["investment_debate_state"]
@@ -614,7 +649,7 @@ def test_each_opening_recorded_once_over_two_rounds():
 def test_bear_sees_bull_argument_on_followup_turn():
     """S2-D-1: only the opening is independent; the follow-up sees Bull's case."""
     captured = []
-    with run_config({"research_enabled": True}):
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 1}):
         _compiled_two_round_debate(captured).invoke(_base_state())
 
     assert len(captured) == 4

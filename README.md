@@ -6,11 +6,16 @@ Underweight / Sell) plus the analyst reports, research debate, trader proposal
 and final portfolio decision that support the rating.
 
 This repository is the CS5351 team project. It extends the upstream
-TradingAgents baseline rather than replacing it. The current stage adds
-**analyst-layer guardrails**: deterministic quality checks, a machine-readable
-quality envelope, a downstream quality summary, and send-time context
-compaction for the four upstream analysts (market / sentiment / news /
-fundamentals).
+TradingAgents baseline rather than replacing it. The integrated source retains
+the Stage 1 analyst guardrails, Stage 2 research workflow, Stage 4 portfolio
+review and Stage 5 audit facilities. This contribution adds the **Stage 3
+Trader and risk workflow**: guarded proposals, ordered risk discussion,
+optional final voting and a validated handoff to portfolio review.
+
+The analyst guardrails remain part of that pipeline: deterministic quality
+checks, a machine-readable quality envelope, a downstream quality summary and
+send-time context compaction for the four upstream analysts (market, sentiment,
+news and fundamentals).
 
 ## Architecture
 
@@ -32,9 +37,11 @@ Model layer: llm_clients
 Each analyst subgraph produces its report plus an optional
 `state["analyst_quality"]` envelope. The envelope carries the data-plane status,
 deterministic findings, coverage and provenance; parallel writes are merged by a
-state reducer. Downstream agents read `render_quality_summary(state)` when
-assembling prompts. The guardrails layer never rewrites report text, never
-absorbs analyst exceptions (fail-closed), and is fully inert when
+state reducer. The research agents use the shared
+`render_quality_summary(state)` when assembling prompts. Stage 3 reads the
+producer-owned envelopes through its own quality adapter and adds one local
+summary to its filtered report views. The guardrails layer never rewrites
+report text, never absorbs analyst exceptions (fail-closed), and is fully inert when
 `GUARDRAILS_ENABLED=false`.
 
 Architecture decisions and constraints are in
@@ -60,52 +67,129 @@ allowed/frozen paths are in [`AGENTS.md`](AGENTS.md); the launch instruction is
 | `AGENTS.md`, `Prompt.md` | Coding-agent governance and launch prompt |
 | `Report.md` | Team project report (D6) |
 
+## Prompts and supervised-development evidence
+
+The runtime instructions in the agent source files and the version records in
+`prompts/` are part of the application and its reproducibility evidence.
+`AGENTS.md`, `Prompt.md`, `.opencode/` and `.agent/` document the development
+workflow, permissions and human approval gates. These files are intentional
+artifacts for supervisor review.
+
+The annotated sessions in `transcripts/` preserve genuine prompts, tool calls
+and human interventions for D5. The supplied transcript covers Stage 1; it does
+not establish Stage 3 session evidence. The Stage 3 technical report and author
+details are in `docs/stage03/`. `Report.md` remains a team review draft while
+member details, contribution weights and individual reflections are pending.
+
 ## Environment and setup
 
-The team uses Python 3.13. Clone the repository and install in the repository
-root.
+This delivery supports Python 3.14 with the recorded dependencies in
+`requirements-py314.lock`. Run from the repository root. On Windows, create
+and use a project virtual environment rather than the user-level Python packages.
 
-### uv
-
-```bash
-uv venv --python 3.13
-source .venv/bin/activate
-uv pip install -e ".[dev]"
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-py314.lock
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .
+.\.venv\Scripts\python.exe --version
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-### Conda
+If an environment already exists, verify its interpreter before reusing it.
+For Linux or macOS, create it with `python3.14 -m venv .venv` and use
+`.venv/bin/python` for the same install commands.
 
-```bash
-conda create -n tradingagents37 python=3.13 -y
-conda activate tradingagents37
-python -m pip install -e ".[dev]"
+### DeepSeek configuration
+
+Create the local configuration only when it does not already exist.
+
+```powershell
+if (-not (Test-Path -LiteralPath '.env')) {
+    Copy-Item -LiteralPath '.env.deepseek.example' -Destination '.env'
+}
 ```
 
-### Verify
+For Docker Compose, prepare this profile on the host. Compose passes the host
+`.env` settings to the container. The DeepSeek example is excluded from the
+Docker build context and is not copied into the image.
 
-```bash
-python -c "import tradingagents; print(tradingagents)"
-tradingagents --help
+The DeepSeek template selects `deepseek` and `deepseek-flash` for both model
+tiers. Enter a private key locally as `DEEPSEEK_API_KEY`, or set it for the
+current PowerShell session without putting it in command history.
+
+```powershell
+$DeepSeekSecret = Read-Host 'DeepSeek API key' -AsSecureString
+$env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new('', $DeepSeekSecret).Password
+Remove-Variable DeepSeekSecret
 ```
 
-On Windows, if the CLI subprocess hits a UTF-8/GBK encoding error, run
-`set PYTHONUTF8=1` in CMD before retrying. Linux normally needs no such setting.
+Keep `.env` in the repository root and out of Git. Existing process variables
+win over file values. An old provider or tier override can therefore select
+OpenAI even when a DeepSeek key is present. The built-in defaults support other
+providers, so the key and effective provider must agree.
 
-Provider API configuration follows the upstream project. See the upstream
-README and `.env.example`; do not commit real credentials.
+### Verify and start
+
+```powershell
+.\.venv\Scripts\python.exe src/main.py doctor
+.\.venv\Scripts\python.exe src/main.py --help
+.\.venv\Scripts\python.exe src/main.py
+```
+
+Confirm that doctor lists `deepseek` and `deepseek-flash` for both tiers before
+starting a DeepSeek analysis. If it lists a different provider, use the explicit
+session settings in the startup procedure.
+
+Doctor checks local configuration without sending requests. It does not verify
+account validity, balance, model permissions or network access. For a deliberate
+key-free check, use `doctor --offline` and the offline test suite.
+
+The installed `tradingagents` command is equivalent when the environment is
+active. Throughout the remaining commands, `python` means this project's
+virtual-environment executable. Use its explicit path when the environment
+has not been activated.
+
+The full startup procedure, tier override settings and selected data-service
+requirements are in
+[Stage 3 startup](docs/stage03/Stage03_Startup_EN.md). Only the selected provider
+needs its model-service key. FRED tools need their own key when used, and EDGAR
+requests should use the operator's contact identity. Never commit real credentials.
+
+### Optional incremental patch utility
+
+`tools/apply_stage03.py` supports a separately prepared incremental package.
+Pass an explicit `--package` directory containing `stage03.patch` and, when a
+shared-configuration merge is needed, the desired
+`repo_overlay/src/tradingagents/default_config.py`. `--repo` identifies the
+root of a clean Git checkout. Without `--apply`, the command checks compatibility.
+
+The full-source checkout is installed with the environment commands above.
+Its repository root does not contain an incremental patch package for the
+utility's default `--package` location.
 
 ## Running the tests
 
 ```bash
 # Offline suite (default; deterministic, no network or API keys)
-python -m pytest test/offline
+python -X utf8 -m pytest test/offline
 
 # Check live-test collection without calling providers
-python -m pytest test/live --collect-only
+python -X utf8 -m pytest test/live --collect-only
 
 # Full live suite (requires configured provider credentials)
-python -m pytest test/live
+python -X utf8 -m pytest test/live
 ```
+
+Use UTF-8 mode for these commands, especially on Windows installations whose
+default text encoding is CP936/GBK. Some compatibility fixtures read UTF-8
+source files with the process default encoding. The Linux CI environment
+already uses UTF-8.
+
+On Windows, set `TEMP` and `TMP` to a writable directory outside the user
+profile before running the offline suite, for example `$env:SystemRoot\Temp`.
+An existing cache-isolation assertion rejects paths beneath the user profile.
+The Stage 3 startup guide includes the PowerShell setup.
 
 `pytest` with no arguments collects only `test/offline/` (see
 `pyproject.toml`). The offline suite covers the guardrails checks, renderer,
@@ -127,7 +211,7 @@ unless all steps pass and branch protection requires the `checks` job.
 | 1. Test approval | A `feat:` commit that adds guardrails/analyst code must be preceded by a `test:` commit adding guardrails tests (`scripts/check_test_approval.py`). |
 | 2. Static analysis, contract, security/API surface, permissions | `ruff check .`, `pip check`, `compileall`, export-surface checks (`scripts/check_exports.py`), default-deny permission model and frozen-path/ADR checks (`scripts/check_permissions.py`). |
 | 3. Schema | `docs/req/requirements.yaml` validates against `docs/req/req-schema.json`, with unique IDs and resolvable `depends_on` (`scripts/validate_requirements.py`). |
-| 4. Semantic evaluation | A change to `prompts/` must also update `docs/architecture/evaluation-logbook.md` (`scripts/check_semantic_gate.py`). |
+| 4. Semantic evaluation | Prompt-version or embedded analyst-prompt changes require an evaluation-logbook entry, a prompt version bump and a recorded EVA PASS (`scripts/check_semantic_gate.py`). |
 | 5. Regression | The full offline test suite must pass (`python -m pytest test/offline`). |
 | 6. AI-use log | Code/test/prompt/requirements/architecture changes must update `docs/ai-use-log.yaml`; every entry must use the project's opencode agent, model and session (`scripts/check_ai_use_log.py`). |
 

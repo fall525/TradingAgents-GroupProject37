@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scope",
+    "status_note",
+    "requirements"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "stage3.requirements.v2"
+    },
+    "scope": {
+      "const": "Stage3"
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 18,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "statement",
+          "priority",
+          "tradeoff",
+          "fit_criterion",
+          "enforcement",
+          "tests",
+          "runtime_monitor",
+          "status",
+          "rationale",
+          "sources",
+          "depends_on",
+          "applicability",
+          "baseline_sources"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "S3-F-1",
+              "S3-D-1",
+              "S3-V-1",
+              "S3-V-2",
+              "S3-Q-1",
+              "S3-Q-2",
+              "S3-Q-3",
+              "S3-H-1",
+              "S3-O-1",
+              "S3-R-1",
+              "S3-I-1",
+              "S3-COST-1",
+              "S3-SHARED-1",
+              "S3-AUDIT-1",
+              "S3-H-2",
+              "S3-A-1",
+              "S3-TEXT-1",
+              "S3-E2E-1"
+            ]
+          },
+          "type": {
+            "enum": [
+              "functional",
+              "invariant",
+              "quality",
+              "performance",
+              "cost",
+              "governance",
+              "security"
+            ]
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "enum": [
+              "Must",
+              "Should",
+              "Could",
+              "Wont"
+            ]
+          },
+          "tradeoff": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fit_criterion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "metric",
+              "threshold",
+              "verification"
+            ],
+            "properties": {
+              "metric": {
+                "type": "string",
+                "minLength": 1
+              },
+              "threshold": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "verification": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "enforcement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tests": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "runtime_monitor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "implemented",
+              "deprecated",
+              "retired"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "docs/stage03/Stage03_Group37_EN.md#10-checkpoints-logging-and-audit-compatibility",
+                "docs/stage03/Stage03_Group37_EN.md#13-integration-and-submission",
+                "docs/stage03/Stage03_Group37_EN.md#3-responsibilities-and-ownership",
+                "docs/stage03/Stage03_Group37_EN.md#4-2-quality-envelope",
+                "docs/stage03/Stage03_Group37_EN.md#5-evidence-use-and-limits",
+                "docs/stage03/Stage03_Group37_EN.md#6-1-discussion-and-voting",
+                "docs/stage03/Stage03_Group37_EN.md#7-1-existing-node-factories",
+                "docs/stage03/Stage03_Group37_EN.md#7-2-trader-proposal",
+                "docs/stage03/Stage03_Group37_EN.md#7-3-risk-dictionary",
+                "docs/stage03/Stage03_Group37_EN.md#7-4-control-dictionary",
+                "docs/stage03/Stage03_Group37_EN.md#7-5-vote-dictionary",
+                "docs/stage03/Stage03_Group37_EN.md#8-1-fields-delivered",
+                "docs/stage03/Stage03_Group37_EN.md#8-2-review-conditions",
+                "docs/stage03/Stage03_Group37_EN.md#8-3-quantity-account-and-market-data",
+                "docs/stage03/Stage03_Group37_EN.md#8-4-completed-result-and-approval-calls",
+                "docs/stage03/Stage03_Group37_EN.md#9-failure-handling"
+              ]
+            }
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "S3-F-1",
+                "S3-D-1",
+                "S3-V-1",
+                "S3-V-2",
+                "S3-Q-1",
+                "S3-Q-2",
+                "S3-Q-3",
+                "S3-H-1",
+                "S3-O-1",
+                "S3-R-1",
+                "S3-I-1",
+                "S3-COST-1",
+                "S3-SHARED-1",
+                "S3-AUDIT-1",
+                "S3-H-2",
+                "S3-A-1",
+                "S3-TEXT-1",
+                "S3-E2E-1"
+              ]
+            }
+          },
+          "applicability": {
+            "type": "string",
+            "enum": [
+              "always",
+              "voting_enabled"
+            ]
+          },
+          "baseline_sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "src/cli/audit.py",
+                "src/cli/run.py",
+                "src/cli/stats_handler.py",
+                "src/tradingagents/agents/managers/portfolio_manager.py",
+                "src/tradingagents/agents/risk_mgmt/aggressive_debator.py",
+                "src/tradingagents/agents/risk_mgmt/conservative_debator.py",
+                "src/tradingagents/agents/risk_mgmt/neutral_debator.py",
+                "src/tradingagents/agents/schemas.py",
+                "src/tradingagents/agents/stage3_approval.py",
+                "src/tradingagents/agents/state.py",
+                "src/tradingagents/agents/structured.py",
+                "src/tradingagents/agents/trader/trader.py",
+                "src/tradingagents/default_config.py",
+                "src/tradingagents/graph/checkpointer.py",
+                "src/tradingagents/graph/conditional_logic.py",
+                "src/tradingagents/graph/setup.py",
+                "src/tradingagents/graph/trading_graph.py",
+                "src/tradingagents/message_content.py"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "status_note": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

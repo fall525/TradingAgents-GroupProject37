@@ -27,6 +27,8 @@ from tradingagents.reliability import (
     safe_exception_type,
 )
 
+_PORTFOLIO_APPROVAL_STATUSES = ("approved", "review_required", "blocked")
+
 
 def public_label(value):
     """Accept code identifiers, not endpoints, arbitrary bodies or credentials."""
@@ -92,6 +94,8 @@ class AuditSession:
         self.budget = RecoveryBudget(config.get("app_retry_max_attempts", 0))
         self._lock = threading.Lock()
         self._errors, self._fallbacks, self._sources = {}, {}, {}
+        self._portfolio_approval_counts = {}
+        self._portfolio_approval_last_status = None
         self._finished = False
         self.audit_incomplete = False
         self.final = None
@@ -131,6 +135,11 @@ class AuditSession:
                 status = event["status"] if event["status"] in {"success", "failed", "exhausted"} else "unknown"
                 key = (operation, vendor, status)
                 self._sources[key] = self._sources.get(key, 0) + 1
+            elif event.get("kind") == "portfolio_approval" and not self._finished:
+                status = event.get("status")
+                if isinstance(status, str) and status in _PORTFOLIO_APPROVAL_STATUSES:
+                    self._portfolio_approval_counts[status] = self._portfolio_approval_counts.get(status, 0) + 1
+                    self._portfolio_approval_last_status = status
 
     def _fallback(self, event):
         with self._lock:
@@ -152,6 +161,14 @@ class AuditSession:
                          for k, v in sorted(self._fallbacks.items())]
             sources = [{"operation": k[0], "vendor": k[1], "status": k[2], "count": v}
                        for k, v in sorted(self._sources.items())]
+            portfolio_approval = None
+            if self._portfolio_approval_counts:
+                portfolio_approval = {
+                    "attempts": sum(self._portfolio_approval_counts.values()),
+                    "counts": {status: self._portfolio_approval_counts.get(status, 0)
+                               for status in _PORTFOLIO_APPROVAL_STATUSES},
+                    "last_status": self._portfolio_approval_last_status,
+                }
         usage = (dict(self.stats_handler.audit_snapshot()) if hasattr(self.stats_handler, "audit_snapshot")
                  else {"llm_calls": None, "total_tokens": None, "usage_status": "unknown",
                        "sdk_attempts": "not_available"})
@@ -161,7 +178,7 @@ class AuditSession:
             artifacts.append(relative)
         state = final_state if isinstance(final_state, dict) else {}
         rating = run_rating(state) if state.get("final_trade_decision") else None
-        return {
+        facts = {
             "schema_version": "1.0",
             "run": {"run_id": self.run_id, "ticker": public_label(self.ticker),
                     "trade_date": public_label(self.trade_date), "started_at": self.started,
@@ -177,6 +194,9 @@ class AuditSession:
                        "has_final_decision": bool(state.get("final_trade_decision"))},
             "artifacts": {"base": "results_dir", "paths": sorted(set(artifacts))},
         }
+        if portfolio_approval is not None:
+            facts["portfolio_approval"] = portfolio_approval
+        return facts
 
     def _artifact_path(self, candidate, *, allow_default_decision_log=False):
         if candidate is None:

@@ -33,6 +33,7 @@ from tradingagents.agents.researchers.bear_researcher import create_bear_researc
 from tradingagents.agents.researchers.bull_researcher import create_bull_researcher
 from tradingagents.agents.state import AgentState
 from tradingagents.dataflows.config import run_config
+from tradingagents.reliability import fallback_recording_scope
 
 TRADE_DATE = "2026-01-09"
 
@@ -55,7 +56,16 @@ BRIEF_HEADING = "Shared research brief"
 def _quality():
     """All-ok Stage 1 envelopes read from the original analyst_quality channel."""
     return {
-        analyst: {"analyst": analyst, "status": "ok", "findings": [], "coverage": {}}
+        analyst: {
+            "schema_version": "1.0",
+            "analyst": analyst,
+            "symbol": "NVDA",
+            "trade_date": TRADE_DATE,
+            "report_md": REPORTS[f"{analyst}_report"],
+            "status": "ok",
+            "findings": [],
+            "coverage": {},
+        }
         for analyst in ("market", "sentiment", "news", "fundamentals")
     }
 
@@ -277,12 +287,12 @@ def test_partial_source_claim_is_supporting_only():
     state = _base_state()
     state["analyst_quality"] = {
         **_quality(),
-        "sentiment": {
-            "analyst": "sentiment",
-            "status": "partial",
-            "findings": [],
-            "coverage": {"sources": {"reddit": "unavailable_placeholder"}},
-        },
+            "sentiment": {
+                **_quality()["sentiment"],
+                "status": "partial",
+                "findings": [],
+                "coverage": {"sources": {"reddit": "unavailable_placeholder"}},
+            },
     }
     refs = build_research_state(state, phase="opening")["evidence_refs"]
     sentiment_id = next(ref["id"] for ref in refs if ref["report"] == "sentiment_report")
@@ -629,20 +639,33 @@ def _compiled_two_round_claims(captured, refs):
 
 
 def test_one_opening_claim_record_per_researcher_over_two_rounds():
-    """Four turns -> exactly one claim record per researcher (opening only)."""
+    """Four turns (openings + one cross round) -> openings once, unique claim ids."""
     captured = []
     refs = _built_brief()
-    with run_config({"research_enabled": True}):
+    with run_config({"research_enabled": True, "research_max_cross_rounds": 1}):
         result = _compiled_two_round_claims(captured, refs).invoke(_base_state())
 
     assert result["investment_debate_state"]["count"] == 4
-    records = result["research_state"]["claim_records"]
-    analysts = [record["analyst"] for record in records]
-    assert analysts.count("bull") == 1
-    assert analysts.count("bear") == 1
+    research_state = result["research_state"]
+    # Each researcher opens exactly once across the debate.
+    openings = [o["analyst"] for o in research_state["openings"]]
+    assert openings.count("bull") == 1
+    assert openings.count("bear") == 1
+    # Every turn records claims; turn-aware ids keep them unique across the debate.
+    def _all_ids(record):
+        return [
+            c["id"]
+            for bucket in ("accepted", "duplicates", "discussion", "unresolved")
+            for c in record.get(bucket, [])
+        ]
 
-    claim_ids = [c["id"] for record in records for c in record["accepted"]]
+    claim_ids = [i for record in research_state["claim_records"] for i in _all_ids(record)]
+    assert claim_ids, "each turn must produce at least one recorded claim"
     assert len(claim_ids) == len(set(claim_ids)), f"duplicate claim ids: {claim_ids}"
+    # Opening ids keep the original ``{analyst}-claim-NN`` shape; cross ids are
+    # round-prefixed (``{analyst}-r1-claim-NN``).
+    assert any(i.startswith("bull-claim-") for i in claim_ids)
+    assert any(i.startswith("bull-r1-claim-") for i in claim_ids)
 
 
 # --- G. Text-mode prompt carries explicit JSON instructions -----------------
@@ -681,3 +704,118 @@ def test_text_route_prompt_contains_json_claims_instructions():
     assert '"claims"' in prompt
     for field in ('"text"', '"kind"', '"priority"', '"evidence_ids"'):
         assert field in prompt
+
+
+# --- H. Technical fallback recorded at the text-path selection point --------
+
+
+def _assert_one_unsupported_record(records, analyst):
+    assert len(records) == 1
+    event = records[0]
+    assert event["component"] == analyst
+    assert event["operation"] == "extract_opening_claims"
+    assert event["from_target"] == "structured"
+    assert event["to_target"] == "text"
+    assert event["reason_category"] == "structured_unsupported"
+    assert event["guarantee_degraded"] is True
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_unsupported_records_one_switch_and_one_invocation(analyst):
+    """Explicitly unsupported structured output records one fallback and one call."""
+    refs = _built_brief()
+    calls = []
+    reply = (
+        '{"claims": [{"text": "Momentum", "kind": "fact", "priority": "high", '
+        f'"evidence_ids": ["{refs[0]["id"]}"]}}]}}'
+    )
+
+    class _Unsupported:
+        def with_structured_output(self, schema):
+            raise NotImplementedError("no native structured output")
+
+        def invoke(self, prompt):
+            calls.append(prompt)
+            return AIMessage(content=reply)
+
+    records = []
+    with fallback_recording_scope(records.append):
+        record = extract_opening_claims(
+            _Unsupported(), "prompt", refs, analyst=analyst
+        )
+
+    assert record["mode"] == "text"
+    assert len(record["accepted"]) == 1
+    assert len(calls) == 1
+    _assert_one_unsupported_record(records, analyst)
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_successful_structured_output_records_no_fallback(analyst):
+    """A successful native structured call selects no text path and records nothing."""
+    refs = _built_brief()
+    captured = []
+    llm = _fake_structured_llm(
+        _draft("Momentum", evidence_ids=[refs[0]["id"]]), captured
+    )
+
+    records = []
+    with fallback_recording_scope(records.append):
+        record = extract_opening_claims(llm, "prompt", refs, analyst=analyst)
+
+    assert record["mode"] == "structured"
+    assert [route for route, _ in captured] == ["structured"]
+    assert records == []
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_native_invocation_runtime_error_records_no_fallback(analyst):
+    """A runtime error on the native call propagates and records no switch."""
+    refs = _built_brief()
+    error = RuntimeError("boom")
+
+    class _Boom:
+        def with_structured_output(self, schema):
+            structured = MagicMock()
+            structured.invoke.side_effect = error
+            return structured
+
+        def invoke(self, prompt):  # must never be called
+            raise AssertionError("text route must not run after a runtime error")
+
+    records = []
+    with fallback_recording_scope(records.append), pytest.raises(RuntimeError) as caught:
+        extract_opening_claims(_Boom(), "prompt", refs, analyst=analyst)
+
+    assert caught.value is error
+    assert records == []
+
+
+@pytest.mark.parametrize("analyst", ["bull", "bear"])
+def test_malformed_native_reply_is_rejection_without_extra_request(analyst):
+    """A malformed native reply is a content rejection; no extra request or switch."""
+    refs = _built_brief()
+    captured = []
+
+    class _Malformed:
+        def with_structured_output(self, schema):
+            structured = MagicMock()
+            structured.invoke.side_effect = lambda prompt: (
+                captured.append(("structured", prompt))
+                or {"claims": [{"text": "no kind", "priority": "high"}]}
+            )
+            return structured
+
+        def invoke(self, prompt):  # must never be called
+            captured.append(("text", prompt))
+            return AIMessage(content="never")
+
+    records = []
+    with fallback_recording_scope(records.append):
+        record = extract_opening_claims(_Malformed(), "prompt", refs, analyst=analyst)
+
+    assert record["mode"] == "structured"
+    assert record["accepted"] == []
+    assert record["rejected"][0]["reason"] == "malformed_structured_reply"
+    assert [route for route, _ in captured] == ["structured"]
+    assert records == []

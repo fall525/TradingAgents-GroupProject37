@@ -65,3 +65,35 @@ python -m pytest test/offline/test_guardrails_integration.py -q
 | REQ-FR-021 | Persisted decision/review records and bounded admission | portfolio_review/records.py, review.py, memory.py | test_pm_records_memory.py | RecordStore and AcceptedMemoryStore | implemented |
 | REQ-INV-021 | Historical influence is reduction-only and as-of filtered | portfolio_review/memory.py | test_pm_records_memory.py | CandidateResult | implemented |
 | Stage 5 S4 fallback | Single PM fallback record | agents/managers/portfolio_manager.py | test_m1_reliability.py | fallback recorder event | implemented |
+
+## Stage 3 requirement index
+
+These central identifiers index the implemented module requirements. The module registry retains the detailed applicability and dependency rules.
+
+| Requirement | Module requirement | Enforcing component | Offline evidence | Runtime monitor |
+| --- | --- | --- | --- | --- |
+| REQ-FR-016 | S3-F-1 | `src/tradingagents/agents/stage3_guard.py` | `test/offline/test_stage3_contract.py` | Input and proposal validation before committed state |
+| REQ-INV-020 | S3-D-1 | `src/tradingagents/agents/stage3_guard.py` | `test/offline/test_stage3_contract.py`, `test/offline/test_stage3_graph.py` | Turn records and risk fingerprint |
+| REQ-INV-010 | S3-V-1 | `src/tradingagents/agents/stage3_voting.py` | `test/offline/test_stage3_voting.py` | Ballot order and completed debate count |
+| REQ-FR-017 | S3-V-2 | `src/tradingagents/agents/stage3_voting.py` | `test/offline/test_stage3_voting.py`, `test/offline/test_stage3_state_integrity.py` | Tally and VOTE_TIE error |
+| REQ-INV-011 | S3-Q-1 | `src/tradingagents/agents/stage3_quality.py` | `test/offline/test_stage3_quality.py`, `test/offline/test_stage3_compatibility.py`, `test/offline/test_stage3_interfaces.py`, `test/offline/test_stage3_state_integrity.py` | Effective quality and report exclusion |
+| REQ-INV-012 | S3-Q-2 | `src/tradingagents/agents/stage3_voting.py` | `test/offline/test_stage3_compatibility.py` | Evidence mode, policy and portfolio review flag |
+| REQ-SEC-001 | S3-Q-3 | `src/tradingagents/agents/stage3_quality.py` | `test/offline/test_stage3_compatibility.py` | Envelope validation and explicit absence classification |
+| REQ-INV-013 | S3-H-1 | `src/tradingagents/agents/stage3_portfolio.py` | `test/offline/test_stage3_voting.py`, `test/offline/test_stage3_compatibility.py`, `test/offline/test_stage3_interfaces.py`, `test/offline/test_stage3_state_integrity.py`, `test/offline/test_stage3_portfolio.py`, `test/offline/test_stage3_examples.py` | READY control in both routes and FINALIZED valid vote when voting is enabled |
+| REQ-FR-018 | S3-O-1 | `src/tradingagents/agents/stage3_voting.py` | `test/offline/test_stage3_compatibility.py` | Evidence Mode, Evidence Quality and Portfolio Review Required sections |
+| REQ-INV-014 | S3-R-1 | `src/tradingagents/agents/stage3_voting.py` | `test/offline/test_stage3_graph.py`, `test/offline/test_stage3_voting.py`, `test/offline/test_stage3_compatibility.py` | Saved state, evidence policy and version checks |
+| REQ-INV-015 | S3-I-1 | `src/tradingagents/agents/stage3_guard.py` | `test/offline/test_stage3_contract.py`, `test/offline/test_stage3_quality.py`, `test/offline/test_stage3_voting.py`, `test/offline/test_stage3_interfaces.py`, `test/offline/test_stage3_state_integrity.py` | Input, risk, proposal, quality and vote digests |
+| REQ-COST-003 | S3-COST-1 | `src/tradingagents/agents/stage3_voting.py` | `test/offline/test_stage3_voting.py`, `test/offline/test_stage3_compatibility.py` | Scripted call counts and deterministic finalizer |
+| REQ-INV-016 | S3-SHARED-1 | `tools/apply_stage03.py` | `test/offline/test_stage3_shared_config.py`, `test/offline/test_stage3_patch_portability.py` | Clean-tree applicability check and preservation of independent configuration |
+| REQ-INV-017 | S3-AUDIT-1 | `src/tradingagents/agents/stage3_voting.py` | `test/offline/test_stage3_runtime_contract.py`, `test/offline/test_stage3_latest_compatibility.py` | Physical callbacks, optional observation and preserved terminal exceptions |
+| REQ-FR-019 | S3-H-2 | `src/tradingagents/agents/stage3_portfolio.py` | `test/offline/test_stage3_approval_bridge.py` | Versioned receiving record and preserved original risk snapshot after manager judgment |
+| REQ-INV-018 | S3-A-1 | `src/tradingagents/agents/stage3_approval.py`, `src/tradingagents/portfolio_review/approval.py`, `src/tradingagents/portfolio_review/account.py` | `test/offline/test_stage3_approval_bridge.py`, `test/offline/test_stage4_account_review_boundaries.py`, `test/offline/test_portfolio_approval_boundaries.py` | Completed judgment, matching numerical approval inputs, exact concentration share bounds and a matching accepted disposition when review is required. The 40 added regression cases were approved before implementation and pass locally; source-owner acceptance remains separate. |
+| REQ-INV-019 | S3-TEXT-1 | `src/tradingagents/agents/stage3_text.py` | `test/offline/test_stage3_content_blocks.py` | Visible-text extraction, nonblank replies and explicit-action validation before commitment |
+| REQ-FR-020 | S3-E2E-1 | `src/tradingagents/agents/stage3_approval.py` | `test/offline/test_stage3_full_pipeline.py` | Four analyst outputs, retained receipt, separate simulated approval and audit events across graph and CLI entry points |
+
+### Stage 3 regression coverage
+
+| Requirement | Test file | Observed behavior under test |
+|---|---|---|
+| REQ-FR-016 (S3-F-1) | `test/offline/test_stage3_content_blocks.py` | The free-text Trader preserves the proposed action in the prompt's Markdown list format. Conflicting, unsupported or empty explicit declarations stop the turn before commitment. |
+| REQ-INV-018 (S3-A-1) | `test/offline/test_stage3_approval_bridge.py` | An unsupported quoted pair or empty normalized symbol cannot receive a stock quantity or review binding. The graph leaves a pre-existing simulated ledger intact. Share-class and regional stock controls retain their approvals. |
