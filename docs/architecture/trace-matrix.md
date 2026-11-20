@@ -62,4 +62,6 @@ python -m pytest test/offline/test_guardrails_integration.py -q
 | REQ-FR-014 | Actual/Reference/HOLD review | portfolio_review/review.py | test_stage4_full.py | FutureRunReview | implemented |
 | REQ-FR-015 | Memory feedback adapter | portfolio_review/memory.py | test_stage4_full.py | memory_log update | implemented |
 | REQ-INV-009 | No execution authorization | portfolio_review/handoff.py | test_stage4_full.py | HandoffError | implemented |
+| REQ-FR-021 | Persisted decision/review records and bounded admission | portfolio_review/records.py, review.py, memory.py | test_pm_records_memory.py | RecordStore and AcceptedMemoryStore | implemented |
+| REQ-INV-021 | Historical influence is reduction-only and as-of filtered | portfolio_review/memory.py | test_pm_records_memory.py | CandidateResult | implemented |
 | Stage 5 S4 fallback | Single PM fallback record | agents/managers/portfolio_manager.py | test_m1_reliability.py | fallback recorder event | implemented |

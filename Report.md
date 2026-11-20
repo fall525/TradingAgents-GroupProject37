@@ -297,11 +297,28 @@ constrained BUY sizing, SELL limits, handoff fingerprints, symbol and date
 checks, idempotent account replay, stale versions, Actual/Reference/HOLD
 classification, memory feedback, and the single-owner fallback event.
 
-The current implementation still needs coordination with the final Stage 3
-control and vote schema, a full DecisionRecord and ReviewRecord contract, a
-formal future-review admission policy, and a live account adapter boundary.
-These open items are recorded as follow-up work rather than being presented as
-verified Stage 4 behaviour.
+The integrated Stage 3 receiving bridge now supplies the validated control and
+vote boundary. DecisionRecord and ReviewRecord persistence, fixed-window
+admission and reduction-only historical influence are implemented in the Stage
+4 package. Live external account adapters, reviewer authentication and
+benchmark-relative alpha remain application-level follow-up boundaries.
+
+### Stage 4 completion addendum
+
+The Stage 4 path now persists immutable DecisionRecord and ReviewRecord values,
+including the full numerical decision basis. Fixed-window review produces
+explicit PENDING, REJECTED and ACCEPTED outcomes for Actual, Reference and HOLD
+scenarios. Accepted reviews are deduplicated and filtered by decision and
+evaluation dates before they can influence a later candidate. The memory
+suggestion keeps the current direction, can only reduce quantity, and remains
+within the existing hard limit. The supplied master(6) snapshot passes 199
+focused Stage3/Stage4 cases and 2,956 offline tests with the three known macOS
+failures in Windows-only lock simulation tests. The local checkout reproduces
+90 focused Stage4 cases and 1,722 offline passes, with the same three macOS
+failures plus one sandbox cleanup failure in `test_no_data_handling.py`. Live
+external account adapters,
+authenticated reviewer identity and benchmark-relative alpha remain application
+boundaries.
 
 ### shizhongqi — Individual Reflection
 

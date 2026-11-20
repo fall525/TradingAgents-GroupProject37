@@ -551,6 +551,16 @@
 - **Open items**: final Stage 3 control/vote fields, full ReviewRecord admission, and live account adapter.
 - **Operational metadata**: source-change AI-use entry must be appended from the real OpenCode implementation session.
 - **Verdict**: APPROVE WITH OPEN INTEGRATION ITEMS.
+
+## RM-2026-11-20-S4-02 — Stage 4 records and bounded memory admission
+
+- **Scope**: `portfolio_review/records.py`, `review.py`, `memory.py`, the Stage 4 public exports and the new offline record/admission tests.
+- **Spec alignment**: S4-M1 and S4-M2 are implemented with DecisionRecord/ReviewRecord persistence, fixed-window PENDING/REJECTED/ACCEPTED outcomes, duplicate admission protection, as-of filtering and reduction-only suggestions.
+- **Architecture alignment**: The new records stay outside AgentState and do not recalculate Stage3 control/vote or grant execution authority. The existing TradingMemoryLog adapter remains compatible.
+- **Code and test quality**: Ruff and requirements validation pass. The local focused Stage4/reliability suite reports 90 passed. The supplied master(6) snapshot reports 199 Stage3/Stage4 focused passes and 2,956 offline passes with three known macOS lock-test failures.
+- **Operational metadata**: AI-use log entry AIU-2026-11-20-S4-003 records a genuine OpenCode review attempt that stopped at a provider server error. A successful designated-model review remains pending.
+- **Open items**: live external account adapters, authenticated reviewer identity and benchmark-relative alpha remain outside the simulated Stage 4 boundary.
+- **Verdict**: APPROVE WITH DESIGNATED-MODEL REVIEW PENDING.
 ---
 
 ## RM-2026-11-11-04 — Stage 1 design v2.2 and report
