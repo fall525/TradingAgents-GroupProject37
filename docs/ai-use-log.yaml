@@ -1655,3 +1655,44 @@ entries:
       - "The full offline suite reported 2951 passed, 21 warnings, and 108 subtests passed."
     human_review: "The supervisor reviewed the Manager work commit by commit, required the implementation and later defects to remain in separate commits, requested fixes for validation-path handling, missing non-pending disposition targets and real provider network/5xx exceptions, and approved each corrected increment after local verification."
     notes: "The OpenCode session was exported as pr9.md. The final seven-commit range is 8a289b7..1c56391. Net changes are limited to Stage 2 Manager/research-support code and offline tests; no Stage 1, Stage 3 or Stage 5 production path changed. The public ResearchPlan and exact three-section investment_plan contract remain unchanged."
+
+  - id: AIU-2026-11-20-S5-DOCS-001
+    date: '2026-11-20'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e6d33c50affesSjrDTepP1U84N
+    supervisor: guoleilei
+    task: Integrated the reviewed Stage 5 D1-D5 drafts into the shared documents, reconciled requirement IDs
+      and English references, preserved Stage 1 content. No runtime behavior changed.
+    changed_paths:
+    - .agent/rules.md
+    - .opencode/permissions.jsonc
+    - .opencode/rules.md
+    - AGENTS.md
+    - architecture-blueprint.md
+    - docs/ai-use-log.yaml
+    - docs/architecture/adr/006-stage5-reliability-audit-baseline.md
+    - docs/architecture/evaluation-table.md
+    - docs/architecture/invariants.md
+    - docs/architecture/memory-design.md
+    - docs/architecture/permission-model.md
+    - docs/architecture/runtime-policy-catalog.md
+    - docs/architecture/trace-matrix.md
+    - docs/bug-diary.md
+    - docs/code-governance/mcp-tool-manifest.md
+    - docs/code-governance/structural-constraints.md
+    - docs/code-governance/verification-constraints.md
+    - docs/debt-register.md
+    - docs/req/requirements.yaml
+    - docs/review-memo.md
+    - transcripts/61023592-guoleilei.md
+    - transcripts/ses_e6d33c50affesSjrDTepP1U84N.json
+    verification:
+    - Requirements Schema passed with 67 entries; the original 50 requirements were preserved and Stage 5 references
+      resolved.
+    - 'Submission checks passed: Ruff, permission checks, semantic gate, test-approval order and git diff --check.'
+    - 'Reused accepted results: 305 focused tests passed; offline regression reported 2955 passed, 4 skipped
+      and 108 subtests passed. Not rerun for this log-only draft.'
+    human_review: 'Reviewed by guoleilei on 2026-11-20: accepted the documentation integration, ID mapping, translation
+      and validation; requested preservation of Stage 1 content and explicit Stage 5 additions. This log entry
+      is a draft for review.'
