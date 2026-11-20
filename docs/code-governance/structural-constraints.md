@@ -67,3 +67,49 @@ The Stage 3 contribution extends the original stage-specific mapping. Source-own
 | Future outcome review | portfolio_review/review.py, memory.py | Distinguishes zero fill, reference and actual fill outcomes |
 
 Paths in this table are below src/tradingagents. The integrated pipeline imports the approval bridge locally to avoid a package-initialization cycle. No new top-level state channel is introduced.
+
+## Stage 5 — Structural Constraints
+
+### Module mapping
+
+Each added element has one primary owner. Shared interfaces are reused instead of copying classification, recovery or audit logic.
+
+| Architectural element | Primary module | Boundary |
+|---|---|---|
+| Error semantics, retry budget, fallback port | `src/tradingagents/reliability.py` | Shared semantics; no CLI/Graph import or requests |
+| Structured propagation/compatibility | `src/tradingagents/agents/structured.py` | Existing signatures; compatibility errors only |
+| Timeout configuration | `src/tradingagents/default_config.py` | Type/range validation; preserve SDK retry meaning |
+| Timeout forwarding | `src/tradingagents/llm_clients/factory.py` | Supported clients; no Graph Deadline |
+| Vendor order/application retry | `src/tradingagents/dataflows/router.py` | Shared RecoveryBudget; preserve sentinels/returns |
+| Internal retry ownership | `src/tradingagents/dataflows/vendors/yahoo/common.py`, `src/tradingagents/dataflows/vendors/reddit.py` | Avoid stacked or unpermitted retries |
+| Safe run persistence | `src/cli/audit.py` | AuditSession, whitelist, atomic JSON; no investment policy |
+| Lifecycle and command wiring | `src/cli/run.py`, `src/cli/main.py` | Existing run entry and Baseline commands |
+| Observable LLM statistics | `src/cli/stats_handler.py` | Logical calls, known tokens/coverage; no guessed SDK attempts |
+| Offline aggregation/comparison | `src/tradingagents/baseline.py` | Stored Manifest/Audit/log only; no execution/prices/settlement |
+| Synthetic input | `examples/baseline_manifest.json` | Example only, not actual six-case evidence |
+
+### Dependencies and authority
+
+```text
+CLI run/main -> AuditSession -> observed run facts
+             -> existing TradingAgentsGraph
+             -> Baseline aggregator (offline command)
+StatsCallbackHandler -> observable metrics -> AuditSession
+Structured Helper / Router -> reliability.py
+Factory -> configuration
+Vendor retry boundaries -> approved recovery interface
+Aggregator -> stored Manifest / Audit / Decision Log (read-only)
+```
+
+- Reliability has no reverse dependency on Graph, CLI, State, market SDKs or a Provider. Classification never initiates recovery.
+- Helper, Router and CLI own call-boundary execution policy; the classifier hides no second framework.
+- Graph/business Agents own investment conclusions. CLI classifies runs without default ratings. Aggregation evaluates evidence without updating native logs.
+- Side contexts are run-scoped, outside State/Checkpoint. Stage 5 adds no cross-process checkpoint recovery.
+
+### Extension rules and verification
+
+Preserve signatures, outputs, Graph topology and existing tool types. Define categories/fallback behavior once. PM-owned switches use the shared port at their actual boundary. Link new responsibilities to requirements, ADR-006 and invariants through module/interface documentation, tests and Trace Matrix; mechanical line-by-line labels are unnecessary.
+
+Extend existing Helper/Router/Factory/Stats/CLI boundaries minimally. Do not add event buses, cross-model switching, generic recovery orchestration or dependencies. File writes are task-scoped, including shared modules and old tests; business-Agent changes remain owner-controlled. Audit excludes secrets, raw Prompt/Response/exception content and private absolute paths. UNKNOWN does not automatically recover.
+
+Review dependencies, signatures, approved paths, permissions and AI-use. Behavioral tests cover four outcomes, propagation, unique switching, concurrent budgets and Baseline denominators; run existing offline regression. Restore any violated Graph/interface boundary before accepting the change. Current documentation alignment changes no implementation module.

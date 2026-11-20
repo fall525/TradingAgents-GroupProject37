@@ -1,6 +1,8 @@
 schema_version: "1.0"
 project: "CS5351 TradingAgents Group Project 37 — Stage 1 analyst-layer guardrails"
-updated: "2026-11-11"
+# Original Stage 1 project label retained; this is the shared requirements registry.
+# Stage 5 entries are appended below in their labeled section with Stage 5 ownership.
+updated: "2026-11-20"
 
 # Format basis (Quiz 1 Appendix M + grading criteria):
 #   1) IDs use the official type prefixes exactly: REQ-FR-* / REQ-INV-* / ARCH-EA-* /
@@ -918,3 +920,323 @@ requirements:
       clearing review.
     notes: Module ID S3-E2E-1. The end-to-end route must preserve evidence and keep advisory completion
       separate from numerical approval.
+
+  # ================= Stage 5: Baseline / Audit / Reliability =================
+  - id: REQ-FR-022
+    title: Fixed experiment cases and configuration
+    type: functional
+    statement: Baseline management shall define a Manifest for the six AAPL, GOOGL and AMZN cases on 2024-03-15 and
+      2024-09-16. Each case shall have a unique case_id and run_id and record the common model, data sources, discussion
+      rounds, holding period, Benchmark, retry, timeout and Checkpoint configuration. Parameters not configured in
+      the Original system shall remain explicitly unset. Baseline and Candidate shall use independent Decision Logs
+      and equivalent initial states.
+    fit_criterion: 'Metric: planned-case coverage, duplicate case_id count, and missing required configuration fields
+      (explicitly unset values are not missing). Threshold: 6/6, 0, and 0. Verification: Manifest validation tests
+      and the frozen six-case data check.'
+    priority: must
+    status: implemented
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / BAS-001; src/tradingagents/baseline.py
+    verification:
+    - test/offline/test_baseline.py
+    - docs/experiments/stage5/baseline/baseline_manifest.json
+    depends_on: []
+    tradeoff: Six fixed cases support comparable regression checks, but do not support statistical-significance claims.
+    notes: The published Original Audit-only baseline uses BAS-001.normalized.1 and preserves null configuration and
+      native Pending logs. It does not pass the native aggregator strict Manifest validation. Candidate has not been
+      run; see the frozen baseline summary.
+  - id: REQ-FR-023
+    title: Read-only aggregation and paired comparison
+    type: functional
+    statement: The Baseline aggregator shall read each case Audit and Decision Log from the Manifest and produce baseline_manifest.json,
+      baseline_cases.csv and baseline_summary.md. Comparison shall pair only matching case_id values. Aggregation
+      and comparison shall not execute the Graph, call an LLM, fetch market prices or automatically rerun missing
+      cases.
+    fit_criterion: 'Metric: new external calls during aggregation, omitted cases, incorrect pairs, and differences
+      between repeated aggregations of identical inputs. Threshold: 0 for each. Verification: deterministic offline
+      aggregation and comparison tests.'
+    priority: must
+    status: implemented
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / BAS-001; src/tradingagents/baseline.py
+    verification:
+    - test/offline/test_baseline.py
+    depends_on:
+    - REQ-FR-022
+    tradeoff: Aggregation is separate from execution and settlement; the corresponding workflows must prepare those
+      inputs.
+  - id: REQ-FR-024
+    title: Baseline runtime and decision-quality metrics
+    type: functional
+    statement: The Baseline aggregator shall report the four terminal outcomes with their case_id values, LLM calls,
+      observable tokens and usage coverage, per-case duration and P50, final rating, settlement status, Directional
+      Coverage, Directional Hit Rate and Mean Alpha. The hit-rate denominator shall include only settled directional
+      ratings; Hold shall be excluded from that denominator.
+    fit_criterion: 'Metric: disagreements with the specified formulas for fixed success, review_required, failed,
+      interrupted, Pending, Hold and unknown-usage fixtures. Threshold: 0. Verification: offline metric and denominator
+      tests.'
+    priority: must
+    status: implemented
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / BAS-001; src/tradingagents/baseline.py
+    verification:
+    - test/offline/test_baseline.py
+    depends_on:
+    - REQ-FR-023
+    tradeoff: Only observed execution and settlement facts are counted; missing values are not used to complete the
+      numbers.
+  - id: REQ-FR-025
+    title: CLI run terminal classification
+    type: functional
+    statement: 'Each CLI analysis run shall determine one terminal outcome from the final Graph result: success for
+      a valid five-tier rating, review_required for explicit REVIEW, failed for an escaping exception or missing valid
+      final decision, and interrupted for a caught external interruption.'
+    fit_criterion: 'Metric: correctly classified fixed terminal scenarios. Threshold: 4/4. Verification: offline CLI
+      tests injecting the four Graph outcomes.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / AUD-001; src/cli/audit.py; src/cli/run.py
+    verification:
+    - test/offline/test_m2_audit.py
+    - test/offline/test_cli_commands.py
+    depends_on: []
+    tradeoff: Terminal outcomes are recorded at the CLI run boundary without changing Graph business decisions.
+  - id: REQ-FR-026
+    title: Safe observable run metrics
+    type: functional
+    statement: CLI Audit shall use a field whitelist to record run identity and configuration, start/end time and
+      duration, final rating, LLM calls, known tokens and usage coverage, classified failures and technical fallback
+      summaries, and references to existing artifacts. It shall not store complete Prompts, Responses, secrets, authentication
+      headers or raw exception content.
+    fit_criterion: 'Metric: missing required fields, leaked injected sensitive markers, and unobservable usage reported
+      as numeric zero. Threshold: 0 for each. Verification: Audit Schema, redaction and missing-metric tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / AUD-001; src/cli/audit.py; src/cli/run.py
+    verification:
+    - test/offline/test_m2_audit.py
+    depends_on:
+    - REQ-FR-025
+    tradeoff: A lightweight field-level audit is used instead of collecting each Agent context or a complete call-event
+      stream.
+  - id: REQ-FR-027
+    title: Atomic run-audit persistence
+    type: functional
+    statement: At CLI run start, Audit shall atomically write a JSON record with status=running. At run end it shall
+      atomically commit terminal JSON. Markdown shall be rendered from the same final JSON object, and audit_status
+      shall independently describe whether the audit material is complete.
+    fit_criterion: 'Metric: partially written JSON after write failures, JSON/Markdown fact mismatches, and terminal
+      records missing audit_status. Threshold: 0 for each. Verification: write-failure injection and consistency tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / AUD-001; src/cli/audit.py; src/cli/run.py
+    verification:
+    - test/offline/test_m2_audit.py
+    depends_on:
+    - REQ-FR-025
+    - REQ-FR-026
+    tradeoff: A single JSON fact source and atomic replacement avoid the need for asynchronous event storage.
+  - id: REQ-FR-028
+    title: Shared runtime-error classification
+    type: functional
+    statement: The shared classifier shall map timeout, rate_limit, authentication, invalid_input, no_data, structured_unsupported,
+      provider_unavailable, schema_parse, persistence, security and unknown to stable categories and provide redacted
+      FailureInfo. Classification shall not itself retry or initiate technical fallback.
+    fit_criterion: 'Metric: correct classifications for the fixed exception set, NO_DATA/PROVIDER_UNAVAILABLE confusion,
+      automatic UNKNOWN recovery, and leaked secrets. Threshold: every specified classification correct and 0 for
+      the other three metrics. Verification: offline classification and safe-summary tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-001; src/tradingagents/reliability.py
+    verification:
+    - test/offline/test_m1_reliability.py
+    - test/offline/test_m2_recovery.py
+    depends_on: []
+    tradeoff: A small deterministic vocabulary avoids duplicating policy decisions at every call site.
+  - id: REQ-FR-029
+    title: Single-request LLM timeout
+    type: functional
+    statement: The LLM Factory shall provide llm_timeout_seconds with a default of 180 seconds and forward it to supported
+      model clients. Non-positive values shall be rejected. Public Structured Helpers shall propagate timeout, authentication,
+      rate-limit, network, provider-runtime and unknown failures rather than automatically calling free-text.
+    fit_criterion: 'Metric: incorrect default/override/invalid-timeout behavior, supported fake clients missing the
+      timeout, and free-text calls after runtime failures. Threshold: 0 for each. Verification: offline LLM Factory
+      and Structured Helper tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-002; src/tradingagents/llm_clients/factory.py; src/tradingagents/agents/structured.py
+    verification:
+    - test/offline/test_m1_reliability.py
+    - test/offline/test_structured_agents.py
+    depends_on:
+    - REQ-FR-028
+    tradeoff: Timeout applies to one request and is not a forced global Graph Deadline.
+  - id: REQ-FR-030
+    title: Bounded application-level data-read retries
+    type: functional
+    statement: The Data Router may make an additional application retry only for an explicitly idempotent read classified
+      as retryable and permitted by the run-shared RecoveryBudget. app_retry_max_attempts shall default to 0. No additional
+      call shall be made after budget exhaustion or for authentication, invalid-input, security or unknown failures.
+    fit_criterion: 'Metric: additional calls under the default configuration, budget overruns, and additional calls
+      for non-retryable categories. Threshold: 0 for each. Verification: offline Retry Budget and Data Router failure
+      injection.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-002; src/tradingagents/dataflows/router.py; src/tradingagents/reliability.py
+    verification:
+    - test/offline/test_m2_recovery.py
+    - test/offline/test_vendor_routing.py
+    depends_on:
+    - REQ-FR-028
+    tradeoff: Retries are restricted to idempotent data reads instead of being added to all LLM and third-party calls.
+  - id: REQ-FR-031
+    title: Restricted structured-output fallback
+    type: functional
+    statement: When a Structured Provider explicitly lacks structured-output support, returns None or produces a definite
+      Schema/parse failure, the component performing the actual switch shall invoke free-text once and call record_fallback
+      once before switching, with STRUCTURED_UNSUPPORTED or SCHEMA_PARSE. Runtime failures shall not enter this path.
+    fit_criterion: 'Metric: free-text calls and fallback records for each of the three allowed failure classes. Threshold:
+      1 of each per actual switch; both counts 0 for timeout, authentication, rate-limit, network and unknown failures.
+      Verification: public Helper and PM local-switch tests within a recording Scope.'
+    priority: must
+    status: implemented
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-003; src/tradingagents/agents/structured.py; src/tradingagents/agents/managers/portfolio_manager.py
+    verification:
+    - test/offline/test_m1_reliability.py
+    depends_on:
+    - REQ-FR-028
+    tradeoff: The actual switch boundary owns technical fallback accounting, avoiding duplicate Helper/caller records.
+    notes: Recorder counts apply when a recording Scope exists; missing Scope or recorder failure must preserve business
+      semantics.
+  - id: REQ-FR-032
+    title: Configured vendor-chain fallback
+    type: functional
+    statement: The Data Router shall try data sources only in the explicitly configured Vendor order. An actual Vendor
+      switch shall record the corresponding technical fallback and provenance, distinguishing no_data from provider_unavailable.
+      Exhaustion shall return the agreed unavailable result without constructing data.
+    fit_criterion: 'Metric: calls to unconfigured Vendors, unrecorded actual switches, and fabricated data after exhaustion.
+      Threshold: 0 for each. Verification: Vendor Router routing and failure-injection tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-003; src/tradingagents/dataflows/router.py; src/tradingagents/reliability.py
+    verification:
+    - test/offline/test_m2_recovery.py
+    - test/offline/test_vendor_routing.py
+    depends_on:
+    - REQ-FR-028
+    tradeoff: The explicit Vendor chain is reused; LLM models and providers are not automatically switched.
+  - id: REQ-INV-022
+    title: Runtime failure cannot become a valid decision
+    type: invariant
+    statement: If the model or Graph fails, or no valid final decision exists, the system shall not create a default
+      BUY, SELL, Hold or successful terminal outcome to conceal the failure.
+    fit_criterion: 'Metric: fabricated ratings or incorrect success outcomes under injected failures. Threshold: 0
+      (zero tolerance). Verification: runtime-exception propagation and negative CLI-terminal tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-001 / FR-002; src/tradingagents/agents/structured.py; src/cli/run.py
+    verification:
+    - test/offline/test_m1_reliability.py
+    - test/offline/test_m2_audit.py
+    depends_on:
+    - REQ-FR-025
+    - REQ-FR-028
+    tradeoff: Explicit failures are retained instead of manufacturing an apparently complete investment judgment.
+  - id: REQ-INV-023
+    title: Audit failure cannot change the business outcome
+    type: invariant
+    statement: Failure of an Audit Scope, fallback recorder or Audit file write shall not change the original Graph
+      return value, business terminal outcome or runtime exception that must propagate.
+    fit_criterion: 'Metric: changed return values, terminal outcomes or exceptions under injected observer failures.
+      Threshold: 0 (zero tolerance). Verification: Audit and fallback-recorder failure-injection tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / AUD-001; src/cli/audit.py; src/cli/run.py
+    verification:
+    - test/offline/test_m2_audit.py
+    - test/offline/test_m1_reliability.py
+    depends_on:
+    - REQ-FR-027
+    tradeoff: Audit may be marked incomplete rather than allowing an auxiliary observer failure to become a business
+      failure.
+  - id: REQ-INV-024
+    title: Preserve Graph and data contracts
+    type: invariant
+    statement: Stage 5 shall not change the main Graph order, AgentState Schema, Agent Prompts, final_trade_decision,
+      final_rating, existing Agent factory signatures or tool return types. Audit and RecoveryBudget shall not be
+      stored in AgentState or Checkpoint.
+    fit_criterion: 'Metric: unauthorized changes to protected Graph, State, signatures and result fields. Threshold:
+      0 (zero tolerance). Verification: interface Diff review and existing full-Graph offline regression.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-001 / FR-002 / FR-003; src/tradingagents/reliability.py
+    verification:
+    - test/offline/test_graph_end_to_end.py
+    - Human interface and dependency-direction review
+    depends_on: []
+    tradeoff: Run-scoped side contexts are used instead of propagating auxiliary observers through Graph state.
+  - id: REQ-INV-025
+    title: Preserve unknown metrics and correct denominators
+    type: invariant
+    statement: Aggregation shall not replace unobserved usage, SDK attempts or Pending Alpha with zero. Failed/Interrupted
+      cases shall not be removed from the run set. Hold shall not enter the directional hit-rate denominator.
+    fit_criterion: 'Metric: missing values replaced by zero, omitted cases, and Hold cases incorrectly included in
+      the directional denominator in fixed negative fixtures. Threshold: 0 (zero tolerance). Verification: Baseline
+      denominator and missing-value tests.'
+    priority: must
+    status: implemented
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / BAS-001; src/tradingagents/baseline.py
+    verification:
+    - test/offline/test_baseline.py
+    depends_on:
+    - REQ-FR-024
+    tradeoff: Unmeasurable values remain unknown instead of creating false completeness.
+  - id: REQ-INV-026
+    title: Record each actual technical switch once
+    type: invariant
+    statement: Each actual Structured-to-Free-text or Vendor path switch shall produce at most one technical fallback
+      record. No record shall be produced when no actual switch occurs.
+    fit_criterion: 'Metric: duplicate records for one switch and records without an actual switch. Threshold: 0 for
+      both (zero tolerance). Verification: Structured Helper, Vendor Router and Portfolio Manager interface tests.'
+    priority: must
+    status: implemented
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-003; src/tradingagents/reliability.py
+    verification:
+    - test/offline/test_m1_reliability.py
+    - test/offline/test_m2_recovery.py
+    depends_on:
+    - REQ-FR-031
+    - REQ-FR-032
+    tradeoff: Accounting belongs to the actual switch boundary rather than being appended by both upper and lower
+      layers.
+  - id: ARCH-EA-003
+    title: Shared reliability dependency direction
+    type: architectural-constraint
+    statement: Shared reliability.py shall not depend on CLI, Graph or concrete Agents, or require optional SDKs to
+      be loaded. CLI shall own the AuditSession lifecycle. The Python API shall not automatically write CLI Audit
+      by default.
+    fit_criterion: 'Metric: reverse dependencies in the shared reliability component and unexpected CLI Audit creation
+      by the Python API. Threshold: 0 for both. Verification: import review and offline interface tests.'
+    priority: must
+    status: verified
+    owner: Stage 5 (Baseline / Audit / Reliability)
+    source: Stage 5 / FR-001 / AUD-001; src/tradingagents/reliability.py
+    verification:
+    - test/offline/test_m1_reliability.py
+    - test/offline/test_m2_audit.py
+    - Human import-dependency review
+    depends_on: []
+    tradeoff: Reliability policy stays independently testable; run audit does not control the Graph.

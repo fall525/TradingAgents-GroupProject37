@@ -92,3 +92,45 @@
 - **Enforcing component**: `src/tradingagents/portfolio_review/memory.py` (`admit_review`, `suggest_reduction`)
 - **Verification**: `test/offline/test_pm_records_memory.py` covers duplicate admission, future-review exclusion and adverse same-direction reduction.
 - **Fallback on violation**: ignore the historical suggestion and run the ordinary deterministic approval.
+
+## Stage 5 — Baseline, Run Audit and Reliability Invariants
+
+### INV-S5-1 Runtime failure cannot become a valid decision
+
+- **Statement**: A failed model/Graph or missing valid final decision must not create default BUY, SELL, Hold or success.
+- **Requirement**: `REQ-INV-022`; related `REQ-FR-025`, `REQ-FR-028`.
+- **Enforcing component**: `src/tradingagents/agents/structured.py` propagates runtime exceptions; `src/cli/run.py` validates final decisions and outcomes; `src/cli/audit.py` records actual status.
+- **Verification**: `test/offline/test_m1_reliability.py` checks runtime failures never enter free-text; `test/offline/test_m2_audit.py` checks failed/review_required; `test/offline/test_cli_memory_log.py` checks invalid outcomes do not persist successful decisions or clean recoverable checkpoints.
+- **Response to violation**: Stop treating the run as valid. Preserve the exception and existing checkpoint; restore validation before successful persistence and rerun negative injections. Investigate polluted historical logs separately without automatically overwriting them.
+
+### INV-S5-2 Audit failure cannot change the business outcome
+
+- **Statement**: Audit Scope, fallback-recorder and Audit-write failures must preserve the Graph return, business outcome and original runtime exception.
+- **Requirement**: `REQ-INV-023`; related `REQ-FR-026`, `REQ-FR-027`.
+- **Enforcing component**: AuditSession write isolation, reliability recorder isolation and independent CLI terminal classification.
+- **Verification**: `test/offline/test_m2_audit.py` injects file-write failures and compares original returns/exceptions; `test/offline/test_m1_reliability.py` checks absent Scopes and recorder faults.
+- **Response to violation**: Return the original result or propagate the original exception. Mark incomplete audit_status when writable; otherwise retain available evidence. Isolate the broken observer and rerun observer-failure tests after repair.
+
+### INV-S5-3 Preserve Graph and data contracts
+
+- **Statement**: Stage 5 preserves main Graph order, AgentState Schema, Agent Prompts, `final_trade_decision`, `final_rating`, existing Agent factory signatures and tool return types. Audit/RecoveryBudget are not stored in State or Checkpoint.
+- **Requirement**: `REQ-INV-024`; related `ARCH-EA-003`.
+- **Enforcing component**: Run-scoped reliability contexts, CLI audit boundary, existing Graph/State definitions and Router return contracts.
+- **Verification**: `test/offline/test_graph_end_to_end.py`, `test/offline/test_structured_agents.py`, Router regression and API Diff review of routes, state fields, factories and return types.
+- **Response to violation**: Revert the unauthorized Stage 5 wiring while retaining independent Reliability/Audit components. Pause any proposed cross-stage interface change for the team's architecture approval process.
+
+### INV-S5-4 Preserve unknown metrics and correct denominators
+
+- **Statement**: Do not fill unobserved usage, SDK attempts or Pending Alpha with zero; omit no Failed/Interrupted case; exclude Hold from the directional hit-rate denominator.
+- **Requirement**: `REQ-INV-025`; related `REQ-FR-022`, `REQ-FR-023`, `REQ-FR-024`.
+- **Enforcing component**: `src/tradingagents/baseline.py` missing values, case integrity and directional denominators; separate Audit/Decision Log sources.
+- **Verification**: `test/offline/test_baseline.py` covers Pending, unknown usage, failed/interrupted and Hold. Frozen M5 evidence keeps native Pending and derived Resolved in separate fields.
+- **Response to violation**: Stop using the incorrect summary. Preserve frozen inputs and regenerate only the read-only summary from the actual cases, settlement states and denominators.
+
+### INV-S5-5 Technical-switch records cannot be duplicated or invented
+
+- **Statement**: Each actual Structured-to-Free-text or Vendor switch has at most one technical fallback record. No switch means no record.
+- **Requirement**: `REQ-INV-026`; related `REQ-FR-031`, `REQ-FR-032`.
+- **Enforcing component**: `record_fallback()`, shared Structured Helpers, Router and the actual PM free-text boundary.
+- **Verification**: `test/offline/test_m1_reliability.py` and `test/offline/test_m2_recovery.py` assert zero without switching and no duplicates. FR-003 tests separately require one complete record for each allowed switch and zero runtime-error fallback.
+- **Response to violation**: Stop using incorrect counters without changing the business return/exception. Remove duplicates or false records at the single switching boundary, then rerun negative Structured/Vendor cases.

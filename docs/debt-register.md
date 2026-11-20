@@ -23,3 +23,12 @@
 DEBT-007 resolution note: the bounded local DecisionRecord/ReviewRecord admission path is now implemented and
 covered by `test/offline/test_pm_records_memory.py`. The remaining boundary is the external receiving application,
 which must supply the final Stage3 settings, reviewer authority and durable production adapters.
+
+## Stage 5 — Technical Debt
+
+| ID | Category | Location | Description | Impact | Repayment trigger | Owner |
+|---|---|---|---|---|---|---|
+| DEBT-009 | evaluation debt / hidden dependencies | `src/tradingagents/baseline.py`; published `baseline_manifest.json` | Native M3 aggregation requires a strict Manifest/native Decision Log. Original M5 preserves unset null parameters, native Pending and separate derived settlement in BAS-001.normalized.1. Native strict validation rejects that publication. | Treating the normalized Original as native input prevents a comparable aggregation; fabricated configuration or overwritten Pending is not a remedy. | When actual Candidate data is ready, verify an explicitly approved common adapter and metric consistency before paired comparison. | Stage 5 |
+| DEBT-010 | evaluation debt / observability | `src/tradingagents/llm_clients/factory.py`; SDK retry/timeout observation | Unified timeout applies only to supported clients. The historical M1 handoff records Bedrock as not_available. Actual internal SDK HTTP attempts are not reliably observable; defaults are policy, not measured attempts. | Unsupported Providers lack verified request-timeout evidence and complete attempt counters. | Before an approved Bedrock/other unsupported-provider comparison, obtain actual Adapter evidence before extending statistics. | Stage 5 |
+
+Stage 5 DEBT-009 was draft DEBT-007. It is renamed solely because the existing Stage 4 DEBT-007 identifies a different debt; that record and its resolution note remain unchanged. DEBT-010 retains its unoccupied ID.

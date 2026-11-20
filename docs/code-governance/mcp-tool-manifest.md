@@ -42,3 +42,30 @@ its tools and allowed roles must be appended here and to
 - `scripts/check_ai_use_log.py` (CI) enforces the AI-use log gate.
 - Human gates: plan approval before code, test approval before implementation,
   and supervisor review before every commit.
+
+## Stage 5 — Coding-Agent Tool Boundaries
+
+Stage 5 uses existing file/Shell tools and Planner, Builder, Verifier and human Supervisor roles. It adds no MCP server or trading tool. Every operation remains within actual task approval and file permissions.
+
+| Role | Purpose | Boundary |
+|---|---|---|
+| Planner | Read requirements, ADRs, interfaces/source; compare alternatives | Read-only files/Git; no implementation/test/permission edits |
+| Builder | Approved tests and small implementation steps | Exact approved file writes and offline checks |
+| Verifier | Independently compare requirements/invariants, tests and Diff | Read and verify without editing reviewed business code |
+| Human Supervisor | Approve tests/plans/cross-module scope and decide acceptance/merge | Safety/governance changes require explicit review; delegated actions remain identified |
+
+| Tool class | Planner | Builder | Verifier | Constraint |
+|---|---|---|---|---|
+| File search/read | Allow | Allow | Allow | Necessary context only; avoid secrets and sensitive raw records |
+| File create/edit | Deny | Ask for approved exact paths | Deny | No implicit S1–S4 business writes |
+| ruff / compileall | Allow | Allow | Allow | No business edits; controlled caches/temp outputs |
+| Offline pytest | Allow | Allow | Allow | Fake LLM/data; no network; affected regression |
+| Git status/diff/log/show | Allow | Allow | Allow | Verify actual baseline and scope |
+| Git writes/push/PR | Deny | Deny without separate user authorization | Deny | Human-authorized workflow only; no force-push or gate bypass |
+| Dependency installation | Deny | Deny without separate approval | Deny | Reuse existing environment; no unneeded runtime dependencies |
+| Live/paid model or market API | Deny | Deny without separate approval | Deny | Approved experiment only; aggregation stays offline |
+| CI/checker/permission edits | Deny | Deny in ordinary feature tasks | Deny | Separate governance authorization; never weaken the checker to pass a feature |
+
+Read-only caller inspection across stages is allowed when relevant. A business defect in another stage is reproduced and handed to its owner with interface and risk evidence. Shared Helper/Factory/Router/CLI changes identify callers and obtain the required human approval.
+
+JSONC supplies intended course path rules; AGENTS, role rules and approved plans narrow each task. Parsing and repository checks do not prove native OpenCode or OS enforcement. Deliver scope, Diff, requirement/test mapping, negative cases and actual lint/regression results. AI-use records actual tools and sessions; a fixed-identity gate conflict is reported rather than disguised or bypassed.
