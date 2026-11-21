@@ -2,6 +2,7 @@
 
 import csv
 import json
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -44,25 +45,56 @@ def _batch(root, count=1):
     }
 
 
-def _audit(root, case, *, status="success", rating="Buy", duration=10, calls=2, known=1, tokens=120):
+def _audit_config(**overrides):
+    """The Audit config block a run would write for ``_batch()``'s declaration."""
+    config = {
+        "llm_provider": "fake", "quick_think_llm": "fixture-model", "deep_think_llm": "fixture-model",
+        "quick_think_provider": "fake", "deep_think_provider": "fake", "output_language": "English",
+        "max_debate_rounds": 1, "max_risk_discuss_rounds": 1, "llm_max_retries": 0,
+        "llm_timeout_seconds": 180, "app_retry_max_attempts": 0, "checkpoint_enabled": False,
+        "data_vendors": {"core_stock_apis": "fixture-vendor"}, "tool_vendors": {},
+        "analysts": ["market", "social", "news", "fundamentals"],
+    }
+    config.update(overrides)
+    return config
+
+
+def _audit(root, case, *, status="success", rating="Buy", duration=10, calls=2, known=1, tokens=120,
+           config=None):
     run_id = f"run-{case['case_id']}"
     case.update(run_id=run_id, audit_path=f"runs/{run_id}/audit/run_audit.json")
-    return _json(root / case["audit_path"], {
+    facts = {
         "schema_version": "1.0",
         "run": {"run_id": run_id, "ticker": case["ticker"], "trade_date": case["trade_date"],
                 "status": status, "audit_status": "complete", "duration_seconds": duration},
+        "config": _audit_config() if config is None else config,
         "usage": {"llm_calls": calls, "total_tokens": tokens, "usage_known_calls": known,
                   "usage_status": "unknown" if not known else "complete" if known == calls else "partial"},
         "result": {"final_rating": rating}, "artifacts": {"base": "results_dir", "paths": []},
-    })
+    }
+    return _json(root / case["audit_path"], facts)
 
 
 def _log(root, *rows):
     # Same tag format and block separator as TradingMemoryLog.
+    root.mkdir(parents=True, exist_ok=True)
     (root / "decisions.md").write_text(
         "".join(f"[{date} | AAPL | {rating} | {outcome}]\n\nDECISION:\nprivate body"
                 "\n\n<!-- ENTRY_END -->\n\n" for date, rating, outcome in rows), encoding="utf-8",
     )
+
+
+def _link_log(root, cases):
+    """Give each Audit the evidence a real run writes for its own decision."""
+    cases = cases if isinstance(cases, (list, tuple)) else [cases]
+    for case in cases:
+        path = root / case["audit_path"]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["decision_log_ref"] = _link(root, case, _LOG_BODY)
+        _json(path, data)
+
+
+_LOG_BODY = "private body"
 
 
 def _run(root, batch, output="out"):
@@ -85,6 +117,7 @@ def test_m3_t02_normal_aggregation_writes_three_artifacts(tmp_path):
     batch = _batch(tmp_path)
     _audit(tmp_path, batch["cases"][0])
     _log(tmp_path, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _link_log(tmp_path, batch["cases"][0])
     result = _run(tmp_path, batch)
     assert result["metrics"]["actual_cases"] == 1
     assert result["metrics"]["total_tokens"] == 120
@@ -144,7 +177,9 @@ def test_usage_coverage_unknown_call_count_in_terminal_audit(tmp_path):
     run_dir = base / "runs/no-stats"
     unknown.update(run_id="no-stats", audit_path="runs/no-stats/audit/run_audit.json")
     session = AuditSession.begin(
-        run_dir=run_dir, descriptor=unknown, config={"results_dir": base}, stats_handler=None,
+        # A real run records the full configuration; only the statistics handler is absent here.
+        run_dir=run_dir, descriptor={**unknown, "analysts": ["market", "social", "news", "fundamentals"]},
+        config={**_audit_config(), "results_dir": base}, stats_handler=None,
     )
     audit = session.finish(status="success", final_state={"final_trade_decision": "Rating: Buy"})
     assert audit["run"]["audit_status"] == "complete"
@@ -208,6 +243,7 @@ def test_m3_t05_settlement_ignores_seed_and_disputed_rows(tmp_path):
          ("2024-03-13", "Sell", "+3% | +2% | 5d"),
          ("2024-03-14", "Buy", "pending"), ("2024-03-14", "Buy", "+3% | +2% | 5d"),
          ("2024-03-15", "Buy", "pending | +2% | 5d"))
+    _link_log(tmp_path, batch["cases"])
     result = _run(tmp_path, batch)
     assert [row["settlement_status"] for row in result["cases"]] == [
         "resolved", "pending", "unscored", "unavailable", "unavailable", "unavailable"]
@@ -226,6 +262,7 @@ def test_m3_t06_directional_quality_includes_hold_only_where_applicable(tmp_path
          ("2024-03-12", "Overweight", "+0% | +0% | 5d"),
          ("2024-03-13", "Underweight", "+2% | +1% | 5d"),
          ("2024-03-14", "Hold", "+3% | +3% | 5d"))
+    _link_log(tmp_path, batch["cases"])
     m = _run(tmp_path, batch)["metrics"]
     assert m["directional_coverage"] == {"numerator": 4, "denominator": 5, "value": 0.8}
     assert m["directional_hit_rate"] == {"numerator": 2, "denominator": 4, "value": 0.5}
@@ -385,3 +422,590 @@ def test_seed_preflight_cli_exits_without_generating_reports(tmp_path):
     assert log_path.read_bytes() == before
     assert not (tmp_path / "baseline_output").exists()
     assert not (tmp_path / "baseline_comparison").exists()
+
+
+# --- BAS-001 configuration consistency (P1-A) -------------------------------
+# A case whose Audit reports a different configuration from the Manifest stays
+# visible, keeps its measured facts, but leaves the comparable experiment
+# aggregates (P50, usage totals, decision quality) and paired deltas.
+
+def test_baseline_config_mismatch_keeps_case_but_excludes_comparable_metrics(tmp_path):
+    batch = _batch(tmp_path)
+    # The decision log settles this case, so Alpha can only disappear via the config filter.
+    _log(tmp_path, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        max_debate_rounds=2, llm_timeout_seconds=75, quick_think_llm="other-model",
+    ))
+    _link_log(tmp_path, batch["cases"][0])
+    result = _run(tmp_path, batch)
+    row, metrics = result["cases"][0], result["metrics"]
+    # The case really ran: outcome, measured facts and settlement stay visible.
+    assert row["run_status"] == "success" and row["audit_availability"] == "complete"
+    assert metrics["actual_cases"] == 1
+    assert metrics["outcomes"]["success"]["case_ids"] == [batch["cases"][0]["case_id"]]
+    assert row["duration_seconds"] == 10 and row["llm_calls"] == 2 and row["final_rating"] == "Buy"
+    assert row["decision_status"] == "matched" and row["settlement_status"] == "resolved"
+    assert row["alpha"] == 0.02
+    # Comparable aggregates exclude it.
+    assert row["config_status"] == "mismatch"
+    assert "research_rounds" in row["config_mismatches"]
+    assert "llm_timeout_seconds" in row["config_mismatches"]
+    assert "model" in row["config_mismatches"]
+    assert metrics["duration_p50_seconds"] is None
+    assert metrics["llm_calls"] is None and metrics["total_tokens"] is None
+    assert metrics["usage_coverage"] is None
+    assert metrics["mean_alpha"] is None
+    assert metrics["directional_coverage"] == {"numerator": 0, "denominator": 0, "value": None}
+    assert metrics["directional_hit_rate"] == {"numerator": 0, "denominator": 0, "value": None}
+    assert metrics["configuration"] == {"matched": 0, "mismatch": 1, "unverifiable": 0}
+    summary = (tmp_path / "out/baseline_summary.md").read_text(encoding="utf-8")
+    assert "### Configuration verdicts" in summary
+    assert "mismatch: 1 (AAPL_2024-03-10)" in summary
+
+
+def test_baseline_matching_config_is_counted_normally(tmp_path):
+    batch = _batch(tmp_path)
+    _audit(tmp_path, batch["cases"][0], config=_audit_config())
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched"
+    assert row["config_mismatches"] == []
+
+
+def test_baseline_unverifiable_config_is_excluded_from_comparables(tmp_path):
+    batch = _batch(tmp_path, 2)
+    _audit(tmp_path, batch["cases"][0])
+    data = json.loads(_audit(tmp_path, batch["cases"][1]).read_text(encoding="utf-8"))
+    data.pop("config")
+    _json(tmp_path / batch["cases"][1]["audit_path"], data)
+    result = _run(tmp_path, batch)
+    matched, unverifiable = result["cases"]
+    assert matched["config_status"] == "matched"
+    assert unverifiable["config_status"] == "unverifiable"
+    metrics = result["metrics"]
+    assert metrics["actual_cases"] == 2
+    assert metrics["configuration"] == {"matched": 1, "mismatch": 0, "unverifiable": 1}
+    assert metrics["llm_calls"] == 2 and metrics["duration_p50_seconds"] == 10
+
+
+def test_baseline_unverifiable_field_is_not_a_mismatch(tmp_path):
+    # A field the Audit reports as "not_available" cannot be proven equal or different.
+    batch = _batch(tmp_path)
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(llm_timeout_seconds="not_available"))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "unverifiable"
+    assert "llm_timeout_seconds" in row["config_unverifiable"]
+    assert row["config_mismatches"] == []
+
+
+def test_baseline_checkpoint_policy_semantics(tmp_path):
+    batch = _batch(tmp_path)
+    # Declared "disabled" but the Audit says checkpointing was on: a confirmed conflict.
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(checkpoint_enabled=True))
+    assert _run(tmp_path, batch)["cases"][0]["config_status"] == "mismatch"
+
+    # "fresh-namespace" plus enabled=true cannot prove a fresh namespace was used.
+    batch["config"]["checkpoint_policy"] = "fresh-namespace"
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(checkpoint_enabled=True))
+    assert _run(tmp_path, batch, "fresh")["cases"][0]["config_status"] == "unverifiable"
+
+    # "fresh-namespace" plus enabled=false contradicts the declaration.
+    batch["config"]["checkpoint_policy"] = "fresh-namespace"
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(checkpoint_enabled=False))
+    assert _run(tmp_path, batch, "off")["cases"][0]["config_status"] == "mismatch"
+
+
+@pytest.mark.parametrize("field,tier,declared,overrides", [
+    ("provider", None, "fake", {"quick_think_provider": "other"}),
+    ("provider", None, "fake", {"deep_think_provider": "other"}),
+    ("provider", "quick", {"quick": "fake", "deep": "fake"}, {"quick_think_provider": "other"}),
+    ("provider", "deep", {"quick": "fake", "deep": "fake"}, {"deep_think_provider": "other"}),
+    ("model", None, "fixture-model", {"quick_think_llm": "other"}),
+    ("model", None, "fixture-model", {"deep_think_llm": "other"}),
+    ("model", "quick", {"quick": "fixture-model", "deep": "fixture-model"}, {"quick_think_llm": "other"}),
+    ("model", "deep", {"quick": "fixture-model", "deep": "fixture-model"}, {"deep_think_llm": "other"}),
+], ids=[
+    "provider-scalar-quick", "provider-scalar-deep", "provider-quick", "provider-deep",
+    "model-scalar-quick", "model-scalar-deep", "model-quick", "model-deep",
+])
+def test_baseline_provider_and_model_single_and_tier_formats(tmp_path, field, tier, declared, overrides):
+    batch = _batch(tmp_path)
+    batch["config"][field] = declared
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(**overrides))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and field in row["config_mismatches"]
+
+
+def test_baseline_vendor_compares_only_corresponding_fields(tmp_path):
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "fixture-vendor"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "other-vendor", "news_data": "unrelated"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and row["config_mismatches"] == ["vendor"]
+
+    batch["config"]["vendor"] = {"news_data": "unknown-vendor"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(data_vendors={}))
+    assert _run(tmp_path, batch, "absent")["cases"][0]["config_status"] == "unverifiable"
+
+
+def test_baseline_vendor_ignores_undeclared_categories(tmp_path):
+    # Only declared categories are compared; an extra Audit category is not a conflict.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "fixture-vendor"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "fixture-vendor", "news_data": "unrelated"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched"
+    assert row["config_mismatches"] == [] and row["config_unverifiable"] == []
+
+
+def test_baseline_tool_vendor_override_is_a_mismatch(tmp_path):
+    # Tool-level config wins over the category in the router, so a matching
+    # category value alone does not prove the category vendor was used.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "yfinance"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "yfinance"},
+        tool_vendors={"get_stock_data": "alpha_vantage"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and row["config_mismatches"] == ["vendor"]
+
+
+def test_baseline_tool_vendor_override_on_unrelated_category_is_ignored(tmp_path):
+    # An override on a tool outside the declared categories does not conflict.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "yfinance"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "yfinance"},
+        tool_vendors={"get_news": "alpha_vantage"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched" and row["config_mismatches"] == []
+
+
+def test_baseline_tool_vendor_equal_to_declaration_stays_matched(tmp_path):
+    # Repeating the declared vendor at tool level changes nothing.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "yfinance"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "yfinance"},
+        tool_vendors={"get_stock_data": "yfinance"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched" and row["config_mismatches"] == []
+
+
+def test_baseline_app_retry_attempts_is_checked_when_declared(tmp_path):
+    batch = _batch(tmp_path)
+    batch["config"]["app_retry_max_attempts"] = 0
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(app_retry_max_attempts=2))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and row["config_mismatches"] == ["app_retry_max_attempts"]
+
+    batch["config"]["app_retry_max_attempts"] = 0
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(app_retry_max_attempts=0))
+    assert _run(tmp_path, batch, "ok")["cases"][0]["config_status"] == "matched"
+
+
+def test_baseline_absent_app_retry_attempts_stays_compatible(tmp_path):
+    # Older Manifests omit the optional field; it must not become a conflict.
+    batch = _batch(tmp_path)
+    assert "app_retry_max_attempts" not in batch["config"]
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(app_retry_max_attempts=2))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched" and row["config_mismatches"] == []
+
+
+def test_baseline_confirmed_conflicts_survive_unverifiable_fields(tmp_path):
+    # One unverifiable field must not hide a conflict confirmed by another field.
+    batch = _batch(tmp_path)
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        llm_timeout_seconds=75, quick_think_llm="not_available",
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch"
+    assert row["config_mismatches"] == ["llm_timeout_seconds"]
+    assert "model" in row["config_unverifiable"]
+
+
+def test_baseline_comparison_flags_config_mismatch_without_deltas(tmp_path):
+    base, candidate = tmp_path / "base", tmp_path / "candidate"
+    a, b = _batch(base), _batch(candidate)
+    # Both batches settle the same case, so Alpha deltas would appear without the config filter.
+    _log(base, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _log(candidate, ("2024-03-10", "Sell", "+1.0% | -1.5% | 5d | resolved:2024-03-18"))
+    _audit(base, a["cases"][0], rating="Buy", duration=10, calls=2, tokens=120)
+    _audit(candidate, b["cases"][0], rating="Sell", duration=30, calls=9, tokens=900,
+           config=_audit_config(max_debate_rounds=2, llm_timeout_seconds=75))
+    _link_log(base, a["cases"][0])
+    _link_log(candidate, b["cases"][0])
+    result = compare_baselines(
+        _json(base / "manifest.json", a), _json(candidate / "manifest.json", b),
+        output_dir=tmp_path / "compare",
+    )
+    baseline_row, candidate_row = result["baseline"]["cases"][0], result["candidate"]["cases"][0]
+    assert baseline_row["alpha"] == 0.02 and candidate_row["alpha"] == -0.015
+    row = result["cases"][0]
+    # The pair is kept and still paired by case_id, but is not comparable.
+    assert row["pair_status"] == "matched"
+    assert row["comparable"] is False
+    assert "configuration_mismatch" in row["not_comparable_reasons"]
+    assert row["rating_changed"] is None
+    assert all(row[key] is None for key in (
+        "duration_delta_seconds", "llm_calls_delta", "known_tokens_delta", "alpha_delta"))
+    assert row["baseline_final_rating"] == "Buy" and row["candidate_final_rating"] == "Sell"
+    assert row["baseline_alpha"] == 0.02 and row["candidate_alpha"] == -0.015
+    report = (tmp_path / "compare/baseline_summary.md").read_text(encoding="utf-8")
+    assert "configuration_mismatch" in report
+
+
+def test_baseline_comparison_comparable_pair_keeps_deltas(tmp_path):
+    base, candidate = tmp_path / "base", tmp_path / "candidate"
+    a, b = _batch(base), _batch(candidate)
+    # Same settled case in both batches: a comparable pair must still show the Alpha delta.
+    _log(base, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _log(candidate, ("2024-03-10", "Sell", "+1.0% | +0.5% | 5d | resolved:2024-03-18"))
+    _audit(base, a["cases"][0], rating="Buy", duration=10)
+    _audit(candidate, b["cases"][0], rating="Sell", duration=30)
+    _link_log(base, a["cases"][0])
+    _link_log(candidate, b["cases"][0])
+    row = compare_baselines(
+        _json(base / "manifest.json", a), _json(candidate / "manifest.json", b),
+        output_dir=tmp_path / "compare",
+    )["cases"][0]
+    assert row["comparable"] is True and row["not_comparable_reasons"] == []
+    assert row["duration_delta_seconds"] == 20 and row["rating_changed"] is True
+    assert row["alpha_delta"] == pytest.approx(-0.015)
+
+
+# --- BAS-001 decision-log linkage (P1-B) ------------------------------------
+# A re-run writes a new Audit but the log keeps the first entry for the same
+# (trade_date, ticker). The Audit records a digest of the decision it wrote so
+# aggregation can tell "this log entry is my decision" from "someone else's".
+
+def _write_run_log(root, rows):
+    """Write a decision log the way a real run does: through TradingMemoryLog."""
+    log = TradingMemoryLog({"memory_log_path": root / "decisions.md"})
+    for day, ticker, decision in rows:
+        log.store_decision(ticker, day, decision)
+    return root / "decisions.md"
+
+
+def _settle_log(root, ticker, day, outcome):
+    """Replace the pending tag with a settled one, as the settling pass does."""
+    path = root / "decisions.md"
+    text = path.read_text(encoding="utf-8")
+    text = text.replace(f"[{day} | {ticker} | Buy | pending]",
+                        f"[{day} | {ticker} | Buy | {outcome}]")
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _body_digest(decision):
+    """Independent reference digest: same recipe, computed the test's own way.
+
+    This deliberately does not import the production helper, so a bug in the
+    implementation cannot make both sides agree by construction. It models the
+    log's real storage: the separator owns the trailing newlines, so they are
+    not part of the body's identity.
+    """
+    import hashlib
+
+    escaped = decision.replace("<!-- ENTRY_END -->", "&lt;!-- ENTRY_END --&gt;")
+    escaped = re.sub(r"(^|[\r\n])(DECISION|REFLECTION):", r"\1\2&#58;", escaped)
+    stored = escaped.rstrip("\n") or escaped
+    return "sha256:" + hashlib.sha256(stored.encode("utf-8")).hexdigest()
+
+
+def _link(root, case, decision, *, path="decisions.md", extra=None):
+    """Attach the Audit evidence a linked run writes for its own decision."""
+    ref = {"path": path, "entry_digest": _body_digest(decision), "digest_recipe": "sha256-utf8-v1"}
+    ref.update(extra or {})
+    return ref
+
+
+def test_audit_omits_evidence_when_the_log_kept_another_entry(tmp_path):
+    # A deduped re-run must not claim the settled entry it did not write.
+    base = tmp_path / "run"
+    log = TradingMemoryLog({"memory_log_path": base / "decisions.md"})
+    log.store_decision("AAPL", "2024-03-10", "**Rating**: Buy\n\nFirst thesis.")
+    log.store_decision("AAPL", "2024-03-10", "**Rating**: Buy\n\nSecond thesis.")
+    session = AuditSession.begin(
+        run_dir=base / "runs/r2",
+        descriptor={"run_id": "r2", "ticker": "AAPL", "trade_date": "2024-03-10"},
+        config={**_audit_config(), "results_dir": base, "memory_log_path": base / "decisions.md"},
+        stats_handler=None,
+    )
+    session.finish(status="success",
+                   final_state={"final_trade_decision": "**Rating**: Buy\n\nSecond thesis."})
+    written = json.loads((base / "runs/r2/audit/run_audit.json").read_text(encoding="utf-8"))
+    assert "decision_log_ref" not in written
+
+
+def test_audit_records_the_digest_of_the_decision_it_wrote(tmp_path):
+    # The evidence has to come from the real Audit writer, read back from disk.
+    base = tmp_path / "run"
+    decision = "**Rating**: Buy\n\nBuy AAPL on momentum."
+    _write_run_log(base, [("2024-03-10", "AAPL", decision)])
+    session = AuditSession.begin(
+        run_dir=base / "runs/r1",
+        descriptor={"run_id": "r1", "ticker": "AAPL", "trade_date": "2024-03-10"},
+        config={**_audit_config(), "results_dir": base, "memory_log_path": base / "decisions.md"},
+        stats_handler=None,
+    )
+    session.finish(status="success", final_state={"final_trade_decision": decision})
+    written = json.loads((base / "runs/r1/audit/run_audit.json").read_text(encoding="utf-8"))
+    ref = written["decision_log_ref"]
+    assert ref["entry_digest"] == _body_digest(decision)
+    assert ref["digest_recipe"] == "sha256-utf8-v1"
+    assert ref["path"] == "decisions.md"
+
+
+def test_same_rating_different_body_rejects_the_stale_alpha(tmp_path):
+    # Run 1 wrote Buy and the log settled it; run 2 wrote a different Buy that
+    # the dedup guard dropped. Run 2 must not inherit run 1's settlement.
+    batch = _batch(tmp_path)
+    case = batch["cases"][0]
+    log = TradingMemoryLog({"memory_log_path": tmp_path / "decisions.md"})
+    log.store_decision("AAPL", "2024-03-10", "**Rating**: Buy\n\nFirst thesis.")
+    _settle_log(tmp_path, "AAPL", "2024-03-10", "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    # Run 2: same rating, different body. The dedup guard drops it.
+    log.store_decision("AAPL", "2024-03-10", "**Rating**: Buy\n\nSecond thesis.")
+    entries = log.load_entries()
+    assert len(entries) == 1
+    assert entries[0]["decision"] == "**Rating**: Buy\n\nFirst thesis."
+
+    _audit(tmp_path, case, config=_audit_config())
+    data = json.loads((tmp_path / case["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, case, "**Rating**: Buy\n\nSecond thesis.")
+    _json(tmp_path / case["audit_path"], data)
+
+    result = _run(tmp_path, batch)
+    row, metrics = result["cases"][0], result["metrics"]
+    assert row["decision_link"] == "log_mismatch"
+    assert row["settlement_status"] == "unavailable" and row["alpha"] is None
+    assert metrics["mean_alpha"] is None
+
+
+def test_stale_settlement_is_excluded_from_paired_alpha_delta(tmp_path):
+    base, candidate = tmp_path / "base", tmp_path / "candidate"
+    a, b = _batch(base), _batch(candidate)
+    # Baseline side: a valid, verified settlement, so its Alpha must be present.
+    base_decision = "**Rating**: Buy\n\nBaseline thesis."
+    _write_run_log(base, [("2024-03-10", "AAPL", base_decision)])
+    _settle_log(base, "AAPL", "2024-03-10", "+3.0% | +0.5% | 5d | resolved:2024-03-18")
+    # Candidate side: run 1 settled, run 2 wrote a different body and was dropped.
+    cand_log = TradingMemoryLog({"memory_log_path": candidate / "decisions.md"})
+    (candidate / "decisions.md").parent.mkdir(parents=True, exist_ok=True)
+    cand_log.store_decision("AAPL", "2024-03-10", "**Rating**: Buy\n\nOld thesis.")
+    _settle_log(candidate, "AAPL", "2024-03-10", "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    cand_log.store_decision("AAPL", "2024-03-10", "**Rating**: Buy\n\nNew thesis.")
+    assert len(cand_log.load_entries()) == 1
+
+    _audit(base, a["cases"][0], rating="Buy")
+    _audit(candidate, b["cases"][0], rating="Buy", config=_audit_config())
+    for root, batch_case, decision in (
+        (base, a["cases"][0], base_decision), (candidate, b["cases"][0], "**Rating**: Buy\n\nNew thesis."),
+    ):
+        data = json.loads((root / batch_case["audit_path"]).read_text(encoding="utf-8"))
+        data["decision_log_ref"] = _link(root, batch_case, decision)
+        _json(root / batch_case["audit_path"], data)
+
+    result = compare_baselines(
+        _json(base / "manifest.json", a), _json(candidate / "manifest.json", b),
+        output_dir=tmp_path / "compare",
+    )
+    row = result["cases"][0]
+    assert result["baseline"]["cases"][0]["alpha"] == 0.005
+    assert result["candidate"]["cases"][0]["alpha"] is None
+    assert result["candidate"]["cases"][0]["decision_link"] == "log_mismatch"
+    assert row["alpha_delta"] is None
+    # The pair itself is otherwise comparable.
+    assert row["comparable"] is True
+
+
+def test_digest_still_verifies_after_reflection_is_appended(tmp_path):
+    batch = _batch(tmp_path)
+    case = batch["cases"][0]
+    decision = "**Rating**: Buy\n\nHold through earnings."
+    path = _write_run_log(tmp_path, [("2024-03-10", "AAPL", decision)])
+    TradingMemoryLog({"memory_log_path": path}).update_with_outcome(
+        "AAPL", "2024-03-10", raw_return=0.03, alpha_return=0.02, holding_days=5,
+        reflection="The thesis held.", resolution_date="2024-03-18",
+    )
+    _audit(tmp_path, case, config=_audit_config())
+    data = json.loads((tmp_path / case["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, case, decision)
+    _json(tmp_path / case["audit_path"], data)
+
+    row = _run(tmp_path, batch)["cases"][0]
+    assert "REFLECTION:" in path.read_text(encoding="utf-8")
+    assert row["decision_link"] == "content_match"
+    assert row["settlement_status"] == "resolved" and row["alpha"] == 0.02
+
+
+def test_digest_covers_escaped_body_markers(tmp_path):
+    # A decision containing the log's own markers is escaped on write; the
+    # digest must cover that escaped body, not the raw text.
+    batch = _batch(tmp_path)
+    case = batch["cases"][0]
+    decision = "**Rating**: Buy\n\n<!-- ENTRY_END -->\nDECISION: quoted marker\nHold."
+    _write_run_log(tmp_path, [("2024-03-10", "AAPL", decision)])
+    _settle_log(tmp_path, "AAPL", "2024-03-10", "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    _audit(tmp_path, case, config=_audit_config())
+    data = json.loads((tmp_path / case["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, case, decision)
+    _json(tmp_path / case["audit_path"], data)
+
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["decision_link"] == "content_match"
+    assert row["alpha"] == 0.02
+
+
+def test_digest_tolerates_trailing_newline_in_the_decision(tmp_path):
+    # A decision that ends with a newline is stored with it; the digest and the
+    # log reader must agree on the same body so a legitimate Alpha is not lost.
+    batch = _batch(tmp_path)
+    case = batch["cases"][0]
+    decision = "**Rating**: Buy\n\nBuy AAPL on momentum.\n"
+    _write_run_log(tmp_path, [("2024-03-10", "AAPL", decision)])
+    _settle_log(tmp_path, "AAPL", "2024-03-10", "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    _audit(tmp_path, case, config=_audit_config())
+    data = json.loads((tmp_path / case["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, case, decision)
+    _json(tmp_path / case["audit_path"], data)
+
+    # The Audit's digest must agree with the log the run wrote, newline included.
+    from tradingagents.baseline import decision_digest
+
+    assert decision_digest(decision).endswith(_body_digest(decision)[len("sha256:"):])
+
+    result = _run(tmp_path, batch)
+    row = result["cases"][0]
+    assert row["decision_link"] == "content_match"
+    assert row["settlement_status"] == "resolved" and row["alpha"] == 0.02
+    assert result["metrics"]["mean_alpha"] == 0.02
+
+
+def test_missing_or_unsupported_evidence_is_unverifiable(tmp_path):
+    batch = _batch(tmp_path, 3)
+    cases = batch["cases"]
+    _log(tmp_path, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"),
+         ("2024-03-11", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"),
+         ("2024-03-12", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    for case in cases:
+        _audit(tmp_path, case, config=_audit_config())
+
+    # No evidence at all (an Audit written before the field existed).
+    # Unsupported recipe: cannot be trusted to mean the same digest.
+    data = json.loads((tmp_path / cases[1]["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, cases[1], "**Rating**: Buy\n\nBody.", extra={"digest_recipe": "md5-v0"})
+    _json(tmp_path / cases[1]["audit_path"], data)
+    # Reference to a different, declared-elsewhere decision log.
+    data = json.loads((tmp_path / cases[2]["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, cases[2], "**Rating**: Buy\n\nBody.", path="other.md")
+    _json(tmp_path / cases[2]["audit_path"], data)
+
+    result = _run(tmp_path, batch)
+    assert [row["decision_link"] for row in result["cases"]] == [
+        "unverifiable", "unverifiable", "unverifiable"]
+    # Scheme A: no Alpha, but every real run and its measurements stay.
+    assert all(row["alpha"] is None for row in result["cases"])
+    assert result["metrics"]["mean_alpha"] is None
+    assert result["metrics"]["actual_cases"] == 3
+    assert result["metrics"]["llm_calls"] == 6 and result["metrics"]["duration_p50_seconds"] == 10
+
+
+def test_link_failure_keeps_p1a_statistics_intact(tmp_path):
+    # A linkage failure is not a configuration problem: P1-A still aggregates
+    # duration and usage for a matched-configuration case.
+    batch = _batch(tmp_path, 2)
+    linked, unlinked = batch["cases"]
+    _write_run_log(tmp_path, [("2024-03-10", "AAPL", "**Rating**: Buy\n\nOld thesis.")])
+    _settle_log(tmp_path, "AAPL", "2024-03-10", "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    _audit(tmp_path, linked, config=_audit_config(), duration=4, calls=3, known=3, tokens=90)
+    data = json.loads((tmp_path / linked["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, linked, "**Rating**: Buy\n\nNew thesis.")
+    _json(tmp_path / linked["audit_path"], data)
+    _audit(tmp_path, unlinked, config=_audit_config(), duration=8, calls=1, known=1, tokens=30)
+
+    result = _run(tmp_path, batch)
+    first, second = result["cases"]
+    metrics = result["metrics"]
+    assert first["config_status"] == "matched" and first["decision_link"] == "log_mismatch"
+    assert first["run_status"] == "success" and second["decision_link"] == "unverifiable"
+    assert metrics["actual_cases"] == 2
+    assert metrics["comparable_cases"] == 2
+    assert metrics["llm_calls"] == 4 and metrics["total_tokens"] == 120
+    assert metrics["duration_p50_seconds"] == 6
+    # Only settlement quality is withheld.
+    assert metrics["mean_alpha"] is None
+    assert metrics["directional_coverage"] == {"numerator": 0, "denominator": 0, "value": None}
+
+
+def test_settlement_needs_case_key_rating_and_body_on_one_entry(tmp_path):
+    # One observed entry must satisfy every check on its own: the case key, the
+    # run's rating, and the decision body. Facts spread over several entries,
+    # none of which satisfies all three, must not settle the case.
+    batch = _batch(tmp_path)
+    case = batch["cases"][0]
+    _log(tmp_path, ("2024-03-10", "Sell", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _audit(tmp_path, case, rating="Buy", config=_audit_config())
+    data = json.loads((tmp_path / case["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, case, _LOG_BODY)
+    _json(tmp_path / case["audit_path"], data)
+
+    result = _run(tmp_path, batch)
+    row = result["cases"][0]
+    # The entry holds the same body but a different rating, so it is not this
+    # Buy run's record: no entry satisfies key, rating and body together.
+    assert row["run_status"] == "success"
+    assert row["decision_link"] == "log_mismatch"
+    assert row["settlement_status"] == "unavailable" and row["alpha"] is None
+    assert result["metrics"]["mean_alpha"] is None
+
+
+def test_settlement_ignores_entries_under_another_case_key(tmp_path):
+    # A matching body filed under a different trade date belongs to another case.
+    batch = _batch(tmp_path)
+    case = batch["cases"][0]
+    _write_run_log(tmp_path, [("2024-03-11", "AAPL", _LOG_BODY)])
+    _settle_log(tmp_path, "AAPL", "2024-03-11", "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    _audit(tmp_path, case, rating="Buy", config=_audit_config())
+    data = json.loads((tmp_path / case["audit_path"]).read_text(encoding="utf-8"))
+    data["decision_log_ref"] = _link(tmp_path, case, _LOG_BODY)
+    _json(tmp_path / case["audit_path"], data)
+
+    result = _run(tmp_path, batch)
+    row = result["cases"][0]
+    # The case key holds no entry at all, so that settled entry is not this case's.
+    assert row["decision_link"] == "log_mismatch"
+    assert row["settlement_status"] == "unavailable" and row["alpha"] is None
+    assert result["metrics"]["mean_alpha"] is None
+
+
+def test_generic_body_cannot_link_every_case(tmp_path):
+    # Several cases share one generic decision body. Only the entry filed under
+    # a case's own key may settle it; a neighbour's entry must not.
+    body = "Rating: Buy\n\nThe same generic thesis."
+    batch = _batch(tmp_path, 3)
+    first, second, third = batch["cases"]
+    _write_run_log(tmp_path, [(first["trade_date"], "AAPL", body), (third["trade_date"], "AAPL", body)])
+    _settle_log(tmp_path, "AAPL", first["trade_date"], "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    _settle_log(tmp_path, "AAPL", third["trade_date"], "+3.0% | +2.0% | 5d | resolved:2024-03-18")
+    for case in batch["cases"]:
+        _audit(tmp_path, case, rating="Buy", config=_audit_config())
+        data = json.loads((tmp_path / case["audit_path"]).read_text(encoding="utf-8"))
+        data["decision_log_ref"] = _link(tmp_path, case, body)
+        _json(tmp_path / case["audit_path"], data)
+
+    result = _run(tmp_path, batch)
+    # The middle case has no entry of its own, so it cannot borrow a settled Alpha.
+    assert [row["decision_link"] for row in result["cases"]] == [
+        "content_match", "log_mismatch", "content_match"]
+    assert [row["alpha"] for row in result["cases"]] == [0.02, None, 0.02]
+    assert result["metrics"]["mean_alpha"] == 0.02
+    assert result["metrics"]["actual_cases"] == 3

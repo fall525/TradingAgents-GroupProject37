@@ -180,7 +180,11 @@ def test_m4_a3_terminal_decision_side_effects(tmp_path, monkeypatch, final_field
     from test.offline.test_baseline import _batch, _json
 
     ticker, day, signature = "NVDA", "2026-01-10", "terminal-fixture"
-    cache, results, log_path = tmp_path / "cache", tmp_path / "results", tmp_path / "decisions.md"
+    cache = tmp_path / "cache"
+    # A real run keeps its Decision Log under results_dir; the manifest's own
+    # directory is that base, so the Audit records the reference on its own.
+    results = tmp_path
+    log_path = tmp_path / "memory" / "decisions.md"
     config = {"data_cache_dir": str(cache), "results_dir": str(results),
               "memory_log_path": str(log_path), "checkpoint_enabled": True}
 
@@ -239,6 +243,7 @@ def test_m4_a3_terminal_decision_side_effects(tmp_path, monkeypatch, final_field
     batch = _batch(tmp_path)
     batch["cases"][0].update(case_id="terminal-fixture", ticker=ticker, trade_date=day,
                              audit_path=audit_path.relative_to(tmp_path).as_posix(), run_id=facts["run"]["run_id"])
+    batch["decision_log"] = log_path.relative_to(tmp_path).as_posix()
     manifest = _json(tmp_path / "manifest.json", batch)
 
     if failed:

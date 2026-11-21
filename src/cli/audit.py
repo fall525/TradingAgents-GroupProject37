@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from tradingagents import default_config
 from tradingagents.agents.rating import RATING_REVIEW, RATINGS_5_TIER, run_rating
+from tradingagents.baseline import _DIGEST_RECIPE, _entry_bodies, decision_body, decision_digest
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.llm_clients.factory import get_timeout_status, tier_provider
 from tradingagents.reliability import (
@@ -178,6 +179,13 @@ class AuditSession:
             artifacts.append(relative)
         state = final_state if isinstance(final_state, dict) else {}
         rating = run_rating(state) if state.get("final_trade_decision") else None
+        decision = state.get("final_trade_decision")
+        reference = None
+        if (isinstance(decision, str) and decision.strip()
+                and (entry := self._find_entry(decision)) is not None):
+            # Link the entry this run actually owns; a blocked duplicate gets none.
+            reference = {"path": entry[0], "entry_digest": decision_digest(decision),
+                         "digest_recipe": _DIGEST_RECIPE}
         facts = {
             "schema_version": "1.0",
             "run": {"run_id": self.run_id, "ticker": public_label(self.ticker),
@@ -196,7 +204,33 @@ class AuditSession:
         }
         if portfolio_approval is not None:
             facts["portfolio_approval"] = portfolio_approval
+        if reference is not None:
+            facts["decision_log_ref"] = reference
         return facts
+
+    def _find_entry(self, decision):
+        """The (relative path, stored body) of the log entry this run wrote.
+
+        ``None`` when the run has no trusted Decision Log or the log does not
+        hold this run's decision verbatim: a re-run of the same ticker and date
+        is dropped by the log's dedup guard, and that entry belongs to the run
+        that wrote it. A matching body is the only linkage proven; it does not
+        by itself show which run stored it.
+        """
+        relative = self._artifact_path(self.config.get("memory_log_path"),
+                                       allow_default_decision_log=True)
+        if relative is None:
+            return None
+        path = Path(self.config.get("results_dir", self.run_dir.parent)).resolve() / relative
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            return None
+        body = decision_body(decision)
+        for _key, _rating, stored in _entry_bodies(text):
+            if stored == body:
+                return relative, stored
+        return None
 
     def _artifact_path(self, candidate, *, allow_default_decision_log=False):
         if candidate is None:
