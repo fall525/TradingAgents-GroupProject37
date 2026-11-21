@@ -29,8 +29,10 @@ class AcceptedMemoryStore:
             raise ValueError("memory store accepts ReviewRecord values")
         if record.status != "ACCEPTED":
             raise ValueError("only accepted review records can enter memory")
-        key = (record.decision_id, record.evaluation_at)
-        if any((item.decision_id, item.evaluation_at) == key for item in self._records):
+        if not record.window_at or not record.symbol:
+            return False
+        key = (record.decision_id, record.window_at)
+        if any((item.decision_id, item.window_at) == key for item in self._records):
             return False
         self._records.append(record)
         return True
@@ -144,11 +146,14 @@ def suggest_reduction(
     reasons: list[str] = []
     source_ids: list[str] = []
     for review in memory_store.records():
-        if review.status != "ACCEPTED" or review.evaluation_at is None:
+        if (review.status != "ACCEPTED" or review.evaluation_at is None
+                or not review.symbol or not review.window_at):
             continue
         if (review.decision_id in source_ids
                 or not _before(review.decision_at, as_of)
                 or not _on_or_before(review.evaluation_at, as_of)):
+            continue
+        if review.symbol.strip().upper() != current.symbol.strip().upper():
             continue
         if not review.scenarios:
             continue
