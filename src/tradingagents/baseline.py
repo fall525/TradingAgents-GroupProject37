@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import math
@@ -333,6 +334,7 @@ def _read_audit(row, path):
     row["config_status"], row["config_mismatches"], row["config_unverifiable"] = _compare_config(
         row["declared_config"], _section(data, "config"),
     )
+    row["decision_log_ref"] = data.get("decision_log_ref")
     artifacts = _section(data, "artifacts")
     if artifacts.get("base") == "results_dir" and isinstance(artifacts.get("paths"), list):
         for reference in artifacts["paths"]:
@@ -340,6 +342,47 @@ def _read_audit(row, path):
                 row["artifact_paths"].append(_relative(reference))
             except ValueError:
                 continue
+
+
+_DIGEST_RECIPE = "sha256-utf8-v1"
+
+
+def decision_body(text):
+    """The stored body a decision log writes for a decision, as the digest sees it.
+
+    The log writes the escaped text verbatim before its own separator, so the
+    trailing newlines it contributes must not change the body's identity.
+    """
+    return TradingMemoryLog._escape_body_controls(text).rstrip("\n")
+
+
+def decision_digest(text):
+    """Digest of the stored decision body, used to tell one log entry from another.
+
+    A matching digest proves the entry holds the same text, not that this run
+    wrote it: a re-run with identical text is dropped by the log's dedup guard.
+    """
+    return "sha256:" + hashlib.sha256(decision_body(text).encode("utf-8")).hexdigest()
+
+
+def _entry_bodies(text):
+    """Yield each log entry's case key and stored decision body, in file order."""
+    for block in text.split(TradingMemoryLog._SEPARATOR):
+        stripped = block.strip()
+        if not stripped:
+            continue
+        lines = stripped.splitlines()
+        if len(lines) < 2:
+            continue
+        header = lines[0].strip()
+        fields = [field.strip() for field in header[1:-1].split("|")] if (
+            header.startswith("[") and header.endswith("]")) else []
+        if len(fields) < 2:
+            continue
+        body = "\n".join(lines[1:])
+        match = TradingMemoryLog._DECISION_RE.search(body)
+        if match:
+            yield (fields[1], fields[0]), fields[2] if len(fields) > 2 else None, match.group(1).rstrip("\n")
 
 
 def _read_decision_log(path):
@@ -396,11 +439,55 @@ def _return_fraction(value):
     return None
 
 
+def _decision_link(ref, declared_log, log_text, log_root, key, rating):
+    """Decide whether this Audit's evidence ties its run to a log entry.
+
+    ``content_match`` means one observed entry satisfies every check at once:
+    the case key, the run's rating and the decision body. It does not prove this
+    run wrote that entry, because identical text is deduped.
+    """
+    if not isinstance(ref, dict):
+        return "unverifiable", []
+    if ref.get("digest_recipe") != _DIGEST_RECIPE:
+        return "unverifiable", []
+    digest = ref.get("entry_digest")
+    if not isinstance(digest, str) or not digest.startswith("sha256:"):
+        return "unverifiable", []
+    wanted = digest[len("sha256:"):]
+    reference = ref.get("path")
+    if not isinstance(reference, str):
+        return "unverifiable", []
+    # The reference must name the Decision Log the Manifest declared, using the
+    # Audit's results_dir-relative convention; the Manifest directory is that base.
+    try:
+        resolved = (log_root / _relative(reference)).resolve()
+    except ValueError:
+        return "unverifiable", []
+    if resolved != declared_log:
+        return "unverifiable", []
+    return ("content_match" if any(_entry_verifies(entry, key, rating, wanted)
+                                   for entry in _entry_bodies(log_text))
+            else "log_mismatch"), []
+
+
+def _entry_verifies(entry, key, rating, digest):
+    """Whether one log entry is the case's decision: same key, rating and body."""
+    entry_key, entry_rating, body = entry
+    if entry_key != key or entry_rating != rating:
+        return False
+    return hashlib.sha256(body.encode("utf-8")).hexdigest() == digest
+
+
 def _read_settlement(row, entries, holding):
     if row["run_status"] not in ("success", "review_required") or row["final_rating"] is None:
         return
     if row["final_rating"] == RATING_REVIEW:
         row["settlement_status"] = "unscored"
+    if row["decision_link"] == "unverifiable":
+        # Without verified evidence the log's entries may belong to another run.
+        row["decision_status"] = "unverifiable"
+        row["settlement_status"] = "unavailable"
+        return
     if not entries:
         row["decision_status"] = "missing"
         return
@@ -410,6 +497,10 @@ def _read_settlement(row, entries, holding):
     rating, *outcome = entries[0]
     if rating != row["final_rating"]:
         row["decision_status"] = "rating_mismatch"
+        return
+    if row["decision_link"] != "content_match":
+        # The key and rating agree, but no entry there holds this run's decision.
+        row["decision_status"] = "log_mismatch"
         return
     row["decision_status"] = "matched"
     if rating == RATING_REVIEW:
@@ -477,8 +568,9 @@ def _metrics(rows):
 
 def _load_batch(manifest_path):
     manifest, inputs, log_path, sources = _load_manifest(manifest_path)
+    log_text = _read_decision_log(log_path)
     entries = _decision_entries(
-        _read_decision_log(log_path), {(case["ticker"], case["trade_date"]) for case, _ in inputs},
+        log_text, {(case["ticker"], case["trade_date"]) for case, _ in inputs},
     )
     rows = []
     for case, audit in inputs:
@@ -492,11 +584,16 @@ def _load_batch(manifest_path):
             "final_rating": None, "decision_status": "unavailable",
             "settlement_status": "unavailable", "alpha": None,
             "config_status": "unavailable", "config_mismatches": [], "config_unverifiable": [],
-            "declared_config": manifest["config"],
+            "decision_link": "unverifiable", "declared_config": manifest["config"],
         }
         _read_audit(row, audit)
         # The declaration is only an input to comparison; it is not a per-case fact.
         row.pop("declared_config")
+        row["decision_link"], _ = _decision_link(
+            row.pop("decision_log_ref", None), log_path, log_text,
+            manifest_path.resolve().parent,
+            (row["ticker"], row["trade_date"]), row["final_rating"],
+        )
         _read_settlement(row, entries.get((row["ticker"], row["trade_date"])),
                          manifest["config"]["holding_period_trading_days"])
         rows.append(row)
