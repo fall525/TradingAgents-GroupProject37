@@ -1696,3 +1696,43 @@ entries:
     human_review: 'Reviewed by guoleilei on 2026-11-20: accepted the documentation integration, ID mapping, translation
       and validation; requested preservation of Stage 1 content and explicit Stage 5 additions. This log entry
       is a draft for review.'
+
+  - id: AIU-2026-11-21-S5-001
+    date: "2026-11-21"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e027b6270ffeapEHa41HzAaRsX"
+    supervisor: "guoleilei"
+    task: "Fix P1-A of the Stage 5 Baseline: a Candidate Audit whose effective configuration differed from the batch Manifest was still aggregated into comparable metrics. Each case now carries config_status, config_mismatches and config_unverifiable, and comparable with not_comparable_reasons, so a wrong configuration isolates that case instead of rejecting the batch."
+    changed_paths:
+      - "src/tradingagents/baseline.py"
+      - "test/offline/test_baseline.py"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Ruff (ruff check --no-cache .) and git diff --check passed with no errors."
+      - "The focused Baseline suite reported 56 passed."
+      - "The full offline suite reported 2990 passed, 4 skipped, 21 warnings and 108 subtests passed at this commit."
+    human_review: "The supervisor approved the field names and the isolation-over-rejection decision, reviewed the implementation and committed it locally as 06f644e on dev/guoleilei."
+    notes: "Vendor tool-level overrides of declared categories count as conflicts; app_retry_max_attempts is only checked when the Manifest declares it, and incomplete Audits are still configuration-checked. The existing _read_audit/_compare_config semantics and the P1-A comparable-aggregate boundary are unchanged. Commit 06f644e is local only and was not pushed when this entry was written."
+
+  - id: AIU-2026-11-21-S5-002
+    date: "2026-11-21"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    session: "ses_e027b6270ffeapEHa41HzAaRsX"
+    supervisor: "guoleilei"
+    task: "Fix P1-B of the Stage 5 Baseline: a re-run wrote a new Audit while the Decision Log kept the first entry for the same ticker and date, so aggregation could settle a case with another run's record. The Audit now records the Decision Log reference with a body digest, and a case settles only when one observed entry passes the case key, the rating and the body at once."
+    changed_paths:
+      - "src/cli/audit.py"
+      - "src/tradingagents/baseline.py"
+      - "test/offline/test_baseline.py"
+      - "test/offline/test_cli_memory_log.py"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "Ruff (ruff check --no-cache .) and git diff --check passed with no errors."
+      - "The focused Baseline and CLI Memory Log suites reported 70 passed."
+      - "Three regressions for a rating disagreement, a borrowed entry under another case key and a shared generic body failed under a body-only link and pass after the fix."
+      - "The trailing-newline regression failed with the previous decision_body and passes after normalising both sides."
+      - "The full offline suite reported 2990 passed, 4 skipped, 21 warnings and 108 subtests passed."
+    human_review: "The supervisor approved the settle-only-on-fully-matched-evidence rule, the unverifiable/log_mismatch outcomes, the layout-only change to the CLI Memory Log test and each fix increment, and committed it locally as 6b45fa3 on dev/guoleilei."
+    notes: "Missing, unsupported or differently-addressed log evidence stays unverifiable and a body disagreement is a log_mismatch; both keep the case, its real terminal outcome and the P1-A duration and usage, and leave Alpha and the paired Alpha delta empty. content_match only asserts that the body matches, since identical text is deduped on a re-run. The dependency direction cli/audit.py to tradingagents.baseline is unchanged and no Stage 5 State, Graph, Agent Prompt, memory/log.py, log format or dedup behaviour changed. Commit 6b45fa3 is local only and was not pushed when this entry was written."
