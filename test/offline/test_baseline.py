@@ -44,21 +44,39 @@ def _batch(root, count=1):
     }
 
 
-def _audit(root, case, *, status="success", rating="Buy", duration=10, calls=2, known=1, tokens=120):
+def _audit_config(**overrides):
+    """The Audit config block a run would write for ``_batch()``'s declaration."""
+    config = {
+        "llm_provider": "fake", "quick_think_llm": "fixture-model", "deep_think_llm": "fixture-model",
+        "quick_think_provider": "fake", "deep_think_provider": "fake", "output_language": "English",
+        "max_debate_rounds": 1, "max_risk_discuss_rounds": 1, "llm_max_retries": 0,
+        "llm_timeout_seconds": 180, "app_retry_max_attempts": 0, "checkpoint_enabled": False,
+        "data_vendors": {"core_stock_apis": "fixture-vendor"}, "tool_vendors": {},
+        "analysts": ["market", "social", "news", "fundamentals"],
+    }
+    config.update(overrides)
+    return config
+
+
+def _audit(root, case, *, status="success", rating="Buy", duration=10, calls=2, known=1, tokens=120,
+           config=None):
     run_id = f"run-{case['case_id']}"
     case.update(run_id=run_id, audit_path=f"runs/{run_id}/audit/run_audit.json")
-    return _json(root / case["audit_path"], {
+    facts = {
         "schema_version": "1.0",
         "run": {"run_id": run_id, "ticker": case["ticker"], "trade_date": case["trade_date"],
                 "status": status, "audit_status": "complete", "duration_seconds": duration},
+        "config": _audit_config() if config is None else config,
         "usage": {"llm_calls": calls, "total_tokens": tokens, "usage_known_calls": known,
                   "usage_status": "unknown" if not known else "complete" if known == calls else "partial"},
         "result": {"final_rating": rating}, "artifacts": {"base": "results_dir", "paths": []},
-    })
+    }
+    return _json(root / case["audit_path"], facts)
 
 
 def _log(root, *rows):
     # Same tag format and block separator as TradingMemoryLog.
+    root.mkdir(parents=True, exist_ok=True)
     (root / "decisions.md").write_text(
         "".join(f"[{date} | AAPL | {rating} | {outcome}]\n\nDECISION:\nprivate body"
                 "\n\n<!-- ENTRY_END -->\n\n" for date, rating, outcome in rows), encoding="utf-8",
@@ -144,7 +162,9 @@ def test_usage_coverage_unknown_call_count_in_terminal_audit(tmp_path):
     run_dir = base / "runs/no-stats"
     unknown.update(run_id="no-stats", audit_path="runs/no-stats/audit/run_audit.json")
     session = AuditSession.begin(
-        run_dir=run_dir, descriptor=unknown, config={"results_dir": base}, stats_handler=None,
+        # A real run records the full configuration; only the statistics handler is absent here.
+        run_dir=run_dir, descriptor={**unknown, "analysts": ["market", "social", "news", "fundamentals"]},
+        config={**_audit_config(), "results_dir": base}, stats_handler=None,
     )
     audit = session.finish(status="success", final_state={"final_trade_decision": "Rating: Buy"})
     assert audit["run"]["audit_status"] == "complete"
@@ -385,3 +405,255 @@ def test_seed_preflight_cli_exits_without_generating_reports(tmp_path):
     assert log_path.read_bytes() == before
     assert not (tmp_path / "baseline_output").exists()
     assert not (tmp_path / "baseline_comparison").exists()
+
+
+# --- BAS-001 configuration consistency (P1-A) -------------------------------
+# A case whose Audit reports a different configuration from the Manifest stays
+# visible, keeps its measured facts, but leaves the comparable experiment
+# aggregates (P50, usage totals, decision quality) and paired deltas.
+
+def test_baseline_config_mismatch_keeps_case_but_excludes_comparable_metrics(tmp_path):
+    batch = _batch(tmp_path)
+    # The decision log settles this case, so Alpha can only disappear via the config filter.
+    _log(tmp_path, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        max_debate_rounds=2, llm_timeout_seconds=75, quick_think_llm="other-model",
+    ))
+    result = _run(tmp_path, batch)
+    row, metrics = result["cases"][0], result["metrics"]
+    # The case really ran: outcome, measured facts and settlement stay visible.
+    assert row["run_status"] == "success" and row["audit_availability"] == "complete"
+    assert metrics["actual_cases"] == 1
+    assert metrics["outcomes"]["success"]["case_ids"] == [batch["cases"][0]["case_id"]]
+    assert row["duration_seconds"] == 10 and row["llm_calls"] == 2 and row["final_rating"] == "Buy"
+    assert row["decision_status"] == "matched" and row["settlement_status"] == "resolved"
+    assert row["alpha"] == 0.02
+    # Comparable aggregates exclude it.
+    assert row["config_status"] == "mismatch"
+    assert "research_rounds" in row["config_mismatches"]
+    assert "llm_timeout_seconds" in row["config_mismatches"]
+    assert "model" in row["config_mismatches"]
+    assert metrics["duration_p50_seconds"] is None
+    assert metrics["llm_calls"] is None and metrics["total_tokens"] is None
+    assert metrics["usage_coverage"] is None
+    assert metrics["mean_alpha"] is None
+    assert metrics["directional_coverage"] == {"numerator": 0, "denominator": 0, "value": None}
+    assert metrics["directional_hit_rate"] == {"numerator": 0, "denominator": 0, "value": None}
+    assert metrics["configuration"] == {"matched": 0, "mismatch": 1, "unverifiable": 0}
+    summary = (tmp_path / "out/baseline_summary.md").read_text(encoding="utf-8")
+    assert "### Configuration verdicts" in summary
+    assert "mismatch: 1 (AAPL_2024-03-10)" in summary
+
+
+def test_baseline_matching_config_is_counted_normally(tmp_path):
+    batch = _batch(tmp_path)
+    _audit(tmp_path, batch["cases"][0], config=_audit_config())
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched"
+    assert row["config_mismatches"] == []
+
+
+def test_baseline_unverifiable_config_is_excluded_from_comparables(tmp_path):
+    batch = _batch(tmp_path, 2)
+    _audit(tmp_path, batch["cases"][0])
+    data = json.loads(_audit(tmp_path, batch["cases"][1]).read_text(encoding="utf-8"))
+    data.pop("config")
+    _json(tmp_path / batch["cases"][1]["audit_path"], data)
+    result = _run(tmp_path, batch)
+    matched, unverifiable = result["cases"]
+    assert matched["config_status"] == "matched"
+    assert unverifiable["config_status"] == "unverifiable"
+    metrics = result["metrics"]
+    assert metrics["actual_cases"] == 2
+    assert metrics["configuration"] == {"matched": 1, "mismatch": 0, "unverifiable": 1}
+    assert metrics["llm_calls"] == 2 and metrics["duration_p50_seconds"] == 10
+
+
+def test_baseline_unverifiable_field_is_not_a_mismatch(tmp_path):
+    # A field the Audit reports as "not_available" cannot be proven equal or different.
+    batch = _batch(tmp_path)
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(llm_timeout_seconds="not_available"))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "unverifiable"
+    assert "llm_timeout_seconds" in row["config_unverifiable"]
+    assert row["config_mismatches"] == []
+
+
+def test_baseline_checkpoint_policy_semantics(tmp_path):
+    batch = _batch(tmp_path)
+    # Declared "disabled" but the Audit says checkpointing was on: a confirmed conflict.
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(checkpoint_enabled=True))
+    assert _run(tmp_path, batch)["cases"][0]["config_status"] == "mismatch"
+
+    # "fresh-namespace" plus enabled=true cannot prove a fresh namespace was used.
+    batch["config"]["checkpoint_policy"] = "fresh-namespace"
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(checkpoint_enabled=True))
+    assert _run(tmp_path, batch, "fresh")["cases"][0]["config_status"] == "unverifiable"
+
+    # "fresh-namespace" plus enabled=false contradicts the declaration.
+    batch["config"]["checkpoint_policy"] = "fresh-namespace"
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(checkpoint_enabled=False))
+    assert _run(tmp_path, batch, "off")["cases"][0]["config_status"] == "mismatch"
+
+
+@pytest.mark.parametrize("field,tier,declared,overrides", [
+    ("provider", None, "fake", {"quick_think_provider": "other"}),
+    ("provider", None, "fake", {"deep_think_provider": "other"}),
+    ("provider", "quick", {"quick": "fake", "deep": "fake"}, {"quick_think_provider": "other"}),
+    ("provider", "deep", {"quick": "fake", "deep": "fake"}, {"deep_think_provider": "other"}),
+    ("model", None, "fixture-model", {"quick_think_llm": "other"}),
+    ("model", None, "fixture-model", {"deep_think_llm": "other"}),
+    ("model", "quick", {"quick": "fixture-model", "deep": "fixture-model"}, {"quick_think_llm": "other"}),
+    ("model", "deep", {"quick": "fixture-model", "deep": "fixture-model"}, {"deep_think_llm": "other"}),
+], ids=[
+    "provider-scalar-quick", "provider-scalar-deep", "provider-quick", "provider-deep",
+    "model-scalar-quick", "model-scalar-deep", "model-quick", "model-deep",
+])
+def test_baseline_provider_and_model_single_and_tier_formats(tmp_path, field, tier, declared, overrides):
+    batch = _batch(tmp_path)
+    batch["config"][field] = declared
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(**overrides))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and field in row["config_mismatches"]
+
+
+def test_baseline_vendor_compares_only_corresponding_fields(tmp_path):
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "fixture-vendor"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "other-vendor", "news_data": "unrelated"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and row["config_mismatches"] == ["vendor"]
+
+    batch["config"]["vendor"] = {"news_data": "unknown-vendor"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(data_vendors={}))
+    assert _run(tmp_path, batch, "absent")["cases"][0]["config_status"] == "unverifiable"
+
+
+def test_baseline_vendor_ignores_undeclared_categories(tmp_path):
+    # Only declared categories are compared; an extra Audit category is not a conflict.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "fixture-vendor"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "fixture-vendor", "news_data": "unrelated"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched"
+    assert row["config_mismatches"] == [] and row["config_unverifiable"] == []
+
+
+def test_baseline_tool_vendor_override_is_a_mismatch(tmp_path):
+    # Tool-level config wins over the category in the router, so a matching
+    # category value alone does not prove the category vendor was used.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "yfinance"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "yfinance"},
+        tool_vendors={"get_stock_data": "alpha_vantage"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and row["config_mismatches"] == ["vendor"]
+
+
+def test_baseline_tool_vendor_override_on_unrelated_category_is_ignored(tmp_path):
+    # An override on a tool outside the declared categories does not conflict.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "yfinance"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "yfinance"},
+        tool_vendors={"get_news": "alpha_vantage"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched" and row["config_mismatches"] == []
+
+
+def test_baseline_tool_vendor_equal_to_declaration_stays_matched(tmp_path):
+    # Repeating the declared vendor at tool level changes nothing.
+    batch = _batch(tmp_path)
+    batch["config"]["vendor"] = {"core_stock_apis": "yfinance"}
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        data_vendors={"core_stock_apis": "yfinance"},
+        tool_vendors={"get_stock_data": "yfinance"},
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched" and row["config_mismatches"] == []
+
+
+def test_baseline_app_retry_attempts_is_checked_when_declared(tmp_path):
+    batch = _batch(tmp_path)
+    batch["config"]["app_retry_max_attempts"] = 0
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(app_retry_max_attempts=2))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch" and row["config_mismatches"] == ["app_retry_max_attempts"]
+
+    batch["config"]["app_retry_max_attempts"] = 0
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(app_retry_max_attempts=0))
+    assert _run(tmp_path, batch, "ok")["cases"][0]["config_status"] == "matched"
+
+
+def test_baseline_absent_app_retry_attempts_stays_compatible(tmp_path):
+    # Older Manifests omit the optional field; it must not become a conflict.
+    batch = _batch(tmp_path)
+    assert "app_retry_max_attempts" not in batch["config"]
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(app_retry_max_attempts=2))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "matched" and row["config_mismatches"] == []
+
+
+def test_baseline_confirmed_conflicts_survive_unverifiable_fields(tmp_path):
+    # One unverifiable field must not hide a conflict confirmed by another field.
+    batch = _batch(tmp_path)
+    _audit(tmp_path, batch["cases"][0], config=_audit_config(
+        llm_timeout_seconds=75, quick_think_llm="not_available",
+    ))
+    row = _run(tmp_path, batch)["cases"][0]
+    assert row["config_status"] == "mismatch"
+    assert row["config_mismatches"] == ["llm_timeout_seconds"]
+    assert "model" in row["config_unverifiable"]
+
+
+def test_baseline_comparison_flags_config_mismatch_without_deltas(tmp_path):
+    base, candidate = tmp_path / "base", tmp_path / "candidate"
+    a, b = _batch(base), _batch(candidate)
+    # Both batches settle the same case, so Alpha deltas would appear without the config filter.
+    _log(base, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _log(candidate, ("2024-03-10", "Sell", "+1.0% | -1.5% | 5d | resolved:2024-03-18"))
+    _audit(base, a["cases"][0], rating="Buy", duration=10, calls=2, tokens=120)
+    _audit(candidate, b["cases"][0], rating="Sell", duration=30, calls=9, tokens=900,
+           config=_audit_config(max_debate_rounds=2, llm_timeout_seconds=75))
+    result = compare_baselines(
+        _json(base / "manifest.json", a), _json(candidate / "manifest.json", b),
+        output_dir=tmp_path / "compare",
+    )
+    baseline_row, candidate_row = result["baseline"]["cases"][0], result["candidate"]["cases"][0]
+    assert baseline_row["alpha"] == 0.02 and candidate_row["alpha"] == -0.015
+    row = result["cases"][0]
+    # The pair is kept and still paired by case_id, but is not comparable.
+    assert row["pair_status"] == "matched"
+    assert row["comparable"] is False
+    assert "configuration_mismatch" in row["not_comparable_reasons"]
+    assert row["rating_changed"] is None
+    assert all(row[key] is None for key in (
+        "duration_delta_seconds", "llm_calls_delta", "known_tokens_delta", "alpha_delta"))
+    assert row["baseline_final_rating"] == "Buy" and row["candidate_final_rating"] == "Sell"
+    assert row["baseline_alpha"] == 0.02 and row["candidate_alpha"] == -0.015
+    report = (tmp_path / "compare/baseline_summary.md").read_text(encoding="utf-8")
+    assert "configuration_mismatch" in report
+
+
+def test_baseline_comparison_comparable_pair_keeps_deltas(tmp_path):
+    base, candidate = tmp_path / "base", tmp_path / "candidate"
+    a, b = _batch(base), _batch(candidate)
+    # Same settled case in both batches: a comparable pair must still show the Alpha delta.
+    _log(base, ("2024-03-10", "Buy", "+3.0% | +2.0% | 5d | resolved:2024-03-18"))
+    _log(candidate, ("2024-03-10", "Sell", "+1.0% | +0.5% | 5d | resolved:2024-03-18"))
+    _audit(base, a["cases"][0], rating="Buy", duration=10)
+    _audit(candidate, b["cases"][0], rating="Sell", duration=30)
+    row = compare_baselines(
+        _json(base / "manifest.json", a), _json(candidate / "manifest.json", b),
+        output_dir=tmp_path / "compare",
+    )["cases"][0]
+    assert row["comparable"] is True and row["not_comparable_reasons"] == []
+    assert row["duration_delta_seconds"] == 20 and row["rating_changed"] is True
+    assert row["alpha_delta"] == pytest.approx(-0.015)

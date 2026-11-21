@@ -13,6 +13,7 @@ from statistics import mean, median
 from tempfile import NamedTemporaryFile
 
 from tradingagents.agents.rating import RATING_REVIEW, RATINGS_5_TIER
+from tradingagents.dataflows.router import TOOLS_CATEGORIES
 from tradingagents.memory.log import TradingMemoryLog
 
 _OUTCOMES = ("success", "review_required", "failed", "interrupted")
@@ -163,6 +164,124 @@ def _section(data, key):
     return value if isinstance(value, dict) else {}
 
 
+# Manifest key -> the Audit field that can prove it.
+# Only fields the Audit really records are compared; anything else stays unverified.
+# A Manifest that never declares a key is not penalised for it.
+_AUDIT_CONFIG_FIELDS = {
+    "research_rounds": "max_debate_rounds",
+    "risk_rounds": "max_risk_discuss_rounds",
+    "analysts": "analysts",
+    "language": "output_language",
+    "llm_max_retries": "llm_max_retries",
+    "llm_timeout_seconds": "llm_timeout_seconds",
+    "app_retry_max_attempts": "app_retry_max_attempts",
+}
+_TIER_AUDIT_FIELDS = {
+    "provider": "{tier}_think_provider",
+    "model": "{tier}_think_llm",
+}
+_UNVERIFIABLE_MARKERS = (None, "not_available")
+
+
+def _declared_value(declared, tier):
+    """A scalar declaration covers both tiers; a mapping names each tier."""
+    if tier is None or not isinstance(declared, dict):
+        return declared
+    if set(declared) != {"quick", "deep"}:
+        return None
+    return declared[tier]
+
+
+def _comparable(expected, actual):
+    """Return True/False, or None when the Audit value cannot prove either way."""
+    if expected is None or actual in _UNVERIFIABLE_MARKERS or isinstance(actual, dict):
+        return None
+    if type(expected) is bool or type(actual) is bool:
+        return actual is expected
+    if type(expected) is int and type(actual) is not int:
+        return None
+    if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+        try:
+            return math.isclose(expected, actual, rel_tol=0, abs_tol=0)
+        except OverflowError:
+            return None
+    return actual == expected
+
+
+def _compare_checkpoint(declared, enabled):
+    """disabled/enabled is decisive; fresh-namespace cannot be proven by a flag alone."""
+    if declared is None or type(enabled) is not bool:
+        return None
+    if declared == "disabled":
+        return not enabled
+    if declared == "fresh-namespace":
+        return None if enabled else False
+    return None
+
+
+def _compare_config(declared, audited):
+    """Compare declared and recorded configuration without inventing an answer."""
+    mismatches, unverifiable = [], []
+    for key, field in _AUDIT_CONFIG_FIELDS.items():
+        if key not in declared:
+            # An optional field the Manifest never declared is not a conflict.
+            continue
+        expected, actual = declared.get(key), audited.get(field)
+        if key == "analysts" and isinstance(expected, list) and isinstance(actual, list):
+            expected, actual = sorted(map(str, expected)), sorted(map(str, actual))
+        result = _comparable(expected, actual)
+        if result is None:
+            unverifiable.append(key)
+        elif not result:
+            mismatches.append(key)
+    for key, template in _TIER_AUDIT_FIELDS.items():
+        results = []
+        for tier in ("quick", "deep"):
+            expected = _declared_value(declared.get(key), tier)
+            results.append(_comparable(expected, audited.get(template.format(tier=tier))))
+        if results.count(False):
+            mismatches.append(key)
+        if results.count(None):
+            unverifiable.append(key)
+    vendors = declared.get("vendor")
+    recorded_vendors = audited.get("data_vendors")
+    recorded_vendors = recorded_vendors if isinstance(recorded_vendors, dict) else {}
+    tool_vendors = audited.get("tool_vendors")
+    tool_vendors = tool_vendors if isinstance(tool_vendors, dict) else {}
+    vendor_results = []
+    declared_categories = set()
+    if isinstance(vendors, dict):
+        # Only declared categories can be checked; extra recorded categories are not a conflict.
+        declared_categories = set(vendors)
+        vendor_results = [_comparable(label, recorded_vendors.get(category))
+                          for category, label in vendors.items()]
+    elif isinstance(vendors, str):
+        # A scalar declares one vendor for every category the Audit recorded.
+        declared_categories = set(recorded_vendors)
+        vendor_results = [_comparable(vendors, label) for label in recorded_vendors.values()]
+    if declared_categories:
+        # The router prefers a tool-level vendor over its category, so a matching
+        # category value does not prove that vendor actually served the tool.
+        for tool, label in tool_vendors.items():
+            category = next((name for name in declared_categories
+                             if tool in TOOLS_CATEGORIES.get(name, {}).get("tools", ())), None)
+            if category is None:
+                continue
+            expected = vendors.get(category) if isinstance(vendors, dict) else vendors
+            vendor_results.append(_comparable(expected, label))
+    if vendor_results.count(False):
+        mismatches.append("vendor")
+    if not vendor_results or vendor_results.count(None):
+        unverifiable.append("vendor")
+    checkpoint = _compare_checkpoint(declared.get("checkpoint_policy"), audited.get("checkpoint_enabled"))
+    if checkpoint is None:
+        unverifiable.append("checkpoint_policy")
+    elif not checkpoint:
+        mismatches.append("checkpoint_policy")
+    status = "mismatch" if mismatches else "unverifiable" if unverifiable else "matched"
+    return status, mismatches, unverifiable
+
+
 def _read_audit(row, path):
     if path is None or not path.exists():
         return
@@ -209,6 +328,10 @@ def _read_audit(row, path):
         total_tokens=tokens, usage_coverage=known / calls if calls and known is not None else None,
         usage_status=usage_status,
         final_rating=rating,
+    )
+    # Compare whatever configuration the Audit recorded; a missing block stays unverifiable.
+    row["config_status"], row["config_mismatches"], row["config_unverifiable"] = _compare_config(
+        row["declared_config"], _section(data, "config"),
     )
     artifacts = _section(data, "artifacts")
     if artifacts.get("base") == "results_dir" and isinstance(artifacts.get("paths"), list):
@@ -309,18 +432,21 @@ def _fraction(numerator, denominator):
 
 def _metrics(rows):
     actual = [row for row in rows if row["run_status"] in _OUTCOMES]
-    counts = [row["llm_calls"] for row in actual if row["llm_calls"] is not None]
-    observed = [row for row in actual if row["usage_known_calls"] is not None]
+    # Comparable aggregates only include cases whose recorded configuration was proven equal.
+    # Terminal outcomes and actual_cases keep counting every real run.
+    comparable = [row for row in actual if row["config_status"] == "matched"]
+    counts = [row["llm_calls"] for row in comparable if row["llm_calls"] is not None]
+    observed = [row for row in comparable if row["usage_known_calls"] is not None]
     observed_calls = sum(counts)
     coverage_known = all(
         row["llm_calls"] is not None
         and (row["llm_calls"] == 0 or row["usage_known_calls"] is not None)
-        for row in actual
+        for row in comparable
     )
     known_calls = sum(row["usage_known_calls"] for row in observed)
-    tokens = [row["total_tokens"] for row in actual if row["total_tokens"] is not None]
-    durations = [row["duration_seconds"] for row in actual if row["duration_seconds"] is not None]
-    resolved = [row for row in rows if row["settlement_status"] == "resolved"]
+    tokens = [row["total_tokens"] for row in comparable if row["total_tokens"] is not None]
+    durations = [row["duration_seconds"] for row in comparable if row["duration_seconds"] is not None]
+    resolved = [row for row in comparable if row["settlement_status"] == "resolved"]
     directional = [row for row in resolved if row["final_rating"] in _DIRECTIONS]
     hits = sum(row["alpha"] * _DIRECTIONS[row["final_rating"]] > 0 for row in directional)
     outcome_ids = {status: [row["case_id"] for row in actual if row["run_status"] == status]
@@ -330,13 +456,18 @@ def _metrics(rows):
         "outcomes": {status: {"count": len(ids), "case_ids": ids} for status, ids in outcome_ids.items()},
         "audit_availability": {status: sum(row["audit_availability"] == status for row in rows)
                                for status in ("complete", "incomplete", "running", "missing")},
+        "configuration": {status: sum(row["config_status"] == status for row in rows)
+                          for status in ("matched", "mismatch", "unverifiable")},
+        "configuration_cases": {status: [row["case_id"] for row in rows if row["config_status"] == status]
+                                for status in ("matched", "mismatch", "unverifiable")},
+        "comparable_cases": len(comparable),
         "llm_calls": sum(counts) if counts else None,
         "total_tokens": sum(tokens) if tokens else None,
         "usage_known_calls": known_calls, "usage_observed_calls": observed_calls,
         "usage_coverage": known_calls / observed_calls if observed_calls and coverage_known else None,
-        "usage_unknown_cases": len(rows) - len(observed),
+        "usage_unknown_cases": len(comparable) - len(observed),
         "duration_p50_seconds": median(durations) if durations else None,
-        "settlement": {status: sum(row["settlement_status"] == status for row in rows)
+        "settlement": {status: sum(row["settlement_status"] == status for row in comparable)
                        for status in ("resolved", "pending", "unscored", "unavailable")},
         "directional_coverage": _fraction(len(directional), len(resolved)),
         "directional_hit_rate": _fraction(hits, len(directional)),
@@ -360,8 +491,12 @@ def _load_batch(manifest_path):
             "usage_known_calls": None, "usage_coverage": None, "usage_status": "unknown",
             "final_rating": None, "decision_status": "unavailable",
             "settlement_status": "unavailable", "alpha": None,
+            "config_status": "unavailable", "config_mismatches": [], "config_unverifiable": [],
+            "declared_config": manifest["config"],
         }
         _read_audit(row, audit)
+        # The declaration is only an input to comparison; it is not a per-case fact.
+        row.pop("declared_config")
         _read_settlement(row, entries.get((row["ticker"], row["trade_date"])),
                          manifest["config"]["holding_period_trading_days"])
         rows.append(row)
@@ -374,6 +509,17 @@ def _delta(left, right, field):
     return right[field] - left[field]
 
 
+def _comparability(a, b):
+    """Return the reasons a paired case cannot be compared, if any."""
+    reasons = []
+    for row in (a, b):
+        if row["config_status"] != "matched":
+            reason = f"configuration_{row['config_status']}"
+            if reason not in reasons:
+                reasons.append(reason)
+    return reasons
+
+
 def _compare_cases(baseline, candidate):
     left = {row["case_id"]: row for row in baseline["cases"]}
     right = {row["case_id"]: row for row in candidate["cases"]}
@@ -384,14 +530,18 @@ def _compare_cases(baseline, candidate):
         paired = a is not None and b is not None
         if paired and (a["ticker"], a["trade_date"]) != (b["ticker"], b["trade_date"]):
             raise ValueError(f"Conflicting case identity for {case_id}")
-        comparable_ratings = paired and a["final_rating"] is not None and b["final_rating"] is not None
+        reasons = _comparability(a, b) if paired else []
+        comparable = paired and not reasons
+        comparable_ratings = comparable and a["final_rating"] is not None and b["final_rating"] is not None
         rows.append({
             "case_id": case_id, "pair_status": "matched" if paired else "baseline_only" if a else "candidate_only",
-            "duration_delta_seconds": _delta(a, b, "duration_seconds") if paired else None,
-            "llm_calls_delta": _delta(a, b, "llm_calls") if paired else None,
-            "known_tokens_delta": _delta(a, b, "total_tokens") if paired else None,
+            "comparable": comparable,
+            "not_comparable_reasons": reasons,
+            "duration_delta_seconds": _delta(a, b, "duration_seconds") if comparable else None,
+            "llm_calls_delta": _delta(a, b, "llm_calls") if comparable else None,
+            "known_tokens_delta": _delta(a, b, "total_tokens") if comparable else None,
             "rating_changed": a["final_rating"] != b["final_rating"] if comparable_ratings else None,
-            "alpha_delta": _delta(a, b, "alpha") if paired else None,
+            "alpha_delta": _delta(a, b, "alpha") if comparable else None,
             **{f"baseline_{field}": a[field] if a else None for field in fields},
             **{f"candidate_{field}": b[field] if b else None for field in fields},
         })
@@ -419,10 +569,15 @@ def _summary(batch):
         f"- Cases without coverage data: {m['usage_unknown_cases']}",
         f"- Duration P50 (seconds): {_show(m['duration_p50_seconds'])}",
         f"- Mean alpha: {_percent(m['mean_alpha'])}",
+        f"- Comparable cases (config verified): {m['comparable_cases']}",
         "", "### Terminal outcomes", "",
     ]
     for status, outcome in m["outcomes"].items():
         lines.append(f"- {status}: {outcome['count']} ({', '.join(outcome['case_ids']) or 'none'})")
+    lines.extend(("", "### Configuration verdicts", ""))
+    for status, count in m["configuration"].items():
+        ids = m["configuration_cases"][status]
+        lines.append(f"- {status}: {count} ({', '.join(ids) or 'none'})")
     for key in ("audit_availability", "settlement"):
         lines.extend(("", f"### {key.replace('_', ' ').title()}", ""))
         lines.extend(f"- {status}: {count}" for status, count in m[key].items())
@@ -482,10 +637,12 @@ def compare_baselines(baseline_manifest, candidate_manifest, *, output_dir):
     rows = _compare_cases(baseline, candidate)
     lines = ["# Baseline comparison", "", "Baseline", "", *_summary(baseline),
              "", "Candidate", "", *_summary(candidate), "", "## Case comparison", "",
-             "| Case ID | Pair | Baseline status / rating | Candidate status / rating | Rating changed |",
-             "| --- | --- | --- | --- | --- |"]
+             "| Case ID | Pair | Comparable | Not comparable reasons | Baseline status / rating "
+             "| Candidate status / rating | Rating changed |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
     for row in rows:
-        lines.append(f"| {row['case_id']} | {row['pair_status']} | "
+        lines.append(f"| {row['case_id']} | {row['pair_status']} | {_show(row['comparable'])} | "
+                     f"{', '.join(row['not_comparable_reasons']) or '-'} | "
                      f"{_show(row['baseline_run_status'])} / {_show(row['baseline_final_rating'])} | "
                      f"{_show(row['candidate_run_status'])} / {_show(row['candidate_final_rating'])} | "
                      f"{_show(row['rating_changed'])} |")
