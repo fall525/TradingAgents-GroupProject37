@@ -93,6 +93,23 @@ def extract_rating(text: str) -> str | None:
     return found[0] if found and len(set(found)) == 1 else None
 
 
+def extract_pm_rating(text: str) -> str | None:
+    """Read only an explicit rating line owned by the Portfolio Manager."""
+    if not isinstance(text, str):
+        return None
+    ratings: set[str] = set()
+    for line in unicodedata.normalize("NFKC", text).splitlines():
+        match = _RATING_LINE_RE.match(line)
+        if match is None:
+            continue
+        value = match.group("value").lower()
+        tail = line[match.end():].strip(" \t*_")
+        if value not in _RATING_SET or tail not in {"", ".", "。"}:
+            return None
+        ratings.add(value.capitalize())
+    return next(iter(ratings)) if len(ratings) == 1 else None
+
+
 def parse_rating(text: str, default: str = RATING_REVIEW) -> str:
     """Extract a 5-tier rating, or ``REVIEW`` when the decision has none.
 
@@ -109,7 +126,9 @@ def run_rating(final_state: dict) -> str:
     The fallback serves a state without ``final_rating``, such as a run an older
     version completed and a checkpoint hands back unchanged.
     """
-    return final_state.get("final_rating") or parse_rating(final_state.get("final_trade_decision", ""))
+    return final_state.get("final_rating") or extract_pm_rating(
+        final_state.get("final_trade_decision", "")
+    ) or RATING_REVIEW
 
 
 def is_review(signal: str) -> bool:

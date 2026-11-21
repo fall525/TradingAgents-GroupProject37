@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
+
+from tradingagents.agents.rating import extract_pm_rating
 
 from .account import AccountApplyResult, AccountStore
 from .approval import (
@@ -26,10 +27,6 @@ _RATING_ACTIONS = {
     "UNDERWEIGHT": "SELL",
     "SELL": "SELL",
 }
-_RATING_LINE = re.compile(
-    r"\brating\**\s*:\s*\**(buy|overweight|hold|underweight|sell)\b",
-    re.IGNORECASE,
-)
 
 
 @dataclass(frozen=True)
@@ -44,14 +41,17 @@ class PortfolioReviewOutcome:
 
 
 def _rating(state: dict[str, Any]) -> str | None:
-    value = state.get("final_rating")
-    if isinstance(value, str) and value.strip().upper() in _RATING_ACTIONS:
-        return value.strip().upper()
     decision = state.get("final_trade_decision")
     if not isinstance(decision, str):
         return None
-    match = _RATING_LINE.search(decision)
-    return match.group(1).upper() if match else None
+    parsed = extract_pm_rating(decision)
+    if parsed is None:
+        return None
+    rating = parsed.upper()
+    value = state.get("final_rating")
+    if value is None or isinstance(value, str) and value.strip().upper() == rating:
+        return rating
+    return None
 
 
 def _blocked(reason: str) -> ApprovalResult:

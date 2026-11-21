@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, DecimalException
 from typing import Any
 
-from tradingagents.agents.rating import parse_rating, run_rating
+from tradingagents.agents.rating import extract_pm_rating
 from tradingagents.agents.stage3_guard import Stage3ContractError
 from tradingagents.agents.stage3_portfolio import (
     RECORD_KEY,
@@ -176,12 +176,14 @@ def _portfolio_rating(state: Mapping[str, Any]) -> str:
         raise ValueError("A completed Portfolio Manager decision is required")
     if declared is not None and not isinstance(declared, str):
         raise ValueError("The portfolio rating must be a string")
-    rating = run_rating(state)
-    if rating not in RATING_ACTIONS:
+    parsed = extract_pm_rating(decision)
+    if parsed is None:
         raise ValueError("The portfolio decision has no supported rating")
-    if parse_rating(decision) != rating:
+    if declared is not None and declared.strip().casefold() != parsed.casefold():
         raise ValueError("The portfolio rating conflicts with its decision text")
-    return rating
+    if parsed not in RATING_ACTIONS:
+        raise ValueError("The portfolio decision has no supported rating")
+    return parsed
 
 
 def stage3_review_binding(
