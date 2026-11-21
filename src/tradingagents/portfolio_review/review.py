@@ -184,20 +184,29 @@ def evaluate_review(
     if review_plan.evaluation_at is None:
         return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
                             record.decision_at, None, "PENDING",
-                            "evaluation window is not configured")
+                            "evaluation window is not configured",
+                            window_at=None, symbol=record.symbol.strip().upper())
+    target = _parse_date(review_plan.evaluation_at, "evaluation_at")
+    window_at = target.isoformat()
+    symbol = record.symbol.strip().upper()
     observed_at = market_observations.get("price_at")
     if observed_at is None or market_observations.get("price") is None:
         return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
                             record.decision_at, None, "PENDING",
-                            "future market observation is not available")
+                            "future market observation is not available",
+                            window_at=window_at, symbol=symbol)
     try:
-        target = _parse_date(review_plan.evaluation_at, "evaluation_at")
         observed_date = _parse_date(observed_at, "price_at")
         decision_date = _parse_date(record.decision_at, "decision_at")
-        if observed_date < target or target < decision_date:
+        observed_symbol = market_observations.get("symbol", symbol)
+        if (not isinstance(observed_symbol, str)
+                or observed_symbol.strip().upper() != symbol):
+            raise ValueError("market observation symbol does not match the decision")
+        if observed_date != target or target < decision_date:
             return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
                                 record.decision_at, observed_at, "PENDING",
-                                "evaluation window has not reached its fixed boundary")
+                                "evaluation window has not reached its fixed boundary",
+                                window_at=window_at, symbol=symbol)
         outcome_price = _price(market_observations["price"], "outcome_price")
         actual_quantity = market_observations.get("actual_quantity", record.approved_quantity or 0)
         if (isinstance(actual_quantity, bool) or not isinstance(actual_quantity, int)
@@ -212,7 +221,9 @@ def evaluate_review(
         )
     except (TypeError, ValueError, ArithmeticError) as exc:
         return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
-                            record.decision_at, str(observed_at), "REJECTED", str(exc))
+                            record.decision_at, str(observed_at), "REJECTED", str(exc),
+                            window_at=window_at, symbol=symbol)
     return ReviewRecord(record.decision_id, record.snapshot.snapshot_id,
                         record.decision_at, str(observed_at), "ACCEPTED",
-                        "validated fixed-window review", scenarios)
+                        "validated fixed-window review", scenarios,
+                        window_at=window_at, symbol=symbol)

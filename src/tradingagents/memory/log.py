@@ -7,7 +7,7 @@ from math import isfinite
 from numbers import Real
 from pathlib import Path
 
-from tradingagents.agents.rating import parse_rating
+from tradingagents.agents.rating import RATING_REVIEW, parse_rating
 from tradingagents.dataflows.files import locked
 
 
@@ -107,7 +107,8 @@ class TradingMemoryLog:
         filter, so live runs and pre-migration entries are unaffected.
         """
         entries = [e for e in self.load_entries()
-                   if not e.get("pending") and self._finite_stored_returns(e)]
+                   if e.get("rating") != RATING_REVIEW
+                   and not e.get("pending") and self._finite_stored_returns(e)]
         if as_of is not None:
             entries = [e for e in entries if e.get("resolved") and e["resolved"] <= as_of]
         if not entries:

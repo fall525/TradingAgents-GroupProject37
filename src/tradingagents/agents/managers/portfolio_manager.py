@@ -15,7 +15,7 @@ from tradingagents.agents.context import (
     get_language_instruction,
     get_portfolio_context_from_state,
 )
-from tradingagents.agents.rating import parse_rating
+from tradingagents.agents.rating import extract_pm_rating
 from tradingagents.agents.schemas import PortfolioDecision, render_pm_decision
 from tradingagents.agents.structured import NO_EXTERNAL_TOOLS, bind_structured, invoke_structured
 from tradingagents.message_content import extract_visible_text
@@ -97,7 +97,7 @@ Write these sections, in this order, starting with the rating on its own line:
                 guarantee_degraded=True,
             )
             final_trade_decision = extract_visible_text(llm.invoke(prompt).content)
-            final_rating = parse_rating(final_trade_decision)
+            final_rating = extract_pm_rating(final_trade_decision) or "REVIEW"
 
         new_risk_debate_state = {
             "history": risk_debate_state["history"],

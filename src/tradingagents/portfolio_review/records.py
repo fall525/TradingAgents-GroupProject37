@@ -177,6 +177,8 @@ class ReviewRecord:
     status: str
     reason: str
     scenarios: tuple[ScenarioOutcome, ...] = ()
+    window_at: str | None = None
+    symbol: str | None = None
 
     def __post_init__(self) -> None:
         _text(self.decision_id, "decision_id")
@@ -185,6 +187,20 @@ class ReviewRecord:
         if self.status not in {"PENDING", "REJECTED", "ACCEPTED"}:
             raise ValueError("status must be PENDING, REJECTED or ACCEPTED")
         _text(self.reason, "reason")
+        if self.evaluation_at is not None:
+            _text(self.evaluation_at, "evaluation_at")
+            try:
+                date.fromisoformat(self.evaluation_at[:10])
+            except ValueError as exc:
+                raise ValueError("evaluation_at must be an ISO date") from exc
+        if self.window_at is not None:
+            _text(self.window_at, "window_at")
+            try:
+                date.fromisoformat(self.window_at[:10])
+            except ValueError as exc:
+                raise ValueError("window_at must be an ISO date") from exc
+        if self.symbol is not None:
+            _text(self.symbol, "symbol")
         if self.status == "ACCEPTED" and not self.scenarios:
             raise ValueError("an accepted review requires scenarios")
 
@@ -240,7 +256,10 @@ class RecordStore:
             if not acquired:
                 raise ValueError("record store lock is unavailable")
             value = self._load()
-            key = f"{record.decision_id}:{record.evaluation_at or 'pending'}"
+            window = record.window_at or record.evaluation_at or "pending"
+            key = f"{record.decision_id}:{window}"
+            if record.status == "PENDING":
+                key += ":pending"
             payload = record.to_dict()
             existing = value["reviews"].get(key)
             if existing is not None:

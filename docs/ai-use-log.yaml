@@ -1696,6 +1696,42 @@ entries:
     human_review: 'Reviewed by guoleilei on 2026-11-20: accepted the documentation integration, ID mapping, translation
       and validation; requested preservation of Stage 1 content and explicit Stage 5 additions. This log entry
       is a draft for review.'
+  - id: AIU-2026-11-21-S4-005
+    date: "2026-11-21"
+    agent: "opencode"
+    model: "cityu/CS5351/DeepSeek-V4-Flash"
+    supervisor: "shizhongqi"
+    session: "ses_e21daed88ffea9m6x266Pzldvd"
+    task: "Read-only review of the pre-existing uncommitted Stage 4 P1 fixes: (1) PM-owned rating attribution so only an explicit PM rating line is accepted and quoted/consensus ratings or an explicit final_rating=REVIEW never become a tradeable action; (2) REVIEW isolation from memory settlement, price lookup, reflection and get_past_context; (3) fixed review window (ACCEPTED only on exact target date, later observation stays PENDING, mismatched symbol REJECTED) with window_at/symbol preserved, (decision_id, window_at) dedup, and same-symbol-only historical reduction. The source and test changes were prepared before this review session; this session only reviewed them and added this log entry."
+    changed_paths:
+      - "docs/ai-use-log.yaml"
+    reviewed_paths:
+      - "AGENTS.md"
+      - "docs/req/requirements.yaml"
+      - "docs/architecture/invariants.md"
+      - "docs/architecture/memory-design.md"
+      - "docs/architecture/trace-matrix.md"
+      - "docs/architecture/adr/003-stage4-portfolio-review.md"
+      - "src/tradingagents/agents/rating.py"
+      - "src/tradingagents/agents/managers/portfolio_manager.py"
+      - "src/tradingagents/agents/stage3_approval.py"
+      - "src/tradingagents/portfolio_review/pipeline.py"
+      - "src/tradingagents/portfolio_review/records.py"
+      - "src/tradingagents/portfolio_review/review.py"
+      - "src/tradingagents/portfolio_review/memory.py"
+      - "src/tradingagents/memory/log.py"
+      - "src/tradingagents/memory/settlement.py"
+      - "test/offline/test_stage4_p1_regressions.py"
+    verification:
+      - "pytest test/offline/test_stage4_p1_regressions.py test/offline/test_stage4_full.py test/offline/test_pm_records_memory.py test/offline/test_stage3_stage4_integrated.py test/offline/test_memory_settlement_bounds.py test/offline/test_rating_integrity.py -q -> 180 passed"
+      - "ruff check --no-cache on rating.py, portfolio_manager.py, stage3_approval.py, portfolio_review, memory/log.py, memory/settlement.py, test_stage4_p1_regressions.py -> All checks passed"
+      - "git diff --check -> clean"
+      - "python scripts/validate_requirements.py -> 67 requirements valid"
+      - "python scripts/check_exports.py -> PASS: export surface"
+      - "python scripts/check_permissions.py --base origin/master -> PASS: permissions"
+      - "pytest test/offline -q -> 2962 passed, 108 subtests passed, 3 failed (known macOS baseline test_cache_writes.py::test_on_windows_* errno.EDEADLOCK)"
+    human_review: "Read-only review session; no source or test files were changed by this session. Supervisor to confirm before commit."
+    notes: "Review performed with the school DeepSeek V4 Flash model (cityu/CS5351/DeepSeek-V4-Flash) via OpenCode session ses_e21daed88ffea9m6x266Pzldvd. The three failures are the documented macOS baseline (errno.EDEADLOCK absent; Linux CI unaffected; DEBT-001) and the tests/lock implementation were not modified. Remaining concern: the P1 fixes remain uncommitted working-tree changes; the AI-use log and evaluation/review-memo documents are not updated by this session beyond this entry."
 
   - id: AIU-2026-11-21-S5-001
     date: "2026-11-21"
