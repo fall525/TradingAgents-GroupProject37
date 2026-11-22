@@ -1,0 +1,492 @@
+{
+  "schema_version": "BAS-001.normalized.1",
+  "publication_profile": "repository-summary; Candidate aggregation",
+  "batch_id": "stage5-m5-candidate-six-cases",
+  "git_commit": "6196d6c0979b50a790e087d1ace627b005a69188",
+  "candidate": {
+    "name": "TradingAgents Group 37 Candidate",
+    "os": "Windows",
+    "enhanced_research_enabled": false,
+    "stage3_voting_enabled": false,
+    "simulated_account_approval_exercised": false
+  },
+  "config": {
+    "asset_type": "stock",
+    "analysts": [
+      "market",
+      "social",
+      "news",
+      "fundamentals"
+    ],
+    "research_rounds": 1,
+    "risk_rounds": 1,
+    "holding_period_trading_days": 5,
+    "benchmark": "SPY",
+    "provider": "deepseek",
+    "model": {
+      "quick": "deepseek-flash",
+      "deep": "deepseek-flash"
+    },
+    "vendor": {
+      "core_stock_apis": "yfinance",
+      "fundamental_data": "sec_edgar,yfinance",
+      "macro_data": "fred",
+      "news_data": "yfinance",
+      "prediction_markets": "polymarket",
+      "technical_indicators": "yfinance"
+    },
+    "language": "English",
+    "llm_max_retries": 2,
+    "llm_timeout_seconds": 180.0,
+    "checkpoint_policy": "disabled",
+    "decision_log_seed": "empty-per-case",
+    "app_retry_max_attempts": 0
+  },
+  "model_alias_is_dynamic": true,
+  "immutable_backend_revision": null,
+  "duration_boundary": "run_analysis_body_excluding_observer_io_v1",
+  "settlement": {
+    "kind": "Derived Offline Settlement",
+    "source_stage": "M5-B5",
+    "native_decision_log_status": "pending",
+    "derived_settlement_status": "resolved",
+    "native_logs_updated": false,
+    "returns_unit": "fraction",
+    "benchmark": "SPY",
+    "holding_trading_days": 5
+  },
+  "native_aggregator": {
+    "entry_point": "tradingagents.baseline.aggregate_baseline",
+    "input_schema_version": 1,
+    "strict_manifest_validation_passed": true,
+    "audit_bindings_verified": 6,
+    "input_log": "Temporary aggregation-only copy of six independent native decision logs",
+    "native_settlement": {
+      "resolved": 0,
+      "pending": 6,
+      "unscored": 0,
+      "unavailable": 0
+    },
+    "mean_alpha": null
+  },
+  "repository_files": {
+    "cases": "candidate_cases.csv",
+    "summary": "candidate_summary.md"
+  },
+  "metrics": {
+    "planned_cases": 6,
+    "actual_cases": 6,
+    "outcomes": {
+      "success": {
+        "count": 6,
+        "case_ids": [
+          "AAPL_2024-03-15",
+          "AAPL_2024-09-16",
+          "GOOGL_2024-03-15",
+          "GOOGL_2024-09-16",
+          "AMZN_2024-03-15",
+          "AMZN_2024-09-16"
+        ]
+      },
+      "review_required": {
+        "count": 0,
+        "case_ids": []
+      },
+      "failed": {
+        "count": 0,
+        "case_ids": []
+      },
+      "interrupted": {
+        "count": 0,
+        "case_ids": []
+      }
+    },
+    "audit_availability": {
+      "complete": 6,
+      "incomplete": 0,
+      "running": 0,
+      "missing": 0
+    },
+    "configuration": {
+      "matched": 6,
+      "mismatch": 0,
+      "unverifiable": 0
+    },
+    "configuration_cases": {
+      "matched": [
+        "AAPL_2024-03-15",
+        "AAPL_2024-09-16",
+        "GOOGL_2024-03-15",
+        "GOOGL_2024-09-16",
+        "AMZN_2024-03-15",
+        "AMZN_2024-09-16"
+      ],
+      "mismatch": [],
+      "unverifiable": []
+    },
+    "comparable_cases": 6,
+    "llm_calls": 126,
+    "total_tokens": 1396094,
+    "usage_known_calls": 126,
+    "usage_observed_calls": 126,
+    "usage_coverage": 1.0,
+    "usage_unknown_cases": 0,
+    "duration_p50_seconds": null,
+    "settlement": {
+      "resolved": 6,
+      "pending": 0,
+      "unscored": 0,
+      "unavailable": 0
+    },
+    "directional_coverage": {
+      "numerator": 3,
+      "denominator": 6,
+      "value": 0.5
+    },
+    "directional_hit_rate": {
+      "numerator": 2,
+      "denominator": 3,
+      "value": 0.6666666666666666
+    },
+    "mean_alpha": 0.016385376684679005,
+    "input_tokens": 963207,
+    "output_tokens": 432887
+  },
+  "metric_membership": {
+    "common_duration": [
+      "AAPL_2024-09-16",
+      "GOOGL_2024-03-15",
+      "GOOGL_2024-09-16",
+      "AMZN_2024-03-15",
+      "AMZN_2024-09-16"
+    ],
+    "directional_coverage": {
+      "numerator": [
+        "AAPL_2024-09-16",
+        "GOOGL_2024-09-16",
+        "AMZN_2024-09-16"
+      ],
+      "denominator": [
+        "AAPL_2024-03-15",
+        "AAPL_2024-09-16",
+        "GOOGL_2024-03-15",
+        "GOOGL_2024-09-16",
+        "AMZN_2024-03-15",
+        "AMZN_2024-09-16"
+      ]
+    },
+    "directional_hit_rate": {
+      "numerator": [
+        "GOOGL_2024-09-16",
+        "AMZN_2024-09-16"
+      ],
+      "denominator": [
+        "AAPL_2024-09-16",
+        "GOOGL_2024-09-16",
+        "AMZN_2024-09-16"
+      ]
+    },
+    "mean_alpha": [
+      "AAPL_2024-03-15",
+      "AAPL_2024-09-16",
+      "GOOGL_2024-03-15",
+      "GOOGL_2024-09-16",
+      "AMZN_2024-03-15",
+      "AMZN_2024-09-16"
+    ]
+  },
+  "all_candidate_attempts": {
+    "count": 10,
+    "llm_calls": 162,
+    "usage_known_calls": 150,
+    "observed_tokens": 1616771,
+    "rows": [
+      {
+        "case_id": "AAPL_2024-03-15",
+        "run_id": "3ed79f5098da4d6bbfcf197667b5fe6d",
+        "attempt": 1,
+        "run_status": "success",
+        "final_rating": "Hold",
+        "llm_calls": 21,
+        "usage_known_calls": 21,
+        "total_tokens": 203932,
+        "terminal_exception_type": null,
+        "audit_sha256": "1a4e5a010c9a84a750bf42374f77d67ff5f2c305f2010f38e00bcb888fea2116",
+        "selected_for_comparison": true
+      },
+      {
+        "case_id": "AAPL_2024-09-16",
+        "run_id": "55daacab1a65475f8d81241a0bd71580",
+        "attempt": 1,
+        "run_status": "failed",
+        "final_rating": null,
+        "llm_calls": 4,
+        "usage_known_calls": 0,
+        "total_tokens": null,
+        "terminal_exception_type": "UnicodeEncodeError",
+        "audit_sha256": "d3573335e95846c17e2e4e5efc5fac6e06be0bf90760ab7cb7f8e586e111efea",
+        "selected_for_comparison": false
+      },
+      {
+        "case_id": "GOOGL_2024-03-15",
+        "run_id": "e0de7ac1756042b4b891aedcea76a75a",
+        "attempt": 1,
+        "run_status": "success",
+        "final_rating": "Hold",
+        "llm_calls": 21,
+        "usage_known_calls": 21,
+        "total_tokens": 222319,
+        "terminal_exception_type": null,
+        "audit_sha256": "1ad07c39bf4afea4c69f3c42c7e02db8602cabf2c032903b02b5abdd622be484",
+        "selected_for_comparison": true
+      },
+      {
+        "case_id": "GOOGL_2024-09-16",
+        "run_id": "c1e239802ae04d78a71c2699d848c387",
+        "attempt": 1,
+        "run_status": "failed",
+        "final_rating": null,
+        "llm_calls": 19,
+        "usage_known_calls": 18,
+        "total_tokens": 202881,
+        "terminal_exception_type": "APIStatusError",
+        "audit_sha256": "0428f0f0cf17f9849cf6c692f5dd5893ad57918ab8c807a1f52d089b0b597bf1",
+        "selected_for_comparison": false
+      },
+      {
+        "case_id": "AMZN_2024-03-15",
+        "run_id": "020e2e22b9544b5795fe34c3a2e8b74a",
+        "attempt": 1,
+        "run_status": "failed",
+        "final_rating": null,
+        "llm_calls": 4,
+        "usage_known_calls": 0,
+        "total_tokens": null,
+        "terminal_exception_type": "APIStatusError",
+        "audit_sha256": "65ba0bc5ba3478a6a7f3c7822860c1d874999a9437050732ad9d19edd1d4af15",
+        "selected_for_comparison": false
+      },
+      {
+        "case_id": "AMZN_2024-09-16",
+        "run_id": "e2094e7ec7dd429882f419da33405e65",
+        "attempt": 1,
+        "run_status": "failed",
+        "final_rating": null,
+        "llm_calls": 9,
+        "usage_known_calls": 6,
+        "total_tokens": 17796,
+        "terminal_exception_type": "APIStatusError",
+        "audit_sha256": "0779142af175351c6c25e4d5341d7b0e88982b515e20506b52df3fdb59fd56e2",
+        "selected_for_comparison": false
+      },
+      {
+        "case_id": "AAPL_2024-09-16",
+        "run_id": "05a64caad79c4e44b5bfe1c4d27ea4d2",
+        "attempt": 2,
+        "run_status": "success",
+        "final_rating": "Underweight",
+        "llm_calls": 25,
+        "usage_known_calls": 25,
+        "total_tokens": 267618,
+        "terminal_exception_type": null,
+        "audit_sha256": "e7c8805898a8815f0cc62eda4331abddd73228c107b8c947e808bd4b1731ea23",
+        "selected_for_comparison": true
+      },
+      {
+        "case_id": "GOOGL_2024-09-16",
+        "run_id": "23a1db3c195744ff95bd44747aee2d9c",
+        "attempt": 2,
+        "run_status": "success",
+        "final_rating": "Overweight",
+        "llm_calls": 19,
+        "usage_known_calls": 19,
+        "total_tokens": 245219,
+        "terminal_exception_type": null,
+        "audit_sha256": "1be1158dd0be19ecfe337a0c4e92ad179631d10f255c33efc8742ad88ec17c02",
+        "selected_for_comparison": true
+      },
+      {
+        "case_id": "AMZN_2024-03-15",
+        "run_id": "c2c4ac7f44a04333b9b6dd2a13b99e64",
+        "attempt": 2,
+        "run_status": "success",
+        "final_rating": "Hold",
+        "llm_calls": 19,
+        "usage_known_calls": 19,
+        "total_tokens": 239256,
+        "terminal_exception_type": null,
+        "audit_sha256": "f45ed605a9203b0596170426ad068a831f402322f0ec4067e9482b63aeda90a4",
+        "selected_for_comparison": true
+      },
+      {
+        "case_id": "AMZN_2024-09-16",
+        "run_id": "a3db4721f73048db8a606b1b76c8d067",
+        "attempt": 2,
+        "run_status": "success",
+        "final_rating": "Overweight",
+        "llm_calls": 21,
+        "usage_known_calls": 21,
+        "total_tokens": 217750,
+        "terminal_exception_type": null,
+        "audit_sha256": "1e57aba453f46ba911b698a70b3005ace4be2dbd9a68baba03bb4844522c8ff7",
+        "selected_for_comparison": true
+      }
+    ]
+  },
+  "source_sha256": {
+    "frozen_original_manifest": "757c43a9f6289747b34be224c4745880b870039238935486db15da1887e025dd",
+    "frozen_original_cases": "a9e7f3f8332307af758163ea90e8e8e360f28ac5992e08f2d608e3815026cf27",
+    "candidate_experiment_evidence": "8680daf5123e7e7d5cfa910120153a466ef966d021b49e13cd6f49b6636a1a4e"
+  },
+  "cases": [
+    {
+      "case_id": "AAPL_2024-03-15",
+      "ticker": "AAPL",
+      "trade_date": "2024-03-15",
+      "run_id": "3ed79f5098da4d6bbfcf197667b5fe6d",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "m5:candidate:3ed79f5098da4d6bbfcf197667b5fe6d:audit",
+          "sha256": "1a4e5a010c9a84a750bf42374f77d67ff5f2c305f2010f38e00bcb888fea2116"
+        },
+        "decision_log": {
+          "archive_source_id": "m5:candidate:3ed79f5098da4d6bbfcf197667b5fe6d:decision_log",
+          "sha256": "776e2b89d1b8055609e82439ac593bc6731e66b83ad0a779d760866268a5e07a"
+        },
+        "common_duration": {
+          "archive_source_id": "m5:candidate:3ed79f5098da4d6bbfcf197667b5fe6d:common_duration",
+          "sha256": "72fa82c286fcdd2a0eae9685d0a6b31f1b586bb4e959f1d3c27e2d489a0d798f"
+        },
+        "aggregation_audit": {
+          "sha256": "92cfc71aa008bdfcda04ddb881a355b5a96b89ace59e81f8b2eab35607d734c9",
+          "normalization": "SDK retry ceiling integer 2"
+        },
+        "derived_settlement": {
+          "stock_snapshot_sha256": "c1ee1ff653aed35118cf0cf8eac30a8a99e6e9ddbeac410450f49e2d604b0c01",
+          "spy_snapshot_sha256": "c53e85abaeb6ab80eeb0ddeed8ef8cf8cc4bf8fd3197ed9083cef6dd50921a07"
+        }
+      }
+    },
+    {
+      "case_id": "AAPL_2024-09-16",
+      "ticker": "AAPL",
+      "trade_date": "2024-09-16",
+      "run_id": "05a64caad79c4e44b5bfe1c4d27ea4d2",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "m5:candidate:05a64caad79c4e44b5bfe1c4d27ea4d2:audit",
+          "sha256": "e7c8805898a8815f0cc62eda4331abddd73228c107b8c947e808bd4b1731ea23"
+        },
+        "decision_log": {
+          "archive_source_id": "m5:candidate:05a64caad79c4e44b5bfe1c4d27ea4d2:decision_log",
+          "sha256": "358dcd431ba046ae56b8350f9e614400db9a40d296f46985558c9ad2ec3372bc"
+        },
+        "common_duration": {
+          "archive_source_id": "m5:candidate:05a64caad79c4e44b5bfe1c4d27ea4d2:common_duration",
+          "sha256": "f02f68cd47508c84a1bcc6e53dad3f81811b792320ee6d2df426d68f8a00c6b9"
+        },
+        "derived_settlement": {
+          "stock_snapshot_sha256": "9eb66bed708e2b23fc5db291e0c65b30627a25afb0d6e3117831f87077875d2a",
+          "spy_snapshot_sha256": "b6a616881b67b5676520e7170ed06d4d237370705acc1765ecd1b3db917772e4"
+        }
+      }
+    },
+    {
+      "case_id": "GOOGL_2024-03-15",
+      "ticker": "GOOGL",
+      "trade_date": "2024-03-15",
+      "run_id": "e0de7ac1756042b4b891aedcea76a75a",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "m5:candidate:e0de7ac1756042b4b891aedcea76a75a:audit",
+          "sha256": "1ad07c39bf4afea4c69f3c42c7e02db8602cabf2c032903b02b5abdd622be484"
+        },
+        "decision_log": {
+          "archive_source_id": "m5:candidate:e0de7ac1756042b4b891aedcea76a75a:decision_log",
+          "sha256": "8ad9d4281dfefd9aa6bfda4fb01d2489994dcbd4aa40bc01089e8afe95458925"
+        },
+        "common_duration": {
+          "archive_source_id": "m5:candidate:e0de7ac1756042b4b891aedcea76a75a:common_duration",
+          "sha256": "8f2105e07c9ef33af7582d8e9b4c7ca887042ef90a9b3126060788b7474607b0"
+        },
+        "derived_settlement": {
+          "stock_snapshot_sha256": "81eec0b3149492445e7f50a701d21b64137c0ad65e5cf76ee64c603140bcb983",
+          "spy_snapshot_sha256": "c53e85abaeb6ab80eeb0ddeed8ef8cf8cc4bf8fd3197ed9083cef6dd50921a07"
+        }
+      }
+    },
+    {
+      "case_id": "GOOGL_2024-09-16",
+      "ticker": "GOOGL",
+      "trade_date": "2024-09-16",
+      "run_id": "23a1db3c195744ff95bd44747aee2d9c",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "m5:candidate:23a1db3c195744ff95bd44747aee2d9c:audit",
+          "sha256": "1be1158dd0be19ecfe337a0c4e92ad179631d10f255c33efc8742ad88ec17c02"
+        },
+        "decision_log": {
+          "archive_source_id": "m5:candidate:23a1db3c195744ff95bd44747aee2d9c:decision_log",
+          "sha256": "aa22dffa615d2c1d7057c310ba25c8b9401710abd3011934dab190c43af95310"
+        },
+        "common_duration": {
+          "archive_source_id": "m5:candidate:23a1db3c195744ff95bd44747aee2d9c:common_duration",
+          "sha256": "49c864d821e394622cec2452a234d24de0080d63d3b615f3e1a1edd30454219e"
+        },
+        "derived_settlement": {
+          "stock_snapshot_sha256": "275546bc6636a2afe500b9a6a010af3fc02919ce8db7c43d30b68c7153dafde2",
+          "spy_snapshot_sha256": "b6a616881b67b5676520e7170ed06d4d237370705acc1765ecd1b3db917772e4"
+        }
+      }
+    },
+    {
+      "case_id": "AMZN_2024-03-15",
+      "ticker": "AMZN",
+      "trade_date": "2024-03-15",
+      "run_id": "c2c4ac7f44a04333b9b6dd2a13b99e64",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "m5:candidate:c2c4ac7f44a04333b9b6dd2a13b99e64:audit",
+          "sha256": "f45ed605a9203b0596170426ad068a831f402322f0ec4067e9482b63aeda90a4"
+        },
+        "decision_log": {
+          "archive_source_id": "m5:candidate:c2c4ac7f44a04333b9b6dd2a13b99e64:decision_log",
+          "sha256": "1661227450d132fcd119b9120dfd72bea8831c05eb4be61e5cd64d223b0af5e5"
+        },
+        "common_duration": {
+          "archive_source_id": "m5:candidate:c2c4ac7f44a04333b9b6dd2a13b99e64:common_duration",
+          "sha256": "8dcec8f6d36ba9acbba06767764fb23499327c0ed04c09c552b0f87730a26f4a"
+        },
+        "derived_settlement": {
+          "stock_snapshot_sha256": "fec9b0095379b5e32127bd96688cfd3141e1d85a9ebf58babac9fb307d3c17d1",
+          "spy_snapshot_sha256": "c53e85abaeb6ab80eeb0ddeed8ef8cf8cc4bf8fd3197ed9083cef6dd50921a07"
+        }
+      }
+    },
+    {
+      "case_id": "AMZN_2024-09-16",
+      "ticker": "AMZN",
+      "trade_date": "2024-09-16",
+      "run_id": "a3db4721f73048db8a606b1b76c8d067",
+      "provenance": {
+        "audit": {
+          "archive_source_id": "m5:candidate:a3db4721f73048db8a606b1b76c8d067:audit",
+          "sha256": "1e57aba453f46ba911b698a70b3005ace4be2dbd9a68baba03bb4844522c8ff7"
+        },
+        "decision_log": {
+          "archive_source_id": "m5:candidate:a3db4721f73048db8a606b1b76c8d067:decision_log",
+          "sha256": "a1407b41f573aca0fc0323cce2d87c6056f9c571b3fdf82d5aaf61cc2f9aa540"
+        },
+        "common_duration": {
+          "archive_source_id": "m5:candidate:a3db4721f73048db8a606b1b76c8d067:common_duration",
+          "sha256": "13e392c2f4cd47ee8d12e0bf0dee8629cf80c163b9d43f4b7abb5f6837de28bf"
+        },
+        "derived_settlement": {
+          "stock_snapshot_sha256": "b9dffa1497773c3abab46eb060efa9af9a7149ae25c1dd970fd684b2674aa3e1",
+          "spy_snapshot_sha256": "b6a616881b67b5676520e7170ed06d4d237370705acc1765ecd1b3db917772e4"
+        }
+      }
+    }
+  ],
+  "candidate_cases_sha256": "70b1f8f177d66fb6c2ab4ea28fb00069d28a7cc27d488e0edc6e2698ad8e0fff"
+}

@@ -47,7 +47,7 @@ Translated from the supplied D4 handoff. Reported dates, historical test counts 
 - **Classification**: FR-003 cross-stage interface defect; missing technical-switch audit.
 - **Root cause**: The PM-local branch bypassed the full shared Helper and did not record its own actual switch.
 - **Fix**: Call shared record_fallback immediately before free-text, with STRUCTURED_UNSUPPORTED/SCHEMA_PARSE, and update the affected real-switch assertion.
-- **Historical verification reported**: Codex code review passed. Acceptance scenarios require free-text=1/fallback=1 for allowed switches and both zero with propagation for timeout/runtime faults.
+- **Historical verification reported**: Acceptance scenarios require free-text=1/fallback=1 for allowed switches and both zero with propagation for timeout/runtime faults.
 - **Invariant gap**: FR-003 completeness needed cross-stage coverage in addition to REQ-INV-026's no-duplicate/no-invented-record rule.
 - **Status**: Handoff records fixed/reviewed on 2026-11-18. Current source/test verification is distinct from that dated report.
 

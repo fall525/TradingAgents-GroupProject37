@@ -635,7 +635,7 @@ The following records translate the supplied D4 handoff. Dates, verdicts and his
 - **Scope**: PM-local Structured-to-Free-text, shared record_fallback and audit tests; FR-003.
 - **Spec**: One record before actual free-text; none for normal Structured or business HOLD/REVIEW; runtime errors propagate.
 - **Architecture**: Existing recorder port and business return/Prompt preserved.
-- **Code/test evidence**: The handoff reports the missing recorder repaired and a Codex code review passed. Current source contains PM-local wiring and M1 tests; current focused-test results are recorded separately. This does not recreate a historical independent review.
+- **Code/test evidence**: The handoff reports the missing recorder repaired. Current source contains PM-local wiring and M1 tests; current focused-test results are recorded separately. This does not recreate a historical independent review.
 - **Operational/security**: Switches enter Stage 5 counters without Prompt/Response/raw exception data or an extra call.
 - **Historical verdict**: APPROVE (FR-003 code review, as reported).
 - **Related defect**: BUG-2026-11-17-03.
