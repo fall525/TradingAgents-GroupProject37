@@ -37,7 +37,7 @@ assessment.
 
 | Member | Student ID | Main responsibilities | Relative contribution |
 |---|---|---|---|
-| Pending team confirmation | Pending team confirmation | Stage 1 analyst guardrails: requirements, ADR, implementation, tests, CI | Not recorded |
+| qiutian | 60249509 | Stage 1 analyst guardrails: requirements, ADR-002, implementation, tests, CI | Not recorded |
 | dengrui | 60189508 | Stage 2 Bull/Bear research & Research Manager: requirements, ADR-004, implementation, offline tests, AI-use log | Not recorded |
 | CUN Zhuohong | 60580313 | Stage 3 trader / risk debate | Not recorded |
 | shizhongqi | 60414267 | Stage 4 portfolio manager / memory | Not recorded |
@@ -429,10 +429,50 @@ under `opencode` / `cityu/CS5351/DeepSeek-V4-Flash`) co-evolved with code across
 
 ## 5. Individual reflections
 
-The Stage 4 reflection below is retained from the merged contribution. Other
-members' reflections remain outstanding. The deliverable requires a 300–500
-word reflection per member, identified by name and student ID; team completion
-is not established by this one supplied account.
+The deliverable requires a 300–500 word reflection per member, identified by
+name and student ID. Stage 1 (`qiutian`), Stage 2 (`dengrui`), and Stage 4
+(`shizhongqi`) reflections are included below; Stage 3 and Stage 5 reflections
+remain to be added before final submission.
+
+### qiutian — Individual Reflection
+
+**Name / Student ID: qiutian / 60249509**
+
+I owned the Stage 1 analyst-layer guardrails end to end: the requirements
+registry and traceability, the architecture decision for the additive state
+channel (`ADR-002`), the deterministic checks (`D-1`–`D-4`, `ID-3`), the
+envelope and renderer, the wrapper and persistence, the send-time compaction
+path, the CI blocking gates, and the interface handoff to Stage 2.
+
+Supervising `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`) worked well when
+turning a precise test contract into small, working increments. It handled the
+mechanical parts of the work—pairing tool calls with results, producing
+JSON-safe envelopes, building the render table, and running the offline
+suite—quickly and with clear summaries. Keeping each batch small made every
+review tractable.
+
+The most important interventions were not code generation but review. I
+rejected three render-fidelity tests that only substring-matched the summary
+block because they would have passed against a stub, and required parsing the
+markdown table and asserting each row's status and flags instead. I also caught
+two real defects before merge: the wrapper initially read only the current
+node's messages and would have missed tool results held in `state`, and
+`take_turn` compacted only normal turns rather than the final `WRAP_UP` turn.
+The result-first ledger defect was the most dangerous because it would have left
+`D-1`/`D-2` silently blind in production while unit tests stayed green. Both
+fixes started with a reproducing regression test. I also stopped the agent from
+drifting into frozen platform layers and made the downstream integration
+boundary explicit.
+
+This experience reinforced that a green test suite is not the same as a correct
+contract. The coding agent implements what tests assert, so weak assertions are
+the main risk; tests must inspect real state shapes, table cells, and negative
+cases. I also learned not to trust cached local tooling after CI exposed an
+import-order error hidden by a cached `ruff` run, so we standardized on
+`ruff check --no-cache .`. Next time, I would freeze the full public helper
+interface (`get_quality`, `write_quality_summary`) and `D-4` evidence path
+before the first implementation batch and run the semantic evaluation gate on a
+real model earlier.
 
 ### shizhongqi — Individual Reflection
 
