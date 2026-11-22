@@ -1240,3 +1240,254 @@ requirements:
     - Human import-dependency review
     depends_on: []
     tradeoff: Reliability policy stays independently testable; run audit does not control the Graph.
+  # ================= Stage 2: Bull/Bear Research & Research Manager (REQ-FR-033..037, REQ-INV-027..032, ARCH-EA-004, REQ-COST-004, REQ-SEC-002) =================
+  - id: REQ-INV-027
+    title: "Stage 2 reads Stage 1 quality read-only and excludes error reports"
+    type: invariant
+    statement: "Stage 2 shall treat state['analyst_quality'] and the four analyst reports as strictly read-only, interpret status only as ok/partial/missing/unknown, classify any report with readable finding severity=error as excluded regardless of malformed findings in the list, and restrict partial reports to supporting context."
+    fit_criterion: "Metric mutated_stage1_fields_or_error_report_used_as_directional_evidence. Threshold 0. Verification through test/offline/test_research_quality.py and test/offline/test_research_quality_integration.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-X1-01..06 and src/tradingagents/agents/research_support/quality.py"
+    verification:
+      - "test/offline/test_research_quality.py"
+      - "test/offline/test_research_quality_integration.py"
+    depends_on:
+      - REQ-FR-006
+      - REQ-INV-005
+    tradeoff: "Strict error exclusion sacrifices coverage breadth when an analyst fails in exchange for zero corrupted directional evidence."
+    notes: "Module IDs S2-X1-01, S2-X1-02, S2-X1-03, S2-X1-04, S2-X1-06. Readable error findings retain precedence independent of list order."
+
+  - id: REQ-SEC-002
+    title: "Stage 2 verifies Stage 1 envelope identity before evidence classification"
+    type: security
+    statement: "Stage 2 shall verify envelope schema_version (1.0), analyst role, symbol, trade_date, and byte-exact report_md copy; explicit mismatches shall be classified excluded and missing identity metadata or unreadable findings shall be classified unverified."
+    fit_criterion: "Metric mismatched_envelope_reused_as_ok_evidence. Threshold 0. Verification through test/offline/test_research_quality.py and test/offline/test_research_brief_reuse_validation.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirement S2-X1-05 and src/tradingagents/agents/research_support/quality.py"
+    verification:
+      - "test/offline/test_research_quality.py"
+      - "test/offline/test_research_brief_reuse_validation.py"
+    depends_on:
+      - REQ-INV-027
+    tradeoff: "Distinguishing explicit mismatch (excluded) from missing fields (unverified) adds deterministic validation logic in exchange for blocking cross-symbol/cross-date envelope spoofing."
+    notes: "Module ID S2-X1-05. Explicit human design decision recorded in ADR-004."
+
+  - id: REQ-INV-028
+    title: "Stage 2 masks future-dated passages in original report coordinates"
+    type: invariant
+    statement: "Stage 2 shall filter out future-dated report passages (including trailing/leading future spans and secondary dates within a sentence) in original report coordinates before building shared_brief or researcher prompts."
+    fit_criterion: "Metric future_dated_passage_leaked_into_brief_or_prompt. Threshold 0. Verification through test/offline/test_research_state.py and test/offline/test_research_fact_check.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirement S2-B-1 and src/tradingagents/agents/research_support/research_state.py"
+    verification:
+      - "test/offline/test_research_state.py"
+      - "test/offline/test_research_fact_check.py"
+    depends_on:
+      - REQ-INV-027
+    tradeoff: "Coordinate-level passage masking may discard mixed sentences containing a secondary future marker in exchange for zero lookahead leakage."
+    notes: "Module ID S2-B-1. Shared between shared_brief excerpt selection and Bull/Bear report sections."
+
+  - id: REQ-INV-029
+    title: "Reused research_state is validated prior to any model call"
+    type: invariant
+    statement: "When Bull or Bear receives a non-None research_state snapshot, validate_research_state shall verify schema version, ticker, trade_date, snapshot_id, top-level and shared_brief evidence copies, and current quality eligibility before any LLM invocation, raising ValueError on mismatch."
+    fit_criterion: "Metric llm_calls_on_incompatible_reused_research_state. Threshold 0. Verification through test/offline/test_research_brief_reuse_validation.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirement S2-R-1 and src/tradingagents/agents/researchers/{bull,bear}_researcher.py"
+    verification:
+      - "test/offline/test_research_brief_reuse_validation.py"
+    depends_on:
+      - REQ-INV-027
+      - REQ-INV-028
+    tradeoff: "Fails fast on any state drift rather than silently rebuilding a new snapshot mid-debate; covers deterministic reuse validation rather than crash-recovery execution."
+    notes: "Module ID S2-R-1. Explicitly excludes crash-resumable exactly-once execution (tracked as DEBT-012)."
+
+  - id: ARCH-EA-004
+    title: "Stage 2 preserves module isolation and cross-stage ownership boundaries"
+    type: architectural-constraint
+    statement: "Stage 2 production logic shall stay isolated in researchers/, research_manager.py, and research_support/ (including private manager_plan.py), restricting shared edits strictly to additive research_state wiring in state.py, conditional_logic.py, and trading_graph.py without redefining Stage 1 analyst_quality or Stage 3 stage3_control/stage3_vote."
+    fit_criterion: "Metric frozen_stage_files_or_shared_schemas_polluted. Threshold 0. Verification through test/offline/test_research_enabled.py and test/offline/test_stage2_manager_acceptance.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-NF-10, S2-X1-07, S2-X3-06 and ADR-004"
+    verification:
+      - "test/offline/test_research_enabled.py"
+      - "test/offline/test_stage2_manager_acceptance.py"
+    depends_on:
+      - ARCH-EA-001
+      - ARCH-EA-003
+    tradeoff: "Duplicating private Manager schemas inside research_support/manager_plan.py prevents sharing EnhancedResearchPlan across stages in exchange for zero public schema pollution."
+    notes: "Module IDs S2-NF-10, S2-X1-07, S2-X3-06. Also retains a single _ClaimsEnvelope with optional responses for Stage 3 replay compatibility."
+
+  - id: REQ-INV-032
+    title: "Stage 2 disabled mode preserves full baseline compatibility"
+    type: invariant
+    statement: "With research_enabled=False (the default), Bull/Bear/Manager nodes shall preserve baseline signatures, return keys, legacy turn limits, and public plans without injecting Stage 1 quality blocks or enforcing research_state constraints."
+    fit_criterion: "Metric baseline_compatibility_regressions_when_research_disabled. Threshold 0. Verification through test/offline/test_research_enabled.py and full test/offline suite."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirement S2-COMP-1 and src/tradingagents/graph/conditional_logic.py"
+    verification:
+      - "test/offline/test_research_enabled.py"
+      - "test/offline/test_stage3_full_pipeline.py"
+    depends_on: []
+    tradeoff: "Keeping research_enabled=False by default requires opt-in flags for enhanced research runs in exchange for zero regressions on existing callers and tests."
+    notes: "Module ID S2-COMP-1. Legacy max_debate_rounds applies only when research_enabled=False."
+
+  - id: REQ-FR-033
+    title: "Shared research brief and independent single-recorded openings"
+    type: functional
+    statement: "When research_enabled=True, Bull builds research_state (version 1) and shared_brief keyed by SHA-256 snapshot_id, Bear reuses the validated snapshot without rebuilding, render_quality_summary(state) is injected once per enhanced prompt, and each researcher records its opening independently exactly once."
+    fit_criterion: "Metric duplicate_openings_or_cross_opening_leakage_cases. Threshold 0 across Bull/Bear turns. Verification through test/offline/test_research_state.py and test/offline/test_research_quality_integration.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-X1-08, S2-B-1, S2-O-1 and src/tradingagents/agents/research_support/research_state.py"
+    verification:
+      - "test/offline/test_research_state.py"
+      - "test/offline/test_research_quality_integration.py"
+    depends_on:
+      - REQ-FR-007
+      - REQ-INV-027
+      - REQ-INV-028
+      - REQ-INV-029
+    tradeoff: "Independent openings hide Bull's initial thesis from Bear's opening turn, doubling initial thesis diversity at the cost of deferring direct rebuttal to cross rounds."
+    notes: "Module IDs S2-X1-08, S2-B-1, S2-O-1. Both openings still enter audit history after completion."
+
+  - id: REQ-FR-034
+    title: "Single-call structured claim extraction and deterministic fact check"
+    type: functional
+    statement: "Each researcher turn shall invoke the model once, reject malformed structured/JSON outputs into claim_records without re-asking, validate cited evidence_ids, and apply deterministic fact checking across prices, RSI, units, dates, negation, and residual assertions."
+    fit_criterion: "Metric llm_calls_per_researcher_turn_exceeding_1_or_unverified_numeric_claim_accepted. Threshold 0. Verification through test/offline/test_research_claims.py and test/offline/test_research_fact_check.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirement S2-C-1 and src/tradingagents/agents/research_support/{claims,fact_check}.py"
+    verification:
+      - "test/offline/test_research_claims.py"
+      - "test/offline/test_research_fact_check.py"
+    depends_on:
+      - REQ-FR-033
+    tradeoff: "Deterministic verification covers numeric, unit, date, negation, and residual patterns without general NLI semantic checking (DEBT-013) to avoid extra LLM calls."
+    notes: "Module ID S2-C-1. Ambiguous dual-date attribution returns unverifiable rather than consistent."
+
+  - id: REQ-FR-035
+    title: "Per-turn claim budgets, conservative deduplication, and citation counts"
+    type: functional
+    statement: "Stage 2 shall enforce per-turn budgets (default 3 new claims, 600 chars max), deduplicate by stance + evidence_ids + conservative normalized text preserving operators/signs/units/permille without letting duplicates or rejected items consume budget or become targets, and record unique_evidence_ids separately from total_citations."
+    fit_criterion: "Metric budget_exceeded_or_duplicate_leaked_into_accepted_debate. Threshold 0. Verification through test/offline/test_research_claims_limits.py, test_research_claims_duplicates.py, and test_research_claims_counts.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-L-1, S2-D-1 and src/tradingagents/agents/research_support/claims.py"
+    verification:
+      - "test/offline/test_research_claims_limits.py"
+      - "test/offline/test_research_claims_duplicates.py"
+      - "test/offline/test_research_claims_counts.py"
+    depends_on:
+      - REQ-FR-034
+    tradeoff: "Single-turn/cumulative conservative deduplication avoids cross-run embedding/LLM semantic deduplication (DEBT-012) to keep turn processing deterministic."
+    notes: "Module IDs S2-L-1, S2-D-1. Duplicate-check runs before budget consumption; only accepted unique claims register as duplicate targets."
+
+  - id: REQ-FR-036
+    title: "Bounded cross rounds, frozen assignments, and minimal deterministic prompts"
+    type: functional
+    statement: "After both openings, Stage 2 executes 1..research_max_cross_rounds (default 2) complete Bull+Bear cross rounds ordered by expected_actor, freezes up to 3 opposing claims per round (high->medium->low, discovery order), records agree/oppose/unresolved responses, updates pending_claims, and builds deterministic cross prompts containing only accepted summaries, assignments, linked excerpts, and quality limits."
+    fit_criterion: "Metric raw_history_or_unlinked_brief_leaked_or_cross_cap_exceeded. Threshold 0. Verification through test/offline/test_research_cross_rounds.py, test_research_assignment*.py, and test_research_cross_prompt*.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-T-1, S2-H-1, S2-P-1 and src/tradingagents/agents/research_support/research_state.py"
+    verification:
+      - "test/offline/test_research_cross_rounds.py"
+      - "test/offline/test_research_assignment.py"
+      - "test/offline/test_research_assignment_structured.py"
+      - "test/offline/test_research_cross_prompt.py"
+      - "test/offline/test_research_cross_prompt_regressions.py"
+    depends_on:
+      - REQ-FR-033
+      - REQ-FR-035
+    tradeoff: "Fixed bounded cross-round cap avoids adaptive LLM convergence loops (DEBT-012) in exchange for predictable latency and deterministic prompt size."
+    notes: "Module IDs S2-T-1, S2-H-1, S2-P-1. Unknown evidence IDs never fabricate excerpt text."
+
+  - id: REQ-FR-037
+    title: "Manager evidence handoff, high-priority dispositions, and direction consistency"
+    type: functional
+    statement: "Research Manager shall consume accepted claims, valid responses, all high-priority accepted/unresolved disposition targets (including answered unresolved items), valid evidence IDs, and quality limits; validate evidence_references, mandatory non-blank dispositions, non-supporting directional source backing, and 5-tier recommendation to action_direction mapping."
+    fit_criterion: "Metric invalid_reference_missing_disposition_or_direction_mismatch_accepted. Threshold 0. Verification through test/offline/test_research_manager_evidence.py, test_research_manager_disposition.py, and test_research_manager_direction.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-M-1, S2-M-2, S2-M-3 and src/tradingagents/agents/research_support/{manager_plan,manager_validation}.py"
+    verification:
+      - "test/offline/test_research_manager_evidence.py"
+      - "test/offline/test_research_manager_disposition.py"
+      - "test/offline/test_research_manager_direction.py"
+    depends_on:
+      - REQ-FR-036
+    tradeoff: "Requiring explicit disposition for every high-priority claim increases structured output constraint strictness in exchange for verifiable Manager adjudication."
+    notes: "Module IDs S2-M-1, S2-M-2, S2-M-3. Rating-to-direction mapping uses Buy/Overweight->increase, Hold->maintain, Underweight->reduce, Sell->exit_or_avoid."
+
+  - id: REQ-INV-030
+    title: "Manager enforces 2-call budget, strict 3-section handoff, and programmatic Hold"
+    type: invariant
+    statement: "Research Manager shall run at most 1 content repair (total LLM calls <=2), reject duplicate headings including after standalone CR normalization, emit programmatic Hold on a second content failure without logging technical fallback, convert EnhancedResearchPlan to public ResearchPlan, and pass exact three-section investment_plan to Stage 3."
+    fit_criterion: "Metric manager_calls_over_2_or_invalid_stage3_investment_plan_or_leaked_internal_fields. Threshold 0. Verification through test/offline/test_stage2_manager_acceptance.py and test/offline/test_research_manager_disposition.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-M-4, S2-X3-01..05 and src/tradingagents/agents/managers/research_manager.py"
+    verification:
+      - "test/offline/test_stage2_manager_acceptance.py"
+      - "test/offline/test_research_manager_disposition.py"
+    depends_on:
+      - REQ-FR-037
+    tradeoff: "Programmatic Hold guarantees Stage 3 always receives a well-formed non-empty plan after 2 content failures rather than crashing the business pipeline on model formatting errors."
+    notes: "Module IDs S2-M-4, S2-X3-01..05. Verified against real Stage3Guard and Trader entrypoints."
+
+  - id: REQ-INV-031
+    title: "Stage 2 propagates provider runtime errors fail-closed and separates technical fallback"
+    type: invariant
+    statement: "Provider runtime exceptions (timeout, auth, network, rate limit, provider 5xx, unknown) shall propagate unchanged from Bull/Bear/Manager without content repair, free-text fallback, or programmatic Hold; Stage 5 record_fallback shall record only eligible structured-unsupported or schema-parse switches."
+    fit_criterion: "Metric runtime_exceptions_swallowed_or_ineligible_fallback_recorded. Threshold 0 across real SDK exception tests. Verification through test/offline/test_stage2_manager_acceptance.py and test/offline/test_research_claims.py."
+    priority: must
+    status: implemented
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirements S2-X5-01..06, S2-F-1 and src/tradingagents/agents/{managers/research_manager,research_support/claims}.py"
+    verification:
+      - "test/offline/test_stage2_manager_acceptance.py"
+      - "test/offline/test_research_claims.py"
+    depends_on:
+      - REQ-INV-030
+      - REQ-INV-022
+      - REQ-INV-026
+    tradeoff: "Runtime errors terminate the run cleanly as Stage 5 failed audits instead of silently degrading into an unvalidated Hold plan."
+    notes: "Module IDs S2-X5-01..06, S2-F-1. Covers real provider SDK APIConnectionError and InternalServerError with free-text calls == 0."
+
+  - id: REQ-COST-004
+    title: "Stage 2 token, latency, and cost benchmark against baseline"
+    type: cost
+    statement: "Stage 2 enhanced execution (research_enabled=True) shall be benchmarked for total tokens, LLM calls, latency p50, and cost against research_enabled=False on the frozen Stage 5 baseline manifest."
+    fit_criterion: "Metric paired_baseline_vs_stage2_cost_cases_recorded. Threshold 100% of frozen manifest cases paired via baseline compare command. Verification via Stage 5 baseline aggregator (deferred)."
+    priority: should
+    status: deferred
+    owner: "Stage 2 (dengrui)"
+    source: "Stage 2 requirement S2-NF-04 and docs/debt-register.md (DEBT-011)"
+    verification:
+      - "docs/debt-register.md (DEBT-011)"
+    depends_on:
+      - REQ-FR-037
+      - REQ-FR-022
+      - REQ-FR-023
+    tradeoff: "Deferred empirical live cost benchmarking until offline Stage 1/2/3/5 integration contracts are frozen and Candidate comparison run budget is authorized."
+    notes: "Module ID S2-NF-04. Tracked as DEBT-011 alongside Bull/Bear order-swap robustness experiment."

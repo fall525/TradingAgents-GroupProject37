@@ -105,3 +105,20 @@ Run IDs distinguish execution. Constrained relative artifact references prevent 
 - Persist only allowed Provider/model identifiers, safe configuration, calls/tokens, redacted failure categories, fallback provenance and safe artifact references. Exclude complete Prompts, Responses, AgentState, API keys, authentication headers, raw exceptions and sensitive tool parameters.
 
 Related: `REQ-FR-022`–`REQ-FR-027`, `REQ-FR-030`, `REQ-INV-023`–`REQ-INV-025`, `ARCH-EA-003`; INV-S5-2/3/4. The published Original experiment uses an explicitly extended normalized Manifest and separate settlement adapter, not a successful native strict-Manifest aggregation.
+
+## Stage 2 — Research State (`state["research_state"]`)
+
+Stage 2 stores bounded debate state inside optional `AgentState["research_state"]` (`RESEARCH_SCHEMA_VERSION = 1`), separate from Stage 1's `analyst_quality`, Stage 4's out-of-graph `RecordStore`, and Stage 5's run-scoped `RecoveryBudget`.
+
+### Contents and schema (`schema_version = 1`)
+
+- **Snapshot identity**: `snapshot_id` (deterministic SHA-256 of `ticker`, `trade_date`, and the four analyst reports — excludes LLM outputs), `phase`, `expected_actor`, `cross_rounds`, `max_cross_rounds` (frozen from `research_max_cross_rounds`, default `2`).
+- **Shared grounded evidence**: `shared_brief` and `evidence_refs` (`report`, half-open `char_span`, literal `excerpt`, `date`, `supporting`).
+- **Auditable debate progression**: `openings` (registered once per Bull/Bear), `assignments` (frozen opposing claim IDs per round, `<=3`), `assignment_responses` (`agree`/`oppose`/`unresolved` + missing/duplicate/invalid/unknown anomalies), `pending_claims`, and `claim_records` (accepted, rejected, duplicates with `duplicate_of`, `original_reply`, `unique_evidence_ids`, `total_citations`).
+
+### Write, retrieval, interruption, and privacy boundaries
+
+- **Write policy**: Bull builds `research_state` deterministically on its opening turn when `research_enabled=True`; Bear validates non-`None` `research_state` via `validate_research_state` (checking schema, ticker, trade_date, `snapshot_id`, top-level and `shared_brief` evidence copies, and current quality eligibility) prior to any LLM invocation (`ValueError` on mismatch).
+- **Retrieval policy**: Cross-round prompts read only accepted summaries, frozen assignments, linked `evidence_ids` excerpts, and Stage 1 quality limits; `investment_debate_state.history`, `original_reply`, rejected claims, and duplicates remain in state for audit only. Research Manager reads the accepted evidence/disposition view and outputs strictly the public three-section `investment_plan` string (`research_state` is not required by Stage 3).
+- **Interruption & retention**: `trading_graph.py` appends `research_schema={RESEARCH_SCHEMA_VERSION}` to the checkpoint signature when `research_enabled=True`, and `conditional_logic.py` derives `expected_actor` from committed counts for legacy enhanced snapshots. True post-crash automatic checkpoint resume, external-call `exactly-once` deduplication, and automatic export of `research_state` into `run_audit.json` / final run JSON are deferred (`DEBT-012`).
+- **Ownership & privacy**: Exclusively owned by Stage 2 (Bull/Bear researchers and `research_support/`). Stage 2 treats Stage 1 `analyst_quality` as read-only and never writes Stage 3 `stage3_control`/`stage3_vote`. Contains only public ticker/date/report excerpts and debate records, zero API keys or credentials.

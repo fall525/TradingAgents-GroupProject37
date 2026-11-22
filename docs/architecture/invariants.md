@@ -134,3 +134,53 @@
 - **Enforcing component**: `record_fallback()`, shared Structured Helpers, Router and the actual PM free-text boundary.
 - **Verification**: `test/offline/test_m1_reliability.py` and `test/offline/test_m2_recovery.py` assert zero without switching and no duplicates. FR-003 tests separately require one complete record for each allowed switch and zero runtime-error fallback.
 - **Response to violation**: Stop using incorrect counters without changing the business return/exception. Remove duplicates or false records at the single switching boundary, then rerun negative Structured/Vendor cases.
+
+## Stage 2 — Bull/Bear Research and Research Manager Invariants
+
+### INV-S2-1 Stage 1 reports and analyst_quality are read-only; error and mismatched envelopes are excluded
+
+- **Statement**: Stage 2 never mutates analyst reports or `state["analyst_quality"]`; any report with a readable `severity=error` finding (regardless of malformed findings in the list) or explicit identity mismatch (`schema_version`, `analyst`, `symbol`, `trade_date`, or `report_md` copy) is classified `excluded`, while missing metadata or unreadable findings are classified `unverified` and `partial` is `supporting` only.
+- **Requirement**: `REQ-INV-027`, `REQ-SEC-002` (S2-X1-01..06)
+- **Enforcing component**: `src/tradingagents/agents/research_support/quality.py` (`evaluate_analyst_report`, `evaluate_analyst_quality`, `_identity_verdict`, `_finding_severities`)
+- **Verification**: `test/offline/test_research_quality.py`, `test/offline/test_research_quality_integration.py`
+- **Fallback on violation**: classify the affected report as `excluded` (or `unverified` when metadata is missing), omit it from directional evidence, keep original state fields untouched, and surface limitations in `render_quality_summary(state)`
+
+### INV-S2-2 Future-dated passages never enter shared_brief or researcher prompts
+
+- **Statement**: Report spans carrying future dates relative to `trade_date` (including leading/trailing future sentences and secondary future markers within a sentence) are masked in original report coordinates before excerpt selection and never leak into `shared_brief` or Bull/Bear prompts.
+- **Requirement**: `REQ-INV-028` (S2-B-1)
+- **Enforcing component**: `src/tradingagents/agents/research_support/research_state.py` (`_passage_spans`, `_future_spans`, `filter_future_passages`, `_select_excerpt`)
+- **Verification**: `test/offline/test_research_state.py`, `test/offline/test_research_fact_check.py`
+- **Fallback on violation**: mask the future span in original report coordinates prior to non-empty run selection; omit the passage if no valid historical span remains
+
+### INV-S2-3 Reused research_state is validated before any LLM call
+
+- **Statement**: Receiving a non-`None` `research_state` in Bull or Bear triggers `validate_research_state` (verifying schema version, ticker, trade date, `snapshot_id`, top-level and `shared_brief` evidence copies, and current quality eligibility) before any LLM invocation, raising `ValueError` on mismatch.
+- **Requirement**: `REQ-INV-029` (S2-R-1)
+- **Enforcing component**: `src/tradingagents/agents/researchers/bull_researcher.py`, `src/tradingagents/agents/researchers/bear_researcher.py`, `src/tradingagents/agents/research_support/research_state.py` (`validate_research_state`)
+- **Verification**: `test/offline/test_research_brief_reuse_validation.py`
+- **Fallback on violation**: abort node execution immediately by raising `ValueError` prior to model invocation (`llm_calls == 0`), refusing stale or mismatched snapshot reuse
+
+### INV-S2-4 Manager enforces <=2 LLM calls, strict 3-section output, and schema isolation
+
+- **Statement**: Research Manager executes at most 2 LLM calls (initial + 1 content repair), normalizes CRLF/CR before checking for missing or duplicate headings, emits programmatic Hold after a second content failure without logging technical fallback, keeps `EnhancedResearchPlan`/`ManagerDisposition` private in `research_support/manager_plan.py`, and hands off strictly `Recommendation / Rationale / Strategic Actions` to Stage 3.
+- **Requirement**: `REQ-INV-030`, `ARCH-EA-004` (S2-M-4, S2-X3-01..05)
+- **Enforcing component**: `src/tradingagents/agents/managers/research_manager.py` (`_produce_plan`, `_validate_core`, `_validate_enhanced`, `_programmatic_hold`), `src/tradingagents/agents/research_support/{manager_plan,manager_validation}.py`
+- **Verification**: `test/offline/test_stage2_manager_acceptance.py`, `test/offline/test_research_manager_disposition.py`, `test/offline/test_research_manager_direction.py`
+- **Fallback on violation**: after the 2nd content validation failure, return deterministic programmatic Hold (`could not be validated`) with 0 additional LLM calls and 0 technical fallback records
+
+### INV-S2-5 Provider runtime errors fail closed and technical fallback stays bounded
+
+- **Statement**: Provider runtime exceptions (timeout, authentication, network, rate limit, provider 5xx, unknown) propagate unchanged from Bull, Bear, and Research Manager without repair prompts, free-text downgrade, or programmatic Hold; Stage 5 `record_fallback` is called only for eligible `STRUCTURED_UNSUPPORTED` or `SCHEMA_PARSE` switches.
+- **Requirement**: `REQ-INV-031` (S2-X5-01..06, S2-F-1)
+- **Enforcing component**: `src/tradingagents/agents/managers/research_manager.py`, `src/tradingagents/agents/research_support/claims.py` (`extract_opening_claims`)
+- **Verification**: `test/offline/test_stage2_manager_acceptance.py` (including real provider SDK `APIConnectionError` / `InternalServerError`), `test/offline/test_research_claims.py`
+- **Fallback on violation**: propagate the original exception instance unchanged out of Stage 2 so the Stage 5 CLI failure exit closes `run_audit.json` as `failed`
+
+### INV-S2-6 Disabled mode (research_enabled=False) preserves baseline compatibility
+
+- **Statement**: When `research_enabled=False` (default), Stage 2 nodes, return dictionaries, routing via legacy `max_debate_rounds`, and public outputs retain baseline behaviour without injecting Stage 1 quality blocks or enforcing enhanced `research_state` contracts.
+- **Requirement**: `REQ-INV-032` (S2-COMP-1)
+- **Enforcing component**: `src/tradingagents/graph/conditional_logic.py`, `src/tradingagents/agents/researchers/*.py`, `src/tradingagents/agents/managers/research_manager.py`
+- **Verification**: `test/offline/test_research_enabled.py`, `test/offline/test_stage3_full_pipeline.py`
+- **Fallback on violation**: keep `research_enabled=False` in configuration to bypass enhanced research routing and restore baseline execution

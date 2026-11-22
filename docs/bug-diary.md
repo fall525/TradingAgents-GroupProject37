@@ -94,3 +94,75 @@ Translated from the supplied D4 handoff. Reported dates, historical test counts 
 - **Historical verification reported**: The regression fails when the `.rstrip("\n")` is removed from `decision_body` and passes after restoring it; focused Baseline and CLI Memory Log suites 70 passed; full offline suite 2990 passed, 4 skipped, 108 subtests passed. Commit `6b45fa3`.
 - **Invariant gap**: REQ-FR-024 (Mean Alpha denominator must not lose a verified settlement).
 - **Status**: Repaired and offline-verified on `dev/guoleilei`; local commit not pushed at the time of this record. The digest recipe `sha256-utf8-v1`, the log format and the escaping behaviour are unchanged.
+
+### BUG-2026-11-09-S2-01 — Malformed Stage 1 finding masked readable error finding (`dc45458`)
+
+- **Symptom**: A Stage 1 quality envelope containing a readable `severity=error` finding was classified as `unverified` instead of `excluded` when preceded by a malformed finding entry, and report labels were duplicated by both helper and template.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_research_quality.py` with `findings=[<malformed>, {"id": "D-2", "severity": "error"}]`.
+- **Classification**: Code Defect (order-dependent precedence bug)
+- **Root cause**: `_finding_severities` / evaluator short-circuited on the first malformed finding instead of scanning all findings for readable errors, while helper and template both emitted report headers.
+- **Fix**: Scan all findings with deterministic order-independent error precedence and emit labels strictly in the template (`dc45458`).
+- **Invariant gap exposed**: `INV-S2-1` (`REQ-INV-027`) lacked mixed malformed + readable-error list ordering negative tests.
+
+### BUG-2026-11-09-S2-02 — Embedded headings & standalone CR bypassed Manager validation (`f50eae1`, `d51690e`)
+
+- **Symptom**: Research Manager output could embed extra `Recommendation:` / `Rationale:` / `Strategic Actions:` headings inside section bodies, and standalone carriage returns (`\r`) bypassed `re.MULTILINE` duplicate-heading detection.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_stage2_manager_acceptance.py` with `Rationale: ok\rRecommendation: Sell\nStrategic Actions: x`.
+- **Classification**: Code Defect / Input Normalization Edge Case
+- **Root cause**: Section validation did not reject extra embedded headings via the section matcher and did not normalize CRLF / standalone CR to LF before regex matching.
+- **Fix**: Reuse the section matcher to treat embedded duplicate headings as content failure (`f50eae1`) and normalize `\r\n` / `\r` to `\n` before matching (`d51690e`).
+- **Invariant gap exposed**: `INV-S2-4` (`REQ-INV-030`) lacked embedded-heading and control-character (`\r`) adversarial tests.
+
+### BUG-2026-11-17-S2-03 — Future-date passage filter leaks & duplicate openings (`be59d34`, `4d90e76`)
+
+- **Symptom**: Future-dated passages following past passages leaked into excerpts; leading future sentences caused valid subsequent past passages to be discarded; second date markers inside a sentence were overridden by the first date; and multi-round turns re-registered `openings`.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_research_state.py` on mixed past/future passages and multi-turn runs.
+- **Classification**: Code Defect (coordinate & idempotency logic)
+- **Root cause**: Passage slicing occurred after truncation rather than masking future spans in original report coordinates, and `openings` lacked per-analyst once-only guards.
+- **Fix**: Slice passages and mask future spans in original report coordinates before selecting the first non-empty valid run (`be59d34`), and enforce once-per-analyst opening registration (`4d90e76`).
+- **Invariant gap exposed**: `INV-S2-2` (`REQ-INV-028`) lacked dual-date sentence and mixed-order passage regression cases.
+
+### BUG-2026-11-17-S2-04 — Fact-check false consistency on dates, units, negations & mixed claims (`09d27ba`, `cf26688`)
+
+- **Symptom**: Historical `100` and future `999` in one span shared wrong date attribution; source `RSI 58%` matched unitless `RSI 58`; `RSI was not 58` passed as supporting `RSI 58`; mixed claims passed after verifying only one sub-clause; and dual-date claims were judged consistent.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_research_fact_check.py`.
+- **Classification**: Code Defect (verifier precision gap)
+- **Root cause**: Missing per-observation date attribution, strict unit matching, negation detection, residual fact-assertion scanning, and ambiguous dual-date rejection.
+- **Fix**: Bind dates per observation, enforce unit/negation/residual checks (`09d27ba`), and classify ambiguous dual-date claims as `unverifiable` (`cf26688`).
+- **Invariant gap exposed**: `REQ-FR-034` needed adversarial unit, negation, compound-claim, and dual-date negative tests.
+
+### BUG-2026-11-18-S2-05 — Deduplication budget, target poisoning & normalization loss (`6d41418`, `96519db`, `987df65`)
+
+- **Symptom**: Duplicate claims consumed new-claim budget; over-budget rejected claims became duplicate targets; duplicates remained in accepted debate arguments; normalization stripped `<`/`>`/`+/-`/units/`‰`; and parser citation counts failed to persist into `research_state`.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_research_claims_duplicates.py test/offline/test_research_claims_counts.py`.
+- **Classification**: Code Defect (ordering & normalization)
+- **Root cause**: Deduplication checked budget first, registered rejected entries in the duplicate index, and stripped quantitative operators/units during normalization.
+- **Fix**: Check existing duplicates before budget consumption, register only accepted unique claims as duplicate targets (`6d41418`), exclude duplicates from debate (`96519db`), preserve comparison operators/units/permille, and wire citation counts through `extract_opening_claims` and `research_state` (`987df65`).
+- **Invariant gap exposed**: `REQ-FR-035` lacked ordering tests across over-budget + duplicate sequences and directional operator preservation tests.
+
+### BUG-2026-11-19-S2-06 — Reuse identity gap & legacy snapshot skipping cross rounds (`7c28f51`, `5dba5d2`)
+
+- **Symptom**: Reused `research_state` skipped live symbol/date/evidence/quality checks on some paths, and legacy enhanced snapshots lacking `expected_actor` with legacy `max_debate_rounds=1` routed directly to Manager after openings without running any cross round.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_research_brief_reuse_validation.py test/offline/test_research_cross_rounds.py`.
+- **Classification**: Code Defect (boundary & state migration)
+- **Root cause**: Incomplete validation on Bull/Bear snapshot reuse and legacy `max_debate_rounds` interfering with enhanced routing.
+- **Fix**: Enforce full `validate_research_state` checks before LLM invocation (`7c28f51`), derive `expected_actor` from committed turn counts below the cross cap, and restrict `max_debate_rounds` to `research_enabled=False` (`5dba5d2`).
+- **Invariant gap exposed**: `INV-S2-3` (`REQ-INV-029`) and `REQ-FR-036` required legacy-snapshot migration tests under `research_enabled=True`.
+
+### BUG-2026-11-19-S2-07 — Split cross-round schema broke 8 Stage 3 tests & prompt leakage (`625512a`, `ca46831`)
+
+- **Symptom**: Full offline regression failed on 8 `test_stage3_full_pipeline.py` cases after introducing a separate cross-round Pydantic schema; initial cross prompts also dumped the entire `shared_brief`, marked unresolved items as accepted, and altered opening/disabled prompt ordering.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_stage3_full_pipeline.py test/offline/test_research_cross_prompt_regressions.py`.
+- **Classification**: Hidden Dependency / Cross-Stage Regression
+- **Root cause**: Stage 3 replay test doubles counted researcher structured calls by schema identity; cross prompt builder injected unlinked brief text and reordered disabled/opening prompts.
+- **Fix**: Keep a single `_ClaimsEnvelope` with optional `responses` (`625512a`); inject only excerpts linked to displayed claims, separate accepted vs unresolved items, and restore opening/disabled prompt ordering (`ca46831`).
+- **Invariant gap exposed**: Cross-stage schema identity preservation (`ARCH-EA-004`) was missing from `structural-constraints.md`.
+
+### BUG-2026-11-20-S2-08 — Shared schemas.py pollution, hidden Manager targets & false-negative test (`5092355`, `9742d3f`, `f44ffe3`)
+
+- **Symptom**: `EnhancedResearchPlan` / `ManagerDisposition` temporarily entered shared `agents/schemas.py`; Manager prompt omitted already-answered high-priority `unresolved` claims needed for mandatory dispositions; acceptance test passed a `list` instead of `records.append` to fallback recorder; and provider network/5xx coverage lacked real SDK error objects.
+- **Reproduction**: `GUARDRAILS_PERSIST=false python -B -m pytest -q test/offline/test_research_manager_evidence.py test/offline/test_stage2_manager_acceptance.py`.
+- **Classification**: Architecture Boundary Violation & Test Defect
+- **Root cause**: Agent placed internal Stage 2 Manager models in shared `schemas.py`, filtered prompt disposition targets only by `pending` status, and mis-wired a test callback.
+- **Fix**: Relocate `EnhancedResearchPlan` / `ManagerDisposition` into `research_support/manager_plan.py` and unify structured/text validation (`5092355`), render a dedicated `Required dispositions` block matching `manager_requirements.disposition_claim_ids` (`9742d3f`), fix the acceptance recorder callback, and add real provider SDK `APIConnectionError` & `InternalServerError` 500 runtime tests (`f44ffe3`).
+- **Invariant gap exposed**: `ARCH-EA-004`, `INV-S2-4`, and `INV-S2-5` required cross-stage schema isolation and real SDK error verification.

@@ -137,3 +137,37 @@ python -m pytest -q test/offline/test_m1_reliability.py test/offline/test_m2_rec
 ```
 
 These statuses retain the supplied implementation/verification classification. The documentation-alignment run has separate dated validation results; historical test counts are not current-suite totals. The extended published Original Manifest is not accepted by the native strict reader; Candidate comparison has not been executed.
+
+## Stage 2 — Bull/Bear Research and Research Manager Traceability
+
+| Requirement | Module requirement | Enforcing component | Offline evidence | Runtime monitor |
+| --- | --- | --- | --- | --- |
+| REQ-INV-027 | S2-X1-01..04, S2-X1-06 | `src/tradingagents/agents/research_support/quality.py` | `test/offline/test_research_quality.py`, `test/offline/test_research_quality_integration.py` | Quality verdict (`excluded`/`unverified`/`supporting`/`evidence`) & report byte equality |
+| REQ-SEC-002 | S2-X1-05 | `src/tradingagents/agents/research_support/quality.py` (`_identity_verdict`) | `test/offline/test_research_quality.py`, `test/offline/test_research_brief_reuse_validation.py` | Envelope schema/analyst/symbol/date/report_md mismatch count |
+| REQ-INV-028 | S2-B-1 (date filter) | `src/tradingagents/agents/research_support/research_state.py` (`filter_future_passages`) | `test/offline/test_research_state.py`, `test/offline/test_research_fact_check.py` | Masked future span check in original coordinates |
+| REQ-INV-029 | S2-R-1 | `src/tradingagents/agents/researchers/{bull,bear}_researcher.py`, `research_support/research_state.py` (`validate_research_state`) | `test/offline/test_research_brief_reuse_validation.py` | Pre-LLM `snapshot_id`, evidence copy & quality eligibility assertions |
+| ARCH-EA-004 | S2-NF-10, S2-X1-07, S2-X3-06 | `agents/research_support/manager_plan.py`, `agents/state.py`, `graph/{conditional_logic,trading_graph}.py` | `test/offline/test_research_enabled.py`, `test/offline/test_stage2_manager_acceptance.py` | Isolated internal schemas & `RESEARCH_SCHEMA_VERSION` checkpoint signature |
+| REQ-INV-032 | S2-COMP-1 | `graph/conditional_logic.py`, `agents/researchers/*.py`, `agents/managers/research_manager.py` | `test/offline/test_research_enabled.py`, `test/offline/test_stage3_full_pipeline.py` | `research_enabled` flag & baseline signature preservation |
+| REQ-FR-033 | S2-X1-08, S2-B-1, S2-O-1 | `agents/research_support/research_state.py`, `agents/researchers/{bull,bear}_researcher.py` | `test/offline/test_research_state.py`, `test/offline/test_research_quality_integration.py` | `snapshot_id`, single `openings` registration & quality summary injection |
+| REQ-FR-034 | S2-C-1 | `agents/research_support/claims.py`, `agents/research_support/fact_check.py` | `test/offline/test_research_claims.py`, `test/offline/test_research_fact_check.py` | `claim_records.rejected` & per-turn single-call guard |
+| REQ-FR-035 | S2-L-1, S2-D-1 | `agents/research_support/claims.py` (`validate_claim_limits`, `normalize_claim_text`) | `test/offline/test_research_claims_limits.py`, `test/offline/test_research_claims_duplicates.py`, `test/offline/test_research_claims_counts.py` | `unique_evidence_ids`, `total_citations`, `duplicates` audit records |
+| REQ-FR-036 | S2-T-1, S2-H-1, S2-P-1 | `agents/research_support/research_state.py`, `graph/conditional_logic.py` | `test/offline/test_research_cross_rounds.py`, `test/offline/test_research_assignment.py`, `test/offline/test_research_assignment_structured.py`, `test/offline/test_research_cross_prompt.py`, `test/offline/test_research_cross_prompt_regressions.py` | `expected_actor`, `cross_rounds`, `assignments`, `assignment_responses`, `pending_claims` |
+| REQ-FR-037 | S2-M-1, S2-M-2, S2-M-3 | `agents/research_support/{manager_plan,manager_validation}.py` | `test/offline/test_research_manager_evidence.py`, `test/offline/test_research_manager_disposition.py`, `test/offline/test_research_manager_direction.py` | `manager_requirements.disposition_claim_ids` & rating↔action check |
+| REQ-INV-030 | S2-M-4, S2-X3-01..05 | `agents/managers/research_manager.py`, `agents/research_support/manager_plan.py` | `test/offline/test_stage2_manager_acceptance.py`, `test/offline/test_research_manager_disposition.py` | <=2 Manager call budget, CR-normalized 3-section validator & programmatic Hold |
+| REQ-INV-031 | S2-X5-01..06, S2-F-1 | `agents/managers/research_manager.py`, `agents/research_support/claims.py` | `test/offline/test_stage2_manager_acceptance.py`, `test/offline/test_research_claims.py` | Stage 5 `record_fallback` (technical only) vs unchanged exception propagation |
+| REQ-COST-004 | S2-NF-04 | Deferred — Stage 5 baseline aggregator compare run | `docs/debt-register.md` (`DEBT-011`) | `StatsSnapshot.tokens_in` / `tokens_out` / elapsed p50 |
+
+### Stage 2 invariant-to-test and regression mapping
+
+| Invariant / Requirement | Test file | Observed behavior under test |
+|---|---|---|
+| INV-S2-1 (`REQ-INV-027`, `REQ-SEC-002`) | `test/offline/test_research_quality.py`, `test/offline/test_research_quality_integration.py` | Readable `severity=error` finding excludes the report regardless of malformed siblings; identity mismatch excludes envelope; Stage 1 reports and `analyst_quality` remain byte-unmodified. |
+| INV-S2-2 / `REQ-FR-034..035` | `test/offline/test_research_fact_check.py`, `test/offline/test_research_claims_{limits,duplicates,counts}.py` | Coordinate-level future-passage masking; per-observation date binding, unit/negation/residual checks; duplicates/over-budget isolation and separate unique vs total citation counts. |
+| INV-S2-3 / `REQ-FR-036` | `test/offline/test_research_brief_reuse_validation.py`, `test/offline/test_research_cross_rounds.py`, `test/offline/test_research_cross_prompt*.py` | Pre-LLM `validate_research_state` rejection (`0` calls on drift); linked-excerpt cross prompts; `<=2` full cross rounds; single `_ClaimsEnvelope` Stage 3 replay compatibility. |
+| INV-S2-4 / INV-S2-5 / INV-S2-6 | `test/offline/test_stage2_manager_acceptance.py`, `test/offline/test_research_enabled.py` | Normal and programmatic Hold handoffs into real `Stage3Guard` + Trader; standalone CR duplicate heading rejection; `<=2` Manager calls; real SDK `APIConnectionError`/`InternalServerError` propagation (`free_text_calls == 0`); inert disabled mode. |
+
+```bash
+ruff check --no-cache .
+GUARDRAILS_PERSIST=false python -B -m pytest -q -p no:cacheprovider test/offline/test_research_*.py test/offline/test_stage2_*.py
+GUARDRAILS_PERSIST=false python -B -m pytest -q -p no:cacheprovider test/offline
+```

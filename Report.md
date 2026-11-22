@@ -38,7 +38,7 @@ assessment.
 | Member | Student ID | Main responsibilities | Relative contribution |
 |---|---|---|---|
 | Pending team confirmation | Pending team confirmation | Stage 1 analyst guardrails: requirements, ADR, implementation, tests, CI | Not recorded |
-| Pending team confirmation | Pending team confirmation | Stage 2 researchers / Research Manager | Not recorded |
+| dengrui | 60189508 | Stage 2 Bull/Bear research & Research Manager: requirements, ADR-004, implementation, offline tests, AI-use log | Not recorded |
 | CUN Zhuohong | 60580313 | Stage 3 trader / risk debate | Not recorded |
 | shizhongqi | 60414267 | Stage 4 portfolio manager / memory | Not recorded |
 | Pending team confirmation | Pending team confirmation | Stage 5 audit / baseline / reporting | Not recorded |
@@ -237,6 +237,114 @@ external account adapters,
 authenticated reviewer identity and benchmark-relative alpha remain application
 boundaries.
 
+### 3.7 Stage 2 — Bull/Bear Research and Research Manager (Team Outline §3.2)
+
+In the baseline TradingAgents workflow, Bull and Bear researchers debate over
+raw conversational history without inspecting Stage 1 `analyst_quality`,
+filtering future-dated passages, checking quantitative claims, or validating
+Research Manager output before handing `investment_plan` to Stage 3. These
+weaknesses exposed downstream trading decisions to three concrete failure modes:
+corrupted or lookahead-leaked analyst text could serve as directional evidence,
+debates expanded prompts unchecked without structured accountability, and
+malformed Manager prose or provider runtime errors could silently bypass
+format contracts or fabricate a Hold decision. Stage 2 addresses these gaps
+through fourteen requirements (`REQ-INV-027`–`032`, `REQ-FR-033`–`037`,
+`ARCH-EA-004`, `REQ-SEC-002`, and `REQ-COST-004`) governed by four overriding
+architectural drivers: evidence integrity across Stage 1 handoffs, bounded
+context and model-call budgets, strict schema compatibility with Stage 3, and
+fail-closed separation between business content repairs and Stage 5 runtime
+exceptions, while keeping baseline behavior unchanged when `research_enabled`
+remains `False` (`REQ-INV-032`).
+
+Following Attribute-Driven Design (`ADR-004`), three candidate architectures were
+evaluated: prompt-only free-text debate (Option A), bounded deterministic
+structured cross-rounds with an isolated Manager validator (Option B, chosen),
+and adaptive LLM-driven convergence with crash-resumable execution (Option C).
+Option B best balanced deterministic invariant enforcement against sprint
+complexity, isolating three consequential design decisions. First, rather than
+replaying raw debate history or even a compressed prior-turn prose recap, Bull
+deterministically builds a versioned `research_state` snapshot (`snapshot_id`
+via SHA-256) and `shared_brief` after masking future-dated passages in original
+report coordinates (`REQ-INV-028`), Bear validates and reuses that exact
+snapshot in the researcher reuse path prior to any LLM call rather than inside
+`build_research_state` (`REQ-INV-029`), and cross-round prompts inject only
+compact accepted summaries, frozen opposing assignments, Stage 1 quality limits,
+and literal brief excerpts resolved strictly by each claim's `evidence_ids`
+without synthesizing text for unknown IDs (`REQ-FR-033`, `REQ-FR-036`). Second,
+explicit Stage 1 envelope identity conflicts (`schema_version`, `analyst`,
+`symbol`, `trade_date`, or byte-exact `report_md`) classify as `excluded` while
+missing metadata classifies as `unverified` and readable `severity=error`
+findings override malformed sibling findings regardless of list order
+(`REQ-INV-027`, `REQ-SEC-002`). Third, to protect cross-stage ownership
+(`ARCH-EA-004`), internal Manager models (`EnhancedResearchPlan`,
+`ManagerDisposition`) live privately inside `research_support/manager_plan.py`
+instead of shared `agents/schemas.py`, and researcher structured output retains
+a single `_ClaimsEnvelope` with optional `responses` so Stage 3 replay test
+doubles remain compatible.
+
+Stage 2 instantiates these decisions cleanly across dedicated modules and
+minimal additive graph hooks. `src/tradingagents/agents/research_support/quality.py`
+reads `state["analyst_quality"]` read-only and never mutates Stage 1 reports
+or Stage 1's reducer. `research_support/research_state.py` builds the shared
+brief, registers independent openings exactly once per researcher, freezes up to
+three opposing claims per round ordered by `high` to `low` priority and
+discovery order across at most two complete cross rounds, tracks `agree`,
+`oppose`, and `unresolved` assignment responses (logging `missing`, `duplicate`,
+`invalid`, and `unknown` anomalies rather than dropping them), updates
+`pending_claims`, and assembles deterministic cross prompts while leaving
+`investment_debate_state.history`, raw `original_reply`, rejected claims, and
+duplicates in state solely for audit. `research_support/claims.py` and
+`fact_check.py` enforce single-call structured extraction, per-turn caps (three
+new claims, 600 characters each), conservative deduplication preserving
+comparison operators, units, and permille signs without letting duplicates or
+rejected items poison budgets or targets, separate unique versus total citation
+counts, and deterministic checks over prices, RSI, units, dates, negations, and
+residual assertions (`REQ-FR-034`, `REQ-FR-035`). `research_manager.py` and
+`manager_validation.py` enforce evidence-reference validity, mandatory non-blank
+dispositions for every high-priority accepted or unresolved claim (including
+already-answered high unresolved claims exposed via `Required dispositions`),
+non-supporting directional backing, and five-tier recommendation-to-action
+consistency (`REQ-FR-037`). Content failures allow one same-path repair before
+emitting a programmatic three-section Hold (`<=2` LLM calls, zero technical
+fallback logs), whereas provider runtime exceptions propagate unchanged to
+Stage 5 and `record_fallback` captures eligible technical switches only
+(`REQ-INV-030`, `REQ-INV-031`). Only three shared files carry additive Stage 2
+wiring (`state.py`, `conditional_logic.py` decoupling `research_max_cross_rounds`
+from legacy `max_debate_rounds`, and `trading_graph.py` folding
+`RESEARCH_SCHEMA_VERSION` into checkpoint signatures).
+
+Implementation proceeded using `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`)
+across nine incremental PR batches (`pr1`–`pr9`, `AIU-2026-11-09-S2-001` through
+`AIU-2026-11-20-S2-016`), merged through PR #31 (`f6feb90`) on baseline
+`b6d1c6b`. Human supervision enforced explicit architectural option selection,
+test-first gating, and boundary inspection. Review and negative tests uncovered
+and fixed 21 real defects in dedicated `fix:` commits without rewriting history:
+malformed findings masking readable errors (`dc45458`), standalone `\r`
+bypassing duplicate-heading checks (`d51690e`), coordinate lookahead leaks
+(`be59d34`), date/unit/negation fact-check gaps (`09d27ba`, `cf26688`),
+duplicates poisoning budgets or dropping comparison operators (`6d41418`,
+`96519db`, `987df65`), legacy snapshots skipping cross rounds (`5dba5d2`), a
+split cross-round schema breaking eight Stage 3 replay tests (`625512a`),
+internal Manager schemas polluting shared `schemas.py` (`5092355`), hidden
+answered disposition targets (`9742d3f`), and an acceptance test passing a
+`list` instead of `records.append` to the fallback recorder.
+
+Local offline verification on `dev/dengrui` @ `b6d1c6b` (prior to PR #32–#35)
+passed Ruff (`--no-cache`), all **392 focused Stage 2 tests** across 19
+deterministic modules (`test/offline/test_research_*.py` and
+`test/offline/test_stage2_manager_acceptance.py`), and **2,951 full offline
+tests** (`108` subtests), including real Stage 1 `guard_analyst`, real Stage 3
+`Stage3Guard`/Trader handoffs, and real provider SDK `APIConnectionError` /
+`InternalServerError` failure paths (`f44ffe3`). These offline results do not
+establish live-market accuracy, measured Candidate-versus-Baseline token
+savings, or post-PR-#35 merged CI pass status. Four explicit boundaries remain
+deferred (`DEBT-011`–`DEBT-014`): empirical token/latency benchmarking
+(`REQ-COST-004`) and Bull/Bear order-swap experiments, adaptive convergence
+early-stopping and global semantic deduplication, automatic export of
+`research_state` into final audit JSON alongside post-crash `exactly-once`
+resume, and general natural-language semantic fact checking or a whole-run
+global deadline.
+
 ## 4. Process quality evidence
 
 ### 4.1 Requirement volatility and ambiguity
@@ -248,6 +356,13 @@ boundaries.
 - The boundary between Stage 1 and downstream integration is documented: the
   downstream one-line `render_quality_summary` calls belong to the Stage 2/3/4
   owners because those paths are frozen for Stage 1.
+- Stage 2 formalized 14 requirements (`REQ-INV-027`–`032`, `REQ-FR-033`–`037`,
+  `ARCH-EA-004`, `REQ-SEC-002`, `REQ-COST-004`) from `Stage2_Requirements_v3.0.md`
+  through baseline `b6d1c6b` (PR #31), keeping unimplemented items (adaptive
+  early-stop, `research_state` JSON export, crash-resumable `exactly-once`,
+  empirical cost benchmarking, and general NLI verification) explicitly marked
+  deferred (`DEBT-011`–`DEBT-014`) and reconciling IDs against Stage 4/5 updates
+  on `origin/master` (`6196d6c`).
 
 ### 4.2 Defect trends
 
@@ -257,6 +372,19 @@ boundaries.
 | WRAP-UP turn was not compacted | Supervisor review of `take_turn` | Coverage gap | Move compaction to function entry; regression test |
 | CI `I001` masked by local ruff cache | GitHub CI | Environment/process | Import fix; use `ruff --no-cache` locally |
 | Three macOS-only lock tests | Local baseline | Environment/test portability | DEBT-001; do not modify tests |
+
+Stage 2 human review and negative testing across `pr1`–`pr9` resolved 21
+discrete defects in follow-up `fix:` commits (`BUG-2026-11-09-S2-01` through
+`BUG-2026-11-20-S2-08`):
+
+| Defect (Stage 2) | Detection | Class | Fix |
+|---|---|---|---|
+| Malformed Stage 1 finding masked readable error (`dc45458`) | Review & negative test | Order-dependent precedence | Error-first scan independent of list order |
+| Standalone `\r` bypassed duplicate heading check (`d51690e`) | Adversarial edge test | Input normalization | Normalize CRLF/CR to LF before section match |
+| Future passages & dual-date sentences leaked (`be59d34`, `cf26688`) | Boundary tests | Lookahead / attribution | Coordinate-level masking; per-observation dates |
+| Duplicates consumed budget & lost operators (`6d41418`, `96519db`, `987df65`) | Negative budget/unit tests | Deduplication ordering | Dedupe before budget; keep operators/units/permille |
+| Split cross schema broke 8 Stage 3 replay tests (`625512a`) | Full offline regression | Cross-stage dependency | Single `_ClaimsEnvelope` with optional `responses` |
+| Internal Manager schema entered shared `schemas.py` (`5092355`) | Cross-stage scope review | Architecture boundary | Isolate inside `research_support/manager_plan.py` |
 
 ### 4.3 Co-evolution of artifacts
 
@@ -272,6 +400,14 @@ establish Stage 3 tool or model usage.
 The review memo records each verdict; the annotated D5 transcript marks
 Stage 1 human interventions and their rationale.
 
+For Stage 2, the 14 requirements (`docs/req/requirements.yaml`), ADR-004,
+`INV-S2-1`–`6`, trace matrix, memory/permission/runtime-policy sections, nine
+`docs/review-memo.md` entries (`RM-2026-11-09-S2-01`–`09`), `DEBT-011`–`014`,
+eight bug-diary entries, and `docs/ai-use-log.yaml` (`AIU-2026-11-09-S2-001`–`016`
+under `opencode` / `cityu/CS5351/DeepSeek-V4-Flash`) co-evolved with code across
+`pr1`–`pr9` (`8b6a43a`..`b6d1c6b`) and were re-aligned against `origin/master`
+(`6196d6c`).
+
 ### 4.4 What human oversight caught that the agent did not
 
 - Three weak render-fidelity assertions that would have passed a stub.
@@ -281,6 +417,15 @@ Stage 1 human interventions and their rationale.
 - A cached-lint false green that only fresh CI exposed.
 - Scope drift risks: the agent was stopped from expanding into frozen layers,
   and the downstream integration boundary was assigned to the owning stages.
+- Stage 2 human oversight caught architectural, cross-stage, and test defects
+  missed by happy-path checks: rejected placing internal
+  `EnhancedResearchPlan` / `ManagerDisposition` in shared `agents/schemas.py`
+  (`5092355`); caught a split cross-round schema breaking eight Stage 3 replay
+  tests (`625512a`); caught standalone `\r` bypassing Manager duplicate-heading
+  validation (`d51690e`); caught answered high-priority `unresolved` claims
+  missing from the Manager disposition prompt (`9742d3f`); and caught an
+  acceptance test passing a `list` instead of `records.append` to the fallback
+  recorder.
 
 ## 5. Individual reflections
 
@@ -327,6 +472,50 @@ handoff schema and the future-review record earlier, then make the AI-use
 session, test evidence, and report paragraph part of the same review
 checklist.
 
+### dengrui — Individual Reflection
+
+**Name / Student ID: dengrui / 60189508**
+
+My Stage 2 responsibility was transforming the Bull/Bear research debate and
+Research Manager from an unconstrained prompt exchange into a bounded,
+auditable pipeline compatible with Stage 1, Stage 3, and Stage 5. The central
+design lesson was drawing an unambiguous line between advisory language-model
+proposals and authoritative deterministic code. Rather than trusting prompt
+instructions to preserve evidence discipline, I enforced Stage 1 quality
+precedence, coordinate-level future-passage masking, pre-invocation
+`validate_research_state` checks, per-turn claim limits, conservative
+deduplication, deterministic fact verification, and Research Manager disposition
+and direction checks in code. Replacing raw cross-round debate history with
+compact summaries and per-claim linked excerpts kept prompt context bounded
+while retaining full audit trails inside `research_state`.
+
+Supervising `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`) across nine
+incremental PR batches (`pr1`–`pr9`) showed both the value and real limits of
+agent-assisted development. While `opencode` accelerated structured boilerplate
+and refactoring, it regularly overlooked subtle boundary invariants that passing
+happy-path tests hid: malformed Stage 1 findings masked readable errors
+depending on list order, standalone carriage returns bypassed multiline
+duplicate-heading checks, duplicate claims consumed new-claim budgets, and
+normalization stripped comparison operators and units. Keeping every fix in a
+separate `fix:` commit after writing a reproducing negative test turned review
+findings into permanent guards instead of silent rewrites.
+
+Cross-stage integration reviews taught me that module boundaries matter as much
+as local logic. When the agent introduced a split cross-round schema that broke
+eight Stage 3 replay tests and placed internal Manager models into shared
+`agents/schemas.py`, rejecting both proposals forced cleaner isolation via a
+single `_ClaimsEnvelope` and a private `research_support/manager_plan.py` module.
+Reviewing generated tests also caught a false-negative acceptance bug where
+passing a `list` instead of `records.append` silently disabled fallback checks,
+while adding real provider SDK runtime-error and Stage 3 entrypoint acceptance
+tests proved agent-written tests require the same scrutiny as production code.
+
+In a future iteration, I would update the repository's formal Appendix M
+registry, ADR-004, invariant register, and bug diary inside each feature PR
+rather than consolidating governance documents afterward, and run the frozen
+Stage 5 baseline manifest comparison early to measure Stage 2 cost trade-offs
+empirically.
+
 ## 6. AI use and transcripts
 
 - `docs/ai-use-log.yaml`: shared records of agent, model, session, changed paths,
@@ -349,6 +538,10 @@ checklist.
   earlier Stage 3 session evidence remain outstanding.
 - `AGENTS.md`, `Prompt.md`, `.opencode/rules.md`, `.agent/rules.md`: the
   coding-agent governance and launch prompt.
+- Stage 2 AI-use disclosure and transcript: entries `AIU-2026-11-09-S2-001`
+  through `AIU-2026-11-20-S2-016` in `docs/ai-use-log.yaml` (`opencode`,
+  `cityu/CS5351/DeepSeek-V4-Flash`) and annotated intervention summary
+  `transcripts/60189508-dengrui.md` covering `pr1`–`pr9` (`8b6a43a`..`b6d1c6b`).
 
 ## 7. Limitations and future work
 
@@ -361,6 +554,13 @@ checklist.
   injection is owned by the consuming stages.
 - The report length is well below the 10,000-word / 15-page target until the team
   adds member sections and reflections.
+- Stage 2 deferred scope (`DEBT-011`–`DEBT-014`): empirical baseline-vs-Stage-2
+  token/latency benchmarking (`REQ-COST-004`) and Bull/Bear order-swap
+  robustness tests, adaptive convergence-based early stopping, global
+  cross-round semantic deduplication, automatic persistence of `research_state`
+  to final audit JSON, post-crash automatic checkpoint recovery with
+  external-call `exactly-once` guarantees, general natural-language semantic
+  fact checking, and a whole-run global deadline.
 
 ## Appendix A — Stage 1 requirement counts
 
