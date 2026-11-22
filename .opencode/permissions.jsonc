@@ -116,8 +116,35 @@
     { "path": "*.env.*", "read": "deny", "write": "deny" },
     { "path": "*.pem", "read": "deny", "write": "deny" },
     { "path": "*.key", "read": "deny", "write": "deny" },
-    { "path": ".git/**", "read": "deny", "write": "deny" }
+    { "path": ".git/**", "read": "deny", "write": "deny" },
     // ---- Stage 5 (S5) additions: END ----
+
+    // ---- Stage 2 (S2) additions: BEGIN ----
+    // Appended under intended last-match evaluation after S1 and S5 blocks.
+    // Grants Stage 2 research paths while keeping other stages and sensitive files protected.
+
+    // S2 writable paths
+    { "path": "src/tradingagents/agents/researchers/**", "read": "allow", "write": "allow" },
+    { "path": "src/tradingagents/agents/research_support/**", "read": "allow", "write": "allow" },
+    { "path": "test/offline/test_research_*.py", "read": "allow", "write": "allow" },
+    { "path": "test/offline/test_stage2_*.py", "read": "allow", "write": "allow" },
+
+    // S2 guarded / ADR-004 additive wiring paths (human review required)
+    { "path": "src/tradingagents/agents/managers/research_manager.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/agents/state.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/graph/conditional_logic.py", "read": "allow", "write": "ask" },
+    { "path": "src/tradingagents/graph/trading_graph.py", "read": "allow", "write": "ask" },
+
+    // S2 protections: other stages' manager code and sensitive files remain denied
+    { "path": "src/tradingagents/agents/managers/portfolio_manager.py", "read": "allow", "write": "deny" },
+    { "path": ".env", "read": "deny", "write": "deny" },
+    { "path": ".env.*", "read": "deny", "write": "deny" },
+    { "path": "*.env", "read": "deny", "write": "deny" },
+    { "path": "*.env.*", "read": "deny", "write": "deny" },
+    { "path": "*.pem", "read": "deny", "write": "deny" },
+    { "path": "*.key", "read": "deny", "write": "deny" },
+    { "path": ".git/**", "read": "deny", "write": "deny" }
+    // ---- Stage 2 (S2) additions: END ----
 
   ]
 }

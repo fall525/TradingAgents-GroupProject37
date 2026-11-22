@@ -96,3 +96,24 @@ The original Stage 1 guardrails/analyst permissions and two ADR-002 additive wir
 Actual machine enforcement depends on the active tool configuration and independently observed checks; JSON parsing and the repository checker do not prove OS sandboxing or native CLI enforcement. This task uses a local representative-rule evaluator and leaves the CI checker unchanged. Safety/permission policy requires human review before merge.
 
 Shared Helper, Factory, Router or CLI work lists exact files, affected callers and regression tests before implementation. Verifiers report failure without changing business code to erase it. Related requirements: `ARCH-EA-003`, `REQ-INV-024`; ADR-006 documents the ordering and authority boundaries.
+
+## Stage 2 — File Permissions for Bull/Bear Research and Research Manager
+
+This section documents Stage 2 file-level boundaries under ADR-004 (`ARCH-EA-004`), complementing Stage 1 (§2) and Stage 5 above. R = read; W = write within approved Stage 2 scope; — = no write permission.
+
+### Stage 2 implementation whitelist
+
+| Path | Planner | Builder (Stage 2) | Verifier | Supervisor | Scope |
+|---|---|---|---|---|---|
+| `src/tradingagents/agents/researchers/**` | R | **W** | R | R/W | Bull/Bear nodes; preserve factory signatures & pre-LLM reuse check |
+| `src/tradingagents/agents/managers/research_manager.py` | R | **W (guarded)** | R | R/W | 2-call budget, CR-safe 3-section handoff, Hold, fail-closed runtime |
+| `src/tradingagents/agents/research_support/**` | R | **W** | R | R/W | Quality/brief/claims/fact-check/private Manager plan & validators |
+| `test/offline/test_research_*.py`, `test/offline/test_stage2_*.py` | R | **W** | R | R/W | Deterministic Stage 2 offline & cross-stage acceptance suites |
+| `src/tradingagents/agents/state.py` | R | **W (ADR-004 additive only; human review)** | R | R/W | Optional `research_state: NotRequired[dict]`; preserve `analyst_quality` & S3 keys |
+| `src/tradingagents/graph/conditional_logic.py`, `graph/trading_graph.py` | R | **W (ADR-004 Stage 2 wiring only; human review)** | R | R/W | Bounded cross-round routing & `RESEARCH_SCHEMA_VERSION` checkpoint signature |
+
+### Frozen shared paths and cross-stage protections
+
+- `src/tradingagents/agents/schemas.py` is **frozen for Stage 2** (`EnhancedResearchPlan` / `ManagerDisposition` live privately in `research_support/manager_plan.py`).
+- Stage 1 (`guardrails/**`, `agents/analysts/**`), Stage 3 (`agents/trader/**`, `agents/risk_mgmt/**`, `agents/stage3_*.py`), Stage 4 (`portfolio_review/**`, `agents/managers/portfolio_manager.py`), and Stage 5 (`reliability.py`, `baseline.py`, `src/cli/**`, `dataflows/**`, `llm_clients/**`, `default_config.py`) are **read-only** for Stage 2.
+- `.opencode/**`, `.agent/**`, `.github/**`, `prompts/**`, `.env*`, `*.pem`, `*.key`, and `.git/**` remain human/supervisor-maintained or denied; `.opencode/permissions.jsonc` appends Stage 2 rules as a last-match block after the Stage 5 block while keeping sensitive files denied at the end.

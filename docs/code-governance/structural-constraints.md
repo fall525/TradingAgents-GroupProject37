@@ -113,3 +113,26 @@ Preserve signatures, outputs, Graph topology and existing tool types. Define cat
 Extend existing Helper/Router/Factory/Stats/CLI boundaries minimally. Do not add event buses, cross-model switching, generic recovery orchestration or dependencies. File writes are task-scoped, including shared modules and old tests; business-Agent changes remain owner-controlled. Audit excludes secrets, raw Prompt/Response/exception content and private absolute paths. UNKNOWN does not automatically recover.
 
 Review dependencies, signatures, approved paths, permissions and AI-use. Behavioral tests cover four outcomes, propagation, unique switching, concurrent budgets and Baseline denominators; run existing offline regression. Restore any violated Graph/interface boundary before accepting the change. Current documentation alignment changes no implementation module.
+
+## Stage 2 — Structural Constraints
+
+### Module mapping
+
+Stage 2 extends the shared baseline per ADR-004 (`ARCH-EA-004`) while preserving all Stage 1, Stage 3, Stage 4, and Stage 5 ownership boundaries.
+
+| Architectural element | Module (`src/tradingagents/...`) | Boundary |
+| --- | --- | --- |
+| Bull / Bear researcher nodes | `agents/researchers/bull_researcher.py`, `bear_researcher.py` | Preserve `(llm, memory)` factory contracts; validate reused `research_state` prior to LLM calls |
+| Research Manager & public 3-section renderer | `agents/managers/research_manager.py` | Bounded 2-call budget, CR-safe section checks, programmatic Hold, fail-closed runtime exceptions |
+| Stage 1 quality & identity evaluator | `agents/research_support/quality.py` | Read-only evaluation (`excluded`/`unverified`/`supporting`/`evidence`); error precedence over malformed findings |
+| Shared brief, lookahead filter, state & cross prompt | `agents/research_support/research_state.py` | Coordinate-level future passage masking, SHA-256 `snapshot_id`, frozen assignments, linked-excerpt prompts |
+| Structured claim extraction, limits & dedup | `agents/research_support/claims.py` | Single `_ClaimsEnvelope` (preserving Stage 3 replay schema identity), limits (`3`/`600`), conservative dedup, citation counts |
+| Conservative deterministic fact verifier | `agents/research_support/fact_check.py` | Per-observation date binding, units, negation, and residual factual checks without extra LLM calls |
+| Private Manager plan & validation | `agents/research_support/manager_plan.py`, `manager_validation.py` | Keep `EnhancedResearchPlan` / `ManagerDisposition` out of shared `agents/schemas.py`; enforce dispositions, refs & direction |
+| Additive state & graph wiring | `agents/state.py`, `graph/conditional_logic.py`, `graph/trading_graph.py` | Optional `research_state`, bounded enhanced cross-round routing, `RESEARCH_SCHEMA_VERSION` checkpoint signature |
+
+### Dependencies and boundary rules
+
+- Internal Stage 2 schemas must never expand shared `agents/schemas.py`.
+- Stage 2 modules never mutate `analyst_quality`, never redefine Stage 1's reducer/whitelist, and never import or emit Stage 3 `stage3_control`/`stage3_vote` internals.
+- Stage 2 calls Stage 5 `record_fallback` solely at technical structured-compatibility switches, never for content repairs or programmatic Hold.

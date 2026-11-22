@@ -98,3 +98,49 @@ B is initially easy locally but risks divergent Timeout, Schema Parse, No Data a
 - Approved audit fields cannot express a critical failure/quality metric and tests demonstrate the lightweight design is insufficient.
 - A new approved requirement needs whole-Graph deadlines, cross-process recovery or call-level event tracing.
 - Material Graph scheduling, Agent interface or experiment-input changes invalidate current responsibilities and tests.
+
+## Stage 2 — Architecture Candidate Evaluation
+
+> Evaluates the Stage 2 architectural choice documented in ADR-004 against rejected alternatives.
+
+### Decision problem
+
+When `research_enabled=True`, Stage 2 must turn Stage 1 reports and `analyst_quality` into an auditable Bull/Bear debate and a Stage-3-compatible `investment_plan` without unbounded context growth, schema leakage across stages, or silent swallowing of provider runtime errors.
+
+### Candidates
+
+| ID | Approach | Summary |
+|---|---|---|
+| A | Prompt-only free-text debate | Pass raw debate history every turn; rely on prompt wording alone for quality and Manager format |
+| **B (selected)** | Bounded deterministic structured cross-rounds + isolated Manager validator | Deterministic `shared_brief` + independent openings + `<=2` cross rounds with linked-excerpt summaries + private `EnhancedResearchPlan` (`research_support/manager_plan.py`) + 1 repair / programmatic Hold |
+| C | Adaptive convergence + global semantic deduplication + crash-resumable execution | LLM-judged early stopping, cross-run embedding/LLM semantic deduplication, and idempotent external-call resume |
+
+### Dimensions and weights
+
+| Dimension | Weight | Focus |
+|---|---:|---|
+| Evidence & invariant protection | 0.30 | Deterministic quality filtering, lookahead masking, fact checks, and mandatory Manager dispositions |
+| Cross-stage compatibility & fail-closed safety | 0.25 | Preserves Stage 1/3/5 contracts (`_ClaimsEnvelope`, public `investment_plan`, runtime error propagation) |
+| Context & LLM call boundedness | 0.20 | Deterministic prompt compaction (no raw history replay) and hard per-turn/Manager call caps |
+| Offline deterministic testability | 0.15 | Full offline verification without live network or non-deterministic judge loops |
+| Implementation complexity | 0.10 | Code size, state footprint, and delivery risk within sprint scope |
+
+Scores are design judgments from 1–5 (5 best).
+
+| Dimension | A | B | C |
+|---|---|---|---|
+| Evidence & invariant protection | 1 | **5** | **5** |
+| Cross-stage compatibility & fail-closed safety | 2 | **5** | 4 |
+| Context & LLM call boundedness | 1 | **5** | 3 |
+| Offline deterministic testability | 2 | **5** | 3 |
+| Implementation complexity | **5** | 4 | 1 |
+| **Weighted total** | **1.80** | **4.90** | **3.70** |
+
+### Conclusion
+
+Choose **B** (4.90, ADR-004): satisfies all critical evidence, boundary, compatibility, and call-budget invariants with 392 deterministic offline tests at `b6d1c6b`. Option A fails critical evidence and boundedness criteria; Option C introduces high complexity deferred explicitly to `docs/debt-register.md` (`DEBT-012`).
+
+### Re-evaluation triggers
+
+- Frozen baseline comparisons (`DEBT-011`) show fixed 2-round execution exceeds token or latency targets -> re-evaluate adaptive convergence early stopping (C).
+- Stage 5 introduces crash-resumable `research_state` audit persistence and whole-run global deadlines -> reopen ADR-004 (`DEBT-012`, `DEBT-014`).

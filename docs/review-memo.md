@@ -648,3 +648,113 @@ The following records translate the supplied D4 handoff. Dates, verdicts and his
 - **Governance**: The JSONC ordering documents last-match intent; actual native/OS enforcement is unverified. This task changes no checker or runtime behavior.
 - **D5**: The user authorized submission of the existing local `transcripts/61023592-guoleilei.md` and `transcripts/ses_e6d33c50affesSjrDTepP1U84N.json` preserving their contents except for the subsequently requested Markdown trailing-space and JSON final-blank-line cleanup. The JSON is an edited, merged M1–M3 reading reference (227 + 713 + 491 message identities), with changed display identity/timestamps; it is not one unchanged native session and does not supply M4/M5 raw evidence. Its assistant metadata records custom-foundry/flash; the annotation model/session labels remain unreconciled. These limitations are retained explicitly rather than rewriting the supplied D5.
 - **Current verdict**: ACCEPTED BY USER for the D1–D4 integration, translations, identity mapping, permissions and recorded validation. Final review explicitly excludes an AI-use Log change and authorizes commit/push of the documentation branch with the existing D5 files; PR creation/merge remain manual. The existing AI-use checker still requires a Log update for triggering document paths, so that machine gate remains unresolved without changing either the Log or checker. This final approval does not recreate historical approvals, certify D5 provenance, or claim hosted CI success.
+
+---
+
+## RM-2026-11-09-S2-01 — Stage 2 Research Manager output validation, 2-call budget, and Hold
+
+- **Scope**: `src/tradingagents/agents/managers/research_manager.py`, `test/offline/test_research_*.py` (commits `8b6a43a`..`7ce7dea`; `REQ-INV-030`, `REQ-INV-031`).
+- **Spec alignment**: validates structured `ResearchPlan` and ordered plain-text sections (`Recommendation`, `Rationale`, `Strategic Actions`), allows 1 repair with original research inputs, limits `structured -> text` switching, and emits programmatic Hold after a second content failure without logging technical fallback.
+- **Architecture alignment**: keeps `research_enabled=False` backwards-compatible and propagates provider runtime exceptions unchanged to Stage 5.
+- **Code & test quality**: test-first coverage distinguishes model-authored valid Hold from programmatic Hold (`could not be validated`); Ruff and offline regression pass.
+- **Operational metadata**: `docs/ai-use-log.yaml` entry `AIU-2026-11-09-S2-001` (`opencode`, `cityu/CS5351/DeepSeek-V4-Flash`, session `ses_e41ebff8effeRwwUyQhDx8zkux`).
+- **Security & efficiency**: no credentials; Manager LLM calls strictly capped at `<=2`.
+- **Verdict**: APPROVE.
+- **Notes**: Initial Stage 2 Manager contract baseline (`pr1`).
+
+---
+
+## RM-2026-11-09-S2-02 — Stage 1 quality consumption and heading defect fixes
+
+- **Scope**: `src/tradingagents/agents/research_support/quality.py`, `researchers/*.py`, `managers/research_manager.py`, Stage 2 quality tests (commits `34b1b68`..`d51690e`; `REQ-INV-027`, `REQ-FR-033`, `REQ-INV-030`).
+- **Spec alignment**: consumes `state["analyst_quality"]` read-only via a shared evaluator, excludes readable `error` findings, limits `partial` to `supporting`, injects `render_quality_summary(state)` once per enhanced prompt, and verifies normal/Hold handoff into real Stage 3 Trader entrypoint.
+- **Architecture alignment**: does not modify Stage 1 envelopes or reducer; keeps `research_enabled=False` inert.
+- **Code & test quality**: human review caught and fixed four independent defects in dedicated commits (`dc45458` order-independent error precedence over malformed siblings & duplicate report labels; `f50eae1` embedded headings in body; `d51690e` standalone `\r` bypassing `re.MULTILINE`).
+- **Operational metadata**: `docs/ai-use-log.yaml` entry `AIU-2026-11-09-S2-002` (`ses_e4114f231ffeaIETQgGickCfGO`).
+- **Security & efficiency**: no credentials; real Stage 1 `guard_analyst` + Stage 3 Trader offline checks pass.
+- **Verdict**: APPROVE.
+- **Notes**: Standalone CR normalization documented as `BUG-2026-11-09-S2-02`.
+
+---
+
+## RM-2026-11-17-S2-03 — Shared brief, future-date passage filter, and independent openings
+
+- **Scope**: `src/tradingagents/agents/state.py`, `agents/research_support/research_state.py`, `researchers/*.py`, `test/offline/test_research_state.py` (commits `c7b0626`..`4d90e76`; `REQ-INV-028`, `REQ-FR-033`, `ARCH-EA-004`).
+- **Spec alignment**: Bull creates `research_state` and `shared_brief` deterministically; Bear reuses the same snapshot; Bull and Bear open independently without seeing each other's opening (`openings` registered once per analyst).
+- **Architecture alignment**: additive `research_state` field only in `state.py` per ADR-004.
+- **Code & test quality**: review exposed future-date passage leaks (trailing/leading future segments and dual-date sentences) and multi-round duplicate opening registration; unified coordinate-level masking in `filter_future_passages` (`be59d34`) and single opening registration (`4d90e76`).
+- **Operational metadata**: `docs/ai-use-log.yaml` entry `AIU-2026-11-17-S2-003` (`ses_e179292d5ffe6yQXJ2iBcNBo7x`).
+- **Security & efficiency**: eliminates lookahead leakage; deterministic `snapshot_id` SHA-256.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-17-S2-04 — Structured opening claims and conservative fact verification
+
+- **Scope**: `src/tradingagents/agents/research_support/{claims,fact_check}.py`, `test/offline/test_research_{claims,fact_check}.py` (commits `03496dd`..`cf26688`; `REQ-FR-034`).
+- **Spec alignment**: enforces `OpeningClaim` fields (`text`, `kind`, `priority`, `evidence_ids`), single model call per turn (malformed output rejected without re-asking), and deterministic fact verification excluding conflicted/rejected claims from debate arguments.
+- **Architecture alignment**: zero extra LLM calls for verification; keeps runtime errors fail-closed.
+- **Code & test quality**: tightened verifier in `09d27ba` and `cf26688` to fix shared-span date misattribution, unitless-vs-`%` RSI matching, negated assertions passing, partial-check bypass on mixed sentences, and ambiguous dual-date attribution (`BUG-2026-11-17-S2-04`).
+- **Operational metadata**: `docs/ai-use-log.yaml` entry `AIU-2026-11-17-S2-004` (`ses_e173f7d2cffe4FEgI1ARXmp9H4`).
+- **Security & efficiency**: deterministic offline verifier; single call per turn.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-18-S2-05 — Per-turn claim limits, conservative deduplication, and citation counts
+
+- **Scope**: `src/tradingagents/agents/research_support/claims.py`, `test/offline/test_research_claims_{limits,duplicates,counts}.py` (commits `4bd05de`..`987df65`; `REQ-FR-035`, PR #26 `ac4d691`).
+- **Spec alignment**: caps new claims at `3`/turn and `600` chars/claim, deduplicates by stance + evidence ID set + conservative normalized text, and stores `unique_evidence_ids` separately from `total_citations`.
+- **Architecture alignment**: keeps deduplication deterministic within `research_support/claims.py`.
+- **Code & test quality**: follow-up fix commits resolved duplicates consuming budget, rejected claims registering as duplicate targets (`6d41418`), duplicate text entering debate (`96519db`), stripped comparison/unit/permille tokens, and unpersisted citation counts (`987df65`).
+- **Operational metadata**: `docs/ai-use-log.yaml` entry `AIU-2026-11-18-S2-005` (`ses_e166f5f35ffeuoBDhYakJ7tFeH`).
+- **Security & efficiency**: prevents duplicate amplification in debate prompts.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-18-S2-06 — Researcher structured compatibility fallback alignment
+
+- **Scope**: `src/tradingagents/agents/research_support/claims.py`, `test/offline/test_research_claims.py` (commit `b2f6e33`; `REQ-INV-031`, PR #28 `ba52669`).
+- **Spec alignment**: records Stage 5 `STRUCTURED_UNSUPPORTED` strictly at the researcher text-compatibility switch, leaving native success, malformed native replies (single-call reject), and runtime errors (fail-closed) unrecorded as fallback.
+- **Architecture alignment**: reuses Stage 5 `record_fallback` contract without absorbing exceptions.
+- **Code & test quality**: offline negative tests cover runtime errors, native success, malformed native output, and unsupported structured path; Ruff passes.
+- **Operational metadata**: `docs/ai-use-log.yaml` entry `AIU-2026-11-18-S2-006` (`ses_e13456767ffeq7H4bP3BFNKk8l`).
+- **Security & efficiency**: no extra LLM calls; clean audit separation.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-19-S2-07 — Envelope identity verification, brief reuse checks, and bounded cross rounds
+
+- **Scope**: `researchers/*.py`, `research_support/{quality,research_state}.py`, `graph/{conditional_logic,trading_graph}.py`, `test/offline/test_research_{brief_reuse_validation,cross_rounds}.py` (commits `53ce91a`..`5dba5d2`; `REQ-SEC-002`, `REQ-INV-029`, `REQ-FR-036`, PR #29 `2e7cc7f`).
+- **Spec alignment**: checks Stage 1 envelope identity (`schema_version==1.0`, `analyst`, `symbol`, `trade_date`, `report_md`), runs `validate_research_state` prior to LLM calls in Bull/Bear reuse paths, and executes `1..research_max_cross_rounds` (default `2`) complete cross rounds.
+- **Architecture alignment**: preserves `RESEARCH_SCHEMA_VERSION` checkpoint signature; routes legacy enhanced snapshots missing `expected_actor` through cross rounds rather than skipping to Manager when legacy `max_debate_rounds=1` (`5dba5d2`).
+- **Code & test quality**: human-selected explicit architecture choices (#1 reuse gate location, #2 explicit identity mismatch -> `excluded`); Ruff and full offline suite pass.
+- **Operational metadata**: `docs/ai-use-log.yaml` entries `AIU-2026-11-18-S2-007` through `AIU-2026-11-19-S2-011` (`ses_e11eddec1ffexOmdmK84dR7GzK`).
+- **Security & efficiency**: 0 LLM calls on invalid reused snapshots; prevents stale/cross-symbol envelope confusion.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-19-S2-08 — Frozen assignments, structured responses, and deterministic cross prompts
+
+- **Scope**: `research_support/{claims,research_state}.py`, `researchers/*.py`, `test/offline/test_research_{assignment*,cross_prompt*}.py` (commits `c67b5a7`..`ca46831`; `REQ-FR-036`, PR #30 `e242f2d`).
+- **Spec alignment**: freezes up to 3 opposing claims per cross round (`high->medium->low`), validates `agree`/`oppose`/`unresolved` responses, updates `pending_claims`, and replaces raw debate history in cross prompts with deterministic summaries and per-claim linked excerpts only.
+- **Architecture alignment**: rejected splitting opening vs cross-round Pydantic schemas after 8 Stage 3 full-pipeline replay tests failed; retained single `_ClaimsEnvelope` with optional `responses` (`625512a`).
+- **Code & test quality**: removed full `shared_brief` dump and unresolved-as-accepted bug in cross prompts, restored opening/disabled prompt ordering (`ca46831`), and fixed test-side colon ID parsing.
+- **Operational metadata**: `docs/ai-use-log.yaml` entries `AIU-2026-11-19-S2-012` through `AIU-2026-11-19-S2-015` (`ses_e11eddec1ffexOmdmK84dR7GzK`).
+- **Security & efficiency**: bounds cross-round prompt context deterministically without extra model calls.
+- **Verdict**: APPROVE.
+
+---
+
+## RM-2026-11-20-S2-09 — Manager evidence dispositions, direction consistency, and Stage 3/5 acceptance
+
+- **Scope**: `src/tradingagents/agents/managers/research_manager.py`, `agents/research_support/{manager_plan,manager_validation,research_state}.py`, `test/offline/test_research_manager_*.py`, `test/offline/test_stage2_manager_acceptance.py` (commits `49cda5a`..`b6d1c6b`; `REQ-FR-037`, `REQ-INV-030`, `REQ-INV-031`, `ARCH-EA-004`, PR #31 `f6feb90`).
+- **Spec alignment**: passes accepted claims, valid responses, all high-priority disposition targets, valid evidence IDs, and Stage 1 quality limits to Manager; validates `evidence_references`, mandatory non-blank high-priority dispositions, non-supporting directional backing, and 5-tier rating↔action mapping; converts to public `ResearchPlan` for Stage 3.
+- **Architecture alignment**: **rejected AI placement** of `EnhancedResearchPlan` / `ManagerDisposition` in shared `agents/schemas.py` and moved both into `research_support/manager_plan.py` (`5092355`); unified core and enhanced validators while preserving the 2-call budget.
+- **Code & test quality**: fixed hidden answered high-priority unresolved targets (`9742d3f`), fixed acceptance test passing a `list` instead of `records.append` to fallback recorder, and added real provider SDK `APIConnectionError` / `InternalServerError` tests (`f44ffe3`). At `b6d1c6b`, `ruff check --no-cache .` passes; 392 Stage 2 offline tests & 2,951 full offline tests pass (`108` subtests).
+- **Operational metadata**: `docs/ai-use-log.yaml` entry `AIU-2026-11-20-S2-016` (`ses_e0ddd1c1bffefir2R49rj77Lsd`); raw `pr*.md` excluded from Git.
+- **Security & efficiency**: no credentials; runtime exceptions propagate fail-closed (`free_text_calls == 0`).
+- **Verdict**: APPROVE.

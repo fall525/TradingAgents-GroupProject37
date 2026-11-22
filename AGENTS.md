@@ -166,3 +166,24 @@ Review prioritizes P0/P1, contracts, safety, normal-path failures and required g
 - Ordinary features cannot modify shared governance, workflows or checkers. This task authorizes only its listed documentation/ID integration; safety permission policy remains subject to human review.
 - Record real Agent/model/session information. If the fixed AI-use checker rejects actual tool identity, report the conflict instead of inventing a compliant identity or rewriting the checker.
 - Local checks do not establish GitHub Actions or Branch Protection success. Frozen Original data is not a Candidate result, and unobserved Provider/SDK behavior is not verified evidence.
+
+## Stage 2 — Bull/Bear Research and Research Manager Constraints
+
+- **Writable (Stage 2 scope)**:
+  - `src/tradingagents/agents/researchers/**` (`bull_researcher.py`, `bear_researcher.py`)
+  - `src/tradingagents/agents/managers/research_manager.py`
+  - `src/tradingagents/agents/research_support/**` (`quality.py`, `research_state.py`, `claims.py`, `fact_check.py`, `manager_plan.py`, `manager_validation.py`)
+  - `test/offline/test_research_*.py`, `test/offline/test_stage2_*.py`
+- **Additive wiring only (ADR-004 / `ARCH-EA-004`; human review required)**:
+  - `src/tradingagents/agents/state.py` (`research_state: NotRequired[dict]`)
+  - `src/tradingagents/graph/conditional_logic.py` (bounded enhanced cross-round routing when `research_enabled=True`)
+  - `src/tradingagents/graph/trading_graph.py` (`RESEARCH_SCHEMA_VERSION` in checkpoint signature when `research_enabled=True`)
+- **Frozen for Stage 2**: `src/tradingagents/guardrails/**`, `agents/analysts/**`, `agents/trader/**`, `agents/risk_mgmt/**`, `agents/stage3_*`, `agents/schemas.py` (keep `EnhancedResearchPlan` private in `research_support/manager_plan.py`), `portfolio_review/**`, `agents/managers/portfolio_manager.py`, `dataflows/**`, `llm_clients/**`, `cli/**`, `reliability.py`, `baseline.py`.
+- **Integration contracts**:
+  - `research_enabled` defaults to `False` and preserves baseline signatures and legacy `max_debate_rounds` behavior (`REQ-INV-032`).
+  - `analyst_quality` and the four analyst reports are read-only (`REQ-INV-027`); `investment_plan` remains a strict three-section public string (`Recommendation`, `Rationale`, `Strategic Actions`) (`REQ-INV-030`).
+  - Provider runtime exceptions propagate fail-closed (never converted to Hold or free-text fallback); Stage 5 `record_fallback` logs eligible technical switches only (`REQ-INV-031`).
+- **Focused verification commands**:
+  - `ruff check --no-cache .`
+  - `GUARDRAILS_PERSIST=false python -B -m pytest -q -p no:cacheprovider test/offline/test_research_*.py test/offline/test_stage2_*.py`
+  - `GUARDRAILS_PERSIST=false python -B -m pytest -q -p no:cacheprovider test/offline`
