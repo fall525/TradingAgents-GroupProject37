@@ -852,7 +852,7 @@ entries:
     date: '2026-11-05'
     agent: opencode
     model: cityu/CS5351/DeepSeek-V4-Flash
-    session: ses_e6d33c50affesSjrDTepP1U84N
+    session: ses_e0dacc159ffeuZbLlMvAOD2d62
     supervisor: guoleilei
     task: Implemented the Stage 5 M1 reliability foundation, timeout and fallback interfaces, and the targeted JSONDecodeError P0 fix following independent review.
     changed_paths:
@@ -871,7 +871,7 @@ entries:
     date: '2026-11-05'
     agent: opencode
     model: cityu/CS5351/DeepSeek-V4-Flash
-    session: ses_e6d33c50affesSjrDTepP1U84N
+    session: ses_e0c54ee8cffexsd3ATHTZyWa0D
     supervisor: guoleilei
     task: Implemented Stage 5 M2 CLI audit, four terminal outcomes, the shared recovery budget, and coordination of existing Yahoo and Reddit retries.
     changed_paths:
@@ -920,7 +920,7 @@ entries:
     date: '2026-11-07'
     agent: opencode
     model: cityu/CS5351/DeepSeek-V4-Flash
-    session: ses_e6d33c50affesSjrDTepP1U84N
+    session: ses_e0b282ea2ffeW33fKu9K15BsnC
     supervisor: guoleilei
     task: Implemented the read-only BAS-001 aggregator and comparison CLI, corrected unknown usage coverage, and added seed preflight to reject pre-existing case keys before collection.
     changed_paths:
@@ -1806,3 +1806,20 @@ entries:
       - "git diff origin/master confirmed zero modifications to other members' content across all shared documentation files."
     human_review: "The supervisor (dengrui) reviewed all Stage 2 requirements, ADR-004, governance rules, transcript, and Report.md sections against the merged Stage 2 implementation and team outline v2, removed review markers, excluded README.md, and verified that all existing Stage 1/3/4/5 content remained untouched before committing."
     notes: "Documentation-only increment rebased onto origin/master (6196d6c). No production source code, prompts, or offline test code changed. Uses the designated project agent (opencode) and model (cityu/CS5351/DeepSeek-V4-Flash)."
+
+  - id: AIU-2026-11-22-S5-001
+    date: '2026-11-22'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e027b6270ffeapEHa41HzAaRsX
+    supervisor: guoleilei
+    task: Consolidated the Stage 5 D5 annotated transcript into one record and replaced per-entry message indices with the owning session ids. No runtime behavior changed.
+    changed_paths:
+    - transcripts/61023592-guoleilei.md
+    - docs/ai-use-log.yaml
+    verification:
+    - "The annotation lists M1/M2/M3/M4-M5/P1 ownership by session id and contains no message indices."
+    - "ruff check --no-cache . passed; the Baseline and CLI Memory Log suites reported 70 passed."
+    - "The check_ai_use_log.py gate was rerun after the edits and reported every entry valid."
+    human_review: "The supervisor asked for one merged annotation and session ids instead of message indices; approval of this log write is recorded before it is appended."
+    notes: "The session field names this documentation pass. The M1/M2/M3 work keeps its own session ids."
