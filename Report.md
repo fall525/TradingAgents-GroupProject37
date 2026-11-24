@@ -1,626 +1,270 @@
 # CS5351 Agentic Software Engineering Project — Team Report
 
-> Technical review draft. This report documents the Stage 1 analyst guardrails
-> and shared governance evidence. Team membership details, agreed contribution
-> weights and individual reflections remain incomplete. The Stage 3 technical
-> report and confirmed author details are in `docs/stage03/`.
+**Course:** CS5351 — Agentic Software Engineering  
+**Project:** TradingAgents — Group 37  
+**Members:** Qiu Tian (60249509); Deng Rui (60189508); Cun Zhuohong (60580313); Shi Zhongqi (60414267); Guo Leilei (61023592)  
+**GitHub:** [TradingAgents-GroupProject37](https://github.com/fall525/TradingAgents-GroupProject37)  
+**Date:** 23 November 2026
 
-## 1. Project overview
+## 1. Introduction and Project Overview
 
-TradingAgents is a multi-agent financial-analysis application. Given a ticker
-and a trade date, it produces a five-tier rating (Buy / Overweight / Hold /
-Underweight / Sell) and the analyst reports, research debate, trader proposal and
-portfolio decision that support the rating. The application is built as a
-LangGraph workflow: four upstream analysts run in parallel, followed by
-Bull/Bear researchers, a Research Manager, a Trader, a three-role risk debate
-and a Portfolio Manager.
+TradingAgents is a LangGraph-based multi-agent application that analyzes a selected stock on a given trading date and produces an investment assessment supported by analyst reports, research debate, a trading proposal, risk discussion, and portfolio judgment. The inherited workflow coordinates several language-model roles, each contributing a distinct form of analysis to a shared decision pipeline. Its reliability, however, depends critically on what occurs between those roles: a coherent report can rest on missing data, a persuasive proposal can contain conflicting instructions, and an apparently complete decision may still lack the verified numerical inputs required for portfolio action.
 
-The team's Stage 1 contribution is the **analyst-layer guardrails**. The four
-analysts (market, sentiment, news, fundamentals) now produce a deterministic
-quality envelope in addition to their reports. The envelope records the
-data-plane status, findings, coverage and provenance; parallel writes are merged
-by a state reducer and surfaced to downstream consumers through
-`state["analyst_quality"]` and `render_quality_summary(state)`. The layer checks
-degradation (D-2/D-3), unsourced data (D-4) and currency consistency (ID-3),
-persists quality files, supports a fully inert disabled mode, keeps analyst
-exceptions fail-closed, and compacts send-time context without changing the
-state/checkpoint or the report bytes.
+Our project extended this baseline application to make those handoff boundaries explicit and testable. Specifically, we governed the conditions under which downstream components may consume agent-generated evidence, how an advisory trading direction advances toward a controlled portfolio decision, and how runtime failures and execution evidence are captured. These concerns shaped the project as a software engineering effort centered on evidence integrity, bounded agent behavior, deterministic approval, and auditability. Retaining the original multi-agent workflow as our integration baseline allowed the new controls to be evaluated directly through their interactions with existing agents and state transitions.
 
-## 2. Team composition and relative contributions
+The extensions were distributed across the analyst, research, Trader/risk, and portfolio layers, with a fifth cross-cutting workstream providing reliability and audit support across those boundaries. This partition reflects clear ownership: upstream agents report evidence and propose actions, while downstream consumers determine whether the evidence is admissible and whether a proposal satisfies explicit approval conditions. Runtime observation, in turn, is decoupled from generated reasoning. Separating these responsibilities allowed the team to introduce enforceable controls without replacing the inherited business workflow.
 
-The team's approved membership details and relative contribution weights have
-not been consolidated in this report. The Stage 3 author details below are
-recorded in `docs/stage03/Stage03_Author_EN.md`. Other member details and all
-weights remain pending team confirmation. The course uses an average
-contribution of 1.0, with lower or higher weights reflecting the team's agreed
-assessment.
+Development combined Attribute-Driven Design (ADD), machine-readable requirements and interface contracts, agent-assisted implementation, and human-supervised verification. Rather than treating an AI coding agent's output or passing local unit tests as sufficient for acceptance, the team relied on architectural constraints, negative test cases, regression suites, and recorded review decisions to verify that changes preserved the intended behavior. Interactions across stages were exercised against real graph and CLI execution paths, where a locally plausible change could otherwise expose an unexpected dependency or bypass a validation boundary.
 
-| Member | Student ID | Main responsibilities | Relative contribution |
+This report first outlines the shared architecture and engineering approach, then examines the design and implementation of each stage. It subsequently evaluates integrated system behavior, execution evidence, and process quality before presenting team contributions and individual reflections. Throughout, the evaluation emphasizes observable system behavior, the deterministic controls governing agent outputs, and documented end-to-end execution evidence.
+
+## 2. Overall Architecture and Engineering Approach
+
+### 2.1 Overall System Architecture
+
+We extended TradingAgents, a LangGraph-based financial-analysis application, through four business workstreams and one cross-cutting engineering workstream. For a given stock symbol and trade date, the existing graph runs market, sentiment, news, and fundamentals analysts in parallel, followed by Bull/Bear researchers, a Research Manager, the Trader and risk debate, and the Portfolio Manager. The inherited sequence provided a stable integration baseline, while its inter-stage handoffs revealed clear opportunities to strengthen evidence quality, decision control, and runtime traceability.
+
+The first four stages govern successive decision boundaries along this workflow. Stage 1 attaches an `analyst_quality` envelope to the analysts' original reports, capturing data availability, provenance, and deterministic findings. Stage 2 consumes that evidence to construct bounded research exchanges and validate the resulting `investment_plan`. Stage 3 develops a trading proposal and risk-reviewed direction; Stage 4 then evaluates the proposal against a verified account snapshot, price inputs, and hard portfolio limits before producing an approval and retaining records for outcome review. This proposal–approval boundary is enforced in deterministic code, ensuring that downstream portfolio actions never rely on extracting executable quantities from LLM prose.
+
+Stage 5 operates across these paths through shared error classification, request timeouts, bounded recovery, and technical fallback accounting. The CLI observes each run's terminal outcome, while a read-only baseline aggregator relates audit records to Decision Logs. Figure 1 distinguishes the downstream flow of trading evidence from the collection of execution evidence used in subsequent evaluation.
+
+**Figure 1.** Conceptual business and execution-evidence flows.
+
+```mermaid
+flowchart LR
+    I["Symbol and trade date"] --> A
+    subgraph G["LangGraph business workflow"]
+        A["S1 · Analysts and quality envelope"] --> R["S2 · Research and Manager"]
+        R --> T["S3 · Trader and risk"]
+        T --> P["S4 · Portfolio approval and review"]
+    end
+    P --> D["Decision Logs"]
+    X["S5 · Shared reliability contracts"] -.-> A
+    X -.-> R
+    X -.-> T
+    X -.-> P
+    C["S5 · CLI run audit"] -. "observes graph run" .-> G
+    C --> B["Read-only baseline aggregator"]
+    D --> B
+```
+
+### 2.2 Requirements Analysis, Stage Boundaries, and Interface Design
+
+Requirements were derived by analyzing the inherited system's behavior and failure modes against the course's verification and governance obligations. The machine-readable `docs/req/requirements.yaml`, validated by `docs/req/req-schema.json`, records priorities, dependencies, trade-offs, and measurable fit criteria. During architectural analysis, these criteria were expressed as quality-attribute scenarios and invariants before tactics were selected: analyst evidence must remain attributable, research must remain bounded, trading proposals must not bypass portfolio controls, and runtime failures must be classified consistently. The resulting interfaces were structured around the data and authority each stage could legitimately own. The root `architecture-blueprint.md`, `docs/architecture/invariants.md`, and `docs/architecture/trace-matrix.md` map these constraints to testable contracts, while accepted decisions are recorded under `docs/architecture/adr/`.
+
+At the analyst-to-research boundary, preserving report provenance took precedence over rewriting analyst prose. Stage 1 therefore adds `analyst_quality` to shared state and exposes `render_quality_summary(state)`; Stage 2 reads this metadata when admitting evidence while maintaining its own versioned research state and preserving the `investment_plan` interface expected by Stage 3. This additive state channel enabled clean integration without making the research layer responsible for generating analyst quality assessments.
+
+The Stage 3–4 interface required an even clearer separation of authority. A Trader can propose BUY, SELL, or HOLD after risk discussion, whereas executable sizing depends on the Portfolio Manager's account snapshot, market price, and portfolio constraints. Assigning sizing upstream would couple proposal validity to state owned downstream. The `stage3.portfolio_handoff.v1` contract therefore transmits the direction, proposal, and identifying metadata with `execution_authorized=false`. Stage 4 validates this receipt and independently computes the rule-based reference quantity and permissible approval, making both sizing inputs and approval authority directly testable.
+
+Parallel implementation provided a practical stress test of interface ownership. When a Stage 2 change split a researcher output schema, eight Stage 3 replay tests failed. The fix preserved a single `_ClaimsEnvelope` with optional `responses` and confined Research Manager-specific models to the research module rather than expanding shared `schemas.py`, retaining richer internal validation without breaking downstream expectations. Likewise, Stage 5's shared structured-output helper kept its public signatures intact; because Stage 4 relied on a local free-text branch, technical fallback accounting was attached directly to that branch rather than inferred indirectly. The corresponding contracts and regression tests were updated in lockstep with these integrations.
+
+### 2.3 Architectural Decisions and Agent Governance
+
+Stage-level designs followed an Attribute-Driven Design (ADD) process in which quality-attribute scenarios guided tactic comparison and component responsibility allocation. For example, Stage 1 adopted an additive state channel over alternatives that would lose checkpoint persistence or widen graph-layer modifications; Stage 2 selected bounded structured research paired with a separate Manager validator; and Stage 5 placed recovery at existing invocation boundaries rather than introducing a graph-wide controller. Each decision was documented in ADRs alongside the interfaces, invariants, and verification conditions governing implementation.
+
+These artifacts directly constrained coding-agent work. `AGENTS.md`, `Prompt.md`, `.agent/rules.md`, `.opencode/permissions.jsonc`, `docs/architecture/permission-model.md`, and stage-specific contracts defined the authorized edit surface and required evidence; implementation proceeded in reviewable batches paired with tests and human evaluation. While approval sequences varied slightly across stages, changes touching shared schemas, runtime error handling, or persisted decisions received heightened scrutiny because their impact could cross module boundaries. Both the Stage 2 schema correction and Stage 4 handoff validation were judged against downstream system behavior rather than originating-module tests alone.
+
+The governance record connects `docs/req/requirements.yaml`, `docs/req/req-schema.json`, ADRs, `docs/review-memo.md`, `docs/bug-diary.md`, `docs/debt-register.md`, and `docs/ai-use-log.yaml`. The CI workflow (`.github/workflows/ci.yml`) enforces six blocking gates aligned with D7: test approval, static analysis (including interface and permission checks), requirements schema validation, prompt-evaluation gating, offline regression, and AI-use log updates. Human PR review supplies the architectural and semantic judgment that automated gates cannot replicate. Section 3 examines stage-level design and implementation, and Section 4 evaluates integrated behavior and engineering process evidence.
+
+## 3. Stage-wise Architectural Design and Implementation
+
+### 3.1 Stage 1 — Analyst Quality and Guardrails
+
+The four TradingAgents analysts generate market, sentiment, news, and fundamentals reports that downstream agents may treat as evidence for investment decisions. In the inherited workflow, however, a successfully generated report did not necessarily indicate that its underlying data had been retrieved successfully. Tool responses could contain unavailable-data sentinels, empty results, or partial source coverage while the analyst still produced fluent conclusions. Stage 1 therefore focused on making the reliability of analyst evidence observable without changing the analytical content or the established LangGraph execution order.
+
+The requirements separated failures in data acquisition from the quality of the resulting prose. The D-1 ledger records and classifies fetch outcomes; D-2 and D-3 identify undeclared degradation and directional statements based on failed dimensions; D-4 checks references to data not actually fetched; and ID-3 checks explicit currency consistency. Other invariants required original report bytes to remain unchanged, exceptions to propagate, a disabled mode to leave no trace in shared state, and parallel analyst results to be preserved. The initial requirement audit also clarified that recording a fetch outcome and classifying it were different responsibilities. These drivers made an additive evidence channel preferable to a mechanism that rewrote reports or intercepted the entire graph.
+
+ADR-002 compared three integration approaches. An in-process registry would have been easy to consult during a run but would not naturally survive checkpoint restoration. Wrapping a parent-graph node would have expanded the modification surface across the shared workflow. The selected approach adds the optional `analyst_quality` mapping to shared state and a matching export key in each analyst subgraph. Its merge reducer combines entries by analyst name, allowing the four parallel branches to contribute independently. Each entry is a JSON-serializable envelope containing the report identity, the byte-identical `report_md`, a status of `ok`, `partial`, `missing`, or `unknown`, findings, provenance, coverage, and supporting metadata. A status describes data availability; individual findings carry their own severity. Keeping these concepts separate prevents a missing result from being mistaken for a healthy one simply because no explicit error string appears.
+
+The implementation is concentrated in `src/tradingagents/guardrails/`. `ledger.py` classifies tool outcomes and captures sentiment prefetch information, `checks/` implements the deterministic degradation and currency rules, `envelope.py` defines the record contract, and `wrap.py` exposes `guard_analyst()` around an existing analyst node. The wrapper leaves the underlying node signature, report text, and tool loop intact. On a completed nonempty report it produces and persists an envelope; an exception continues through the original failure path. The public `render_quality_summary()` builds a small, deterministic table with consumption rules for downstream stages, rather than embedding the entire report in the quality summary. In particular, Stage 2 can read quality information without becoming responsible for producing or updating it.
+
+Stage 1 also addressed the cost of repeated tool context at the point where messages are sent to the model. `compact_for_send()` retains the most recent tool result in full and replaces older large results with digests, without modifying the messages retained in state or checkpoints. This separates an optimization of model input from the evidence that must remain available for audit and resumption. A disabled configuration keeps the layer inert, including state updates, file writes, and prompt injection.
+
+Verification combined contract and negative-case tests with a scripted offline graph run producing four quality envelopes and four persisted files. A significant review finding came from the actual analyst-node message layout: the first wrapper implementation inspected only the returned message update and could miss tool results already present in state. The correction merged both histories with message-identity deduplication, then added a reproducing regression test. Review also found that compaction was skipped for the final `WRAP_UP` turn and rejected three summary-rendering tests that only checked substrings rather than the table's row values. The documented Stage 1 snapshot reported 1,715 offline passes with three macOS-specific lock-test failures; final whole-project acceptance is established by the merged CI suite in Section 4.1.
+
+### 3.2 Stage 2 — Bounded Research and Research Manager Validation
+
+Stage 2 strengthened the Bull/Bear research debate and Research Manager handoff. In the original sequence, researchers exchanged free-form prose and accumulated conversational history, while the Manager's final plan could pass downstream without deterministic checks of its evidence references or internal consistency. A report that was degraded at Stage 1 could consequently reappear as apparently authoritative evidence, and additional debate turns could increase context without a corresponding bound. The design needed to retain the existing `investment_plan` interface for Stage 3 while controlling what evidence entered research, how cross-round claims were carried forward, and what constituted an acceptable final plan.
+
+The Stage 2 requirements expressed evidence integrity, bounded execution, and interface compatibility as invariants. The quality adapter had to distinguish a genuinely absent Stage 1 envelope from one that was supplied but conflicted with the report's identity. Future-dated passages could not enter evidence for an earlier trade date. Debate state needed explicit round and claim limits, and validation failures in the Manager's content had to remain distinct from provider runtime errors. Research was opt-in through `research_enabled`, so the original behavior remained available when the new path was disabled. ADR-004 considered continuing with prompt-only debate, using bounded structured cross-rounds with a separate validator, or introducing adaptive convergence and crash-resumable research. The bounded structured option was chosen because its evidence and stopping conditions could be tested directly without adding a new graph-wide recovery system.
+
+The selected pipeline constructs a versioned `research_state` and a `shared_brief` from admitted evidence. `research_support/quality.py` reads `analyst_quality` without modifying the producer's records. An explicit conflict in `schema_version`, analyst identity, symbol, trade date, or the exact report text excludes that report, while absent quality metadata remains unverified. Recognizable error-severity findings take precedence even when malformed sibling findings appear earlier in a list. The research-state builder masks passages dated after the analysis boundary in the original report coordinates, then binds excerpt identifiers to the surviving brief. When a later prompt uses an `evidence_id`, it receives the corresponding literal excerpt rather than a newly generated paraphrase. This keeps the research discussion anchored to the evidence that passed admission.
+
+Bull and Bear begin with independent opening claims before entering bounded cross-rounds—configured by default to at most two complete rounds, freezing up to three prioritized opposing claims per round while tracking `agree`, `oppose`, or `unresolved` responses alongside missing or invalid assignments. By default, each turn is likewise bounded to three new claims of up to 600 characters; all of these debate budgets are configurable and validated at runtime. Conservative deduplication takes place before budget accounting so repeated claims do not consume the allowance; normalization preserves numerical operators, units, and permille notation because these can change a financial assertion's meaning. `research_support/claims.py` and `fact_check.py` check structured claim limits and selected verifiable assertions involving prices, dates, quantities, RSI, and negations. The complete raw dialogue remains in state for inspection, while the next model prompt contains compact accepted summaries and referenced excerpts instead of the full accumulated debate.
+
+For the Research Manager, the architecture separates generation from deterministic acceptance. `research_manager.py` produces a candidate plan, and `manager_validation.py` verifies evidence references, required dispositions for important accepted or unresolved claims, and consistency between the five-tier recommendation and proposed action. An invalid content response permits one same-path repair attempt; if both attempts fail content validation, the stage returns a controlled, explanatory three-section Hold. Timeout, authentication, network, and other runtime exceptions are not transformed into that Hold. This distinction retains Stage 5's ability to classify an actual technical failure and prevents a business-facing fallback from obscuring it.
+
+Implementation and review also refined the interface boundary. A proposed split of the researcher's shared structured-output schema broke eight Stage 3 replay tests. The correction retained one `_ClaimsEnvelope` with optional `responses` and moved Manager-specific schemas into `research_support/manager_plan.py` rather than the common `agents/schemas.py`. Other negative tests revealed that malformed quality findings could mask usable errors depending on list order, standalone carriage returns bypassed duplicate-heading detection, and claim normalization could remove meaningful operators. These failures were corrected with targeted regression tests. The Stage 2 owner documented nine development PR batches and 21 resolved defects; its local verification recorded 392 focused tests and 2,951 offline tests passing. These stage-level results complement the merged whole-project CI verification in Section 4.1.
+
+### 3.3 Stage 3 — Trader, Risk Discussion, and Controlled Handoff
+
+In the existing graph, the Trader read the Research Manager’s `investment_plan`. The Portfolio Manager received the proposal after three risk analysts had a chance to discuss it. What counted as complete was unclear. A Trader reply could give two conflicting actions, and a debate could last several turns even if one analyst never spoke. We kept the agents and research interface specified in the Stage 3 integration ADR. We checked each contribution before updating shared state. Stage 4 retained ownership of account inputs and responsibility for calculating share quantities.
+
+The Trader proposes Buy, Hold, or Sell. The guard looks for explicit action declarations in the visible reply, including any in Markdown lists, and checks that they all agree. This still leaves room for a Trader recommending Buy to discuss reasons to sell. In each risk round, the Aggressive analyst speaks first. The Conservative analyst follows, then the Neutral analyst. The guard checks the speaker and the turn count. Each speaker must append the same new argument to their own history and to the shared debate, leaving earlier speeches intact. The checkpoint tests interrupt a debate, resume it, and check that the speeches already made are still there.
+
+Stage 3 reads the four analyst reports with any quality envelopes from Stage 1. If a report has an error-level finding, its original text stays in shared state. Stage 3 leaves it out of the evidence it sends to the Trader and risk analysts.
+
+Voting is off by default. When voting is enabled, each risk analyst casts one ballot after the last round. If quality metadata is present, a Buy or Sell ballot must cite an `ok` report. Some older runs lack quality metadata. Under the compatible policy, a directional ballot in those runs must cite two distinct available report fields. The handoff receipt flags the evidence for portfolio review. The votes have equal weight by default. The code counts them without another model call, and a tie stops the handoff. If the vote changes the Trader’s direction, the revised proposal drops the original entry, stop, and sizing guidance. The receipt flags it for review.
+
+With or without a vote, the receiver validates a `stage3.portfolio_handoff.v1` receipt before calling the Portfolio Manager. The receipt records the original and current directions, the quality of the evidence, and reasons for review. The manager reads the proposal and debate history from the existing text fields. Its judgment changes the debate state. To keep a record of what the manager received, the receiver saves the original receipt and risk snapshot under `risk_debate_state["stage3_handoff"]`. The approval code can check them using the saved run settings. The receipt carries `execution_authorized=false`. After the manager gives its judgment, a separate Stage 4 call calculates the simulated quantity. It uses the account snapshot, quote, sizing rule, portfolio limits, and any required business review.
+
+### 3.4 Stage 4 — Deterministic Portfolio Approval and Review
+
+Stage 4 addresses a different kind of uncertainty: even a coherent trading proposal does not provide the verified account balance, current holdings, price, or risk limits required for portfolio action. Giving the Portfolio Manager unrestricted control over quantity would make the final operation depend on values embedded in generated prose. The stage therefore treats agent output as a proposal and places sizing, account updates, and later outcome review behind deterministic interfaces. The important quality drivers were reproducibility of numerical decisions, explicit approval authority, fail-closed behavior on missing inputs, and compatibility with the existing portfolio ratings and graph state.
+
+The stage receives a validated direction through `stage3.portfolio_handoff.v1`. The handoff must identify the instrument and trade date, contain a nonempty proposal and an unambiguous BUY/SELL/HOLD direction, and explicitly carry `execution_authorized=false`. It also includes a fingerprint so that a later approval can be tied to the same upstream evidence. Stage 4 rejects malformed or supposedly pre-authorized receipts rather than treating a READY upstream state as permission to execute. A compatibility reader can construct a normalized receipt from established state fields when an explicit one is absent, but it does not guess an action from ambiguous narrative.
+
+The numerical design separates snapshot validation, reference sizing, and hard-limit application. `AccountSnapshot` records cash, holdings, currency, price, timestamp, source and version information; symbol and date checks bind it to the handoff. Under the chosen reference rules, BUY quantity depends on `alpha_buy`, account value, and available cash; SELL applies `alpha_sell` to existing shares; HOLD has a zero reference quantity. The engine then applies transaction-amount, concentration, cash-reserve, and existing-share constraints. Its output contains both the reference and approved quantities, the binding limits, and the input and rule versions that explain the result. A quantity reduction is therefore justified by the calculation itself rather than by a later model-generated rationale.
+
+Account application is deliberately separate from pure approval. `AccountStore` checks an expected account version and a request identity derived from the snapshot and symbol, and uses temporary-file replacement for persistence. Repeating an identical approved operation returns its saved result, while a conflicting replay or stale version is rejected. The integration supports a simulated after-state and optional application to a supplied local store; it does not connect to a broker or assume an external account adapter. This separation keeps the approval engine deterministically testable against fixed local snapshots.
+
+Outcome review is another bounded path. Immutable `DecisionRecord` and `ReviewRecord` values retain the numerical decision basis and the later assessment. A bounded future-review window distinguishes PENDING, REJECTED, and ACCEPTED outcomes for ACTUAL, REFERENCE, or HOLD scenarios. Accepted records are filtered by decision and evaluation dates before any memory suggestion is admitted. The memory adapter uses the existing `TradingMemoryLog` rather than creating a second store; an admitted historical suggestion can preserve direction or reduce the proposed quantity, but cannot increase exposure beyond the current hard limits. Thus later observations contribute to a controlled future proposal without rewriting the earlier account decision.
+
+Several real integration findings refined this decomposition. The Portfolio Manager used a local structured-to-free-text branch, so a Stage 5 helper could not observe its actual fallback. Stage 4 now records that eligible switch once at the branch itself while propagating unrelated runtime failures. Review of the receiving bridge also required business dispositions to be bound to the exact proposal, Manager judgment, numerical inputs, and risk restrictions; a previously cleared disposition cannot be reused after those inputs change. Verification covers BUY and SELL sizing, missing or stale account data, duplicate replay, invalid handoffs, binding constraints, review outcomes, and reduced-only memory influence. The Stage 3/4 integration snapshot verified 199 focused tests, complementing the merged CI verification reported in Section 4.1.
+
+### 3.5 Stage 5 — Reliability, Audit, and Baseline
+
+Stage 5 addressed the reliability and evaluability of TradingAgents across existing execution boundaries. In the original system, the structured-output helper could interpret an execution exception as a reason to invoke a free-text model, while retries, run outcomes, and evaluation evidence were managed separately by model clients, data vendors, the CLI, and Decision Logs. These observations informed five requirements: `FR-001` for consistent error classification, `FR-002` for timeouts and bounded recovery, `FR-003` for technical fallback accounting, `AUD-001` for run-level audit, and `BAS-001` for reproducible baseline evaluation. Applying Attribute-Driven Design (ADD), we expressed reliability, auditability, security, and reproducibility as concrete quality scenarios. In particular, runtime faults had to retain their failure semantics, additional application requests needed a verifiable bound, audit failures could not alter trading outcomes, and missing measurements had to remain distinct from observed zeroes. Compatibility with the other stages and a limited implementation scope shaped the architectural choices.
+
+The architectural decomposition followed the system's existing responsibilities. The structured helper governed model-output compatibility; the LLM factory configured provider requests; the Data Router selected data vendors; and the CLI observed the execution lifecycle. Callback statistics and Decision Logs already supplied parts of the evidence required for evaluation. Rather than treating reliability as a new graph-level controller, we allocated three responsibilities to these boundaries: classification and execution policy, bounded recovery, and audit with offline evaluation. The corresponding Stage 5 ADRs compared shared classification against per-agent exception handling and graph-wide interception; bounded, local retries against general automatic recovery; and CLI-owned observation against agent-generated events or a combined online evaluation pipeline. The selected tactics preserved established interfaces while making the owner of each decision and side effect explicit.
+
+For error handling, `reliability.py` provides a shared vocabulary through `ErrorCategory`, sanitized `FailureInfo`, and `classify_error()`, leaving the decision to retry or change output format at the actual invocation boundary. The existing `structured.py` helpers permit a free-text transition for unsupported structured output, empty responses, or identifiable schema/parse failures, whereas timeout, authentication, rate-limit, network, and unknown runtime errors propagate to the caller. A run-scoped `record_fallback()` port records the transition where it occurs, exactly once. This distinction became consequential in cross-stage integration: Stage 1 and Stage 3 reused the common helper, but Stage 4's independent free-text branch required its own recording point. Conversely, a Stage 2 Research Manager repair ending in Hold was correctly treated as a business decision rather than a technical switch. The contract thus established consistent semantics without relocating control of the agents' business logic.
+
+Bounded recovery required a different allocation of control. The LLM factory forwards a configurable per-request timeout, while a concurrency-safe `RecoveryBudget` issues `RetryPermit` values for classified, idempotent Data Router reads. Application-level retries default to zero and are accounted for separately from provider SDK retries. This arrangement was chosen to bound additional requests at controllable execution points, rather than introducing automatic retries throughout the graph. Its implementation also tested the accuracy of the initial decomposition. Following the Router–vendor–HTTP call chain revealed existing retry and bypass behavior in Yahoo and Reddit paths: a Router-level counter alone would not account for every additional call and could duplicate recovery performed inside a vendor. The implementation therefore assigned retry permission to the effective call owner and prevented the Router from repeating an attempt already handled below it. Independent tests covered concurrent permits, propagation of the run-scoped budget through actual tool calls, vendor ordering, and budget exhaustion. The original quality scenario remained unchanged; the refined component ownership made its bound enforceable.
+
+For auditability, the CLI was selected as the owner of `AuditSession` because it can observe a run's start, completion, exception, and interruption in one place. The session records `success`, `review_required`, `failed`, or `interrupted` independently of audit completeness, and produces sanitized JSON and Markdown from the same facts using atomic file replacement. It obtains evidence from the execution boundary without introducing audit data into `AgentState` or changing the graph's decision interface. An M4 integration test exposed a discrepancy between the intended terminal-state contract and the existing persistence path: a blank or `UNKNOWN` final decision could be written to the Decision Log before the run was classified as failed. Moving decision validation before persistence, and testing that ordering directly, aligned the stored evidence with the CLI's terminal classification. The case extended verification from the output of an individual function to the sequence of operations spanning the CLI and the Decision Log.
+
+Baseline evaluation was likewise separated from execution. The read-only `baseline.py` aggregator combines a fixed manifest, terminal audit records, and Decision Logs; it pairs Original and Candidate cases by `case_id` and retains failed, pending, and unknown observations in the reported population. This design makes the statistical result traceable to existing run evidence rather than to implicit re-execution. Independent review identified a directional-coverage denominator error that had passed the initial tests, prompting closer examination of the statistical definition and its test oracle. For the Original reference, we used the initial-import commit `861d522`, checked that passive audit preserved observable behavior, executed six real graph cases, and calculated five-trading-day settlement in separate offline records. The detailed measurements are presented in Section 4.
+
+Implementation proceeded through bounded, agent-assisted increments supported by approved test scopes, negative-case tests, and independent review. These checks progressively connected architectural decisions to actual execution paths: the retry budget to vendor call ownership, fallback accounting to cross-stage invocation sites, and terminal-state classification to persistence order. M4's recorded offline regression passed 1,616 tests with three skipped, complemented by targeted integration checks. Taken together, the work shows how ADD informed the selection and allocation of tactics and how subsequent verification refined their implementation while preserving a coherent system architecture.
+
+## 4. System Integration, Evaluation, and Engineering Outcomes
+
+### 4.1 System-Level Integration and Verification
+
+Integration verification examined whether stage-level safeguards remained effective when executed as a connected end-to-end workflow. This required more than checking that individual validators returned expected values in isolation: a report restriction had to reach its consuming agent, a trading proposal had to remain advisory across the portfolio boundary, and runtime events had to be recorded at their actual call sites. Fixed-input graph and CLI tests exercised these interactions using controlled model replies, including negative scenarios in which incomplete or inconsistent state must block a normal downstream transition.
+
+The resulting acceptance evidence spans two complementary levels. At the behavioral level, cross-stage tests verify research handoff compatibility, preservation of risk-discussion state, completed-result validation, binding of portfolio review records to exact decisions and numerical inputs, and strict propagation of technical failures rather than silent conversion into business outcomes. In particular, a completed risk discussion cannot by itself authorize account changes, and prior review evidence cannot be reused once underlying inputs change. At the repository level, the fully merged codebase passed **3,000 offline tests** (`test/offline/` under `.github/workflows/ci.yml`), alongside static analysis, interface and permission checks, requirements schema validation, governance checks, and a CLI entry-point check. Together, these repository-wide gates establish a shared verification baseline while targeted integration cases document the exact behaviors protected.
+
+Crucially, this combination verifies controls at their actual points of use: a deterministic guard offers little protection if a graph path bypasses it, or if an approved output becomes detached from the evidence supporting it. Integration testing therefore verified both the presence of each safeguard and the preconditions under which downstream components may rely on its output.
+
+### 4.2 Original–Candidate Execution Evaluation
+
+The Original–Candidate experiments served as an end-to-end execution check under real operating conditions. Six paired cases covered AAPL, GOOGL, and AMZN on two historical trade dates. Both configurations produced six completed cases, with final decisions and resource usage recorded for comparison (Table 1).
+
+**Table 1.** Original–Candidate end-to-end execution summary.
+
+| Measure | Original | Candidate |
+|---|---:|---:|
+| Completed cases | 6 / 6 | 6 / 6 |
+| Logical LLM calls | 119 | 126 |
+| Observed tokens | 1,487,303 | 1,396,094 |
+
+Usage was recorded for all logical LLM calls in the selected completed cases. The experiments also retained the resulting ratings and derived five-trading-day returns against SPY. These observations provide a practical execution reference alongside the contract and regression tests used to assess the additional agent controls.
+
+### 4.3 Process Quality and the Evolution of Verification
+
+Early iterations surfaced two recurring weaknesses in how candidate changes were accepted. The first was local correctness without downstream compatibility: splitting the Stage 2 researcher's structured response into a separate schema appeared reasonable inside the research module, yet broke eight Stage 3 replay tests relying on the existing contract. The second was verification that checked plausible surface appearance rather than required behavior: three proposed Stage 1 rendering tests asserted substrings instead of actual status and flag values in each table row. Although technically distinct, both failures demonstrated that a component could pass its own checks while violating an assumption depended upon elsewhere in the pipeline.
+
+In response, we redefined the unit of acceptance. Rather than asking only whether a function produced valid-looking output, we specified the exact properties a downstream consumer was entitled to rely on. Requirements review sharpened these boundaries: Stage 1 separated recording a fetch outcome from classifying its quality, while Stage 2 distinguished genuinely absent quality metadata from supplied but contradictory metadata. The Stage 2 interface failure was resolved by retaining a single compatible claims envelope with optional response fields and keeping Research Manager-specific models private to the research module, enabling stricter internal validation without exporting implementation details to Stage 3. The guiding principle was to keep shared contracts stable while allowing internal representations to evolve within their owner's boundary.
+
+This perspective reshaped both test design and code review. Weak Stage 1 substring assertions were replaced with row- and cell-level checks on rendered tables, and relevant Stage 3 replay cases became part of evaluating research-schema modifications rather than being treated as unrelated downstream tests. Later reviews applied the same rigor to agent-generated decisions: Stage 3 extended its proposal guard to inspect every explicit action, including items embedded in lists, before committing Trader output, while Stage 4 restricted final-rating extraction to explicit Portfolio Manager-owned statements so that quoted ratings and unresolved `REVIEW` outcomes could not silently become executable decisions or reusable settlement memory. The goal was not to eliminate natural-language flexibility, but to enforce deterministic checks at the exact boundary where text acquires operational consequence. Reviewers increasingly probed candidate implementations with plausible invalid inputs and traced real caller and graph paths instead of accepting helper-level unit tests as sufficient proof.
+
+The team also learned to distinguish repairing a violated contract from expanding the architecture after every finding. Stage 2 preserved the existing downstream interface rather than introducing new shared schemas, and Stage 4 kept outcome review and simulated account approval as explicit, bounded operations instead of treating completed agent discussion as execution authority. These choices contained the blast radius of fixes and clarified ownership: the generating agent remained responsible for its advisory proposal, while deterministic code decided whether the proposal satisfied the next boundary. Requirements, contracts, and regression tests were updated alongside code changes so accepted behavior remained explicitly specified rather than inferred from whichever implementation passed.
+
+Stage 1 turned part of this artifact coordination into an automated workflow check. Under `REQ-GOV-003`, the prompt-change policy links versioned prompt files to an evaluation logbook, a CI semantic-gate checker, and dedicated regression tests. Whenever analyst prompt edits are detected, the checker enforces that a versioned prompt update and an evaluation entry recording a `PASS` verdict are committed alongside them, leaving non-prompt wiring edits unaffected while reserving substantive evaluation judgment for human review. This embeds prompt-change evidence directly into the PR lifecycle instead of deferring it to late-stage documentation.
+
+A later Stage 5 defect tested whether this discipline held for post-execution evidence. An audit record was initially linked to a Decision Log entry via a case key that could also match an earlier run. Adding a body digest alone proved insufficient: a second review showed that identical decision text could still belong to a different case or rating. Rather than accepting the initial patch, the team constructed counterexamples covering shared decision text, mismatched ratings, and missing case-owned entries. The final linkage required case identity, rating, and decision digest to match the same observed entry; whenever that binding failed, run outcome and usage remained preserved while derived settlement metrics were marked unverified. A complementary configuration check excluded mismatched Candidate cases from comparable aggregates without discarding their execution records. Both fixes narrowed the rules governing *which evidence may support which conclusion* without redesigning the audit subsystem.
+
+Subsequent verification work reflects this shift directly. The Stage 2 schema correction restored all affected replay tests; Stages 3 and 4 added regression coverage for contradictory actions, rating ownership, and review-state isolation; and Stage 5's decision-link tests were engineered to fail if the weaker body-only rule were ever reinstated. Across these fixes, the identified failure modes were locked down through targeted regression tests, CI checks, and explicit review criteria rather than ad hoc patches. More importantly, human review progressively established acceptance criteria before approving further implementation, keeping fixes anchored to the responsible boundary and preventing local workarounds from displacing inconsistencies downstream.
+
+Artifact co-evolution followed an explicit traceability loop: whenever a requirement, interface, prompt, or defect fix changed, the corresponding entries in `docs/req/requirements.yaml`, ADRs, `docs/architecture/invariants.md`, `docs/architecture/trace-matrix.md`, implementation code, tests, and governance records were checked for synchronization (Figure 2). Automated CI gates enforced schema validity, test-approval ordering, prompt-evaluation gate checks, static constraints, offline regressions, and AI-use log updates, while human PR reviewers assessed architectural intent, evaluation substance, downstream compatibility, and updates to `docs/review-memo.md`, `docs/bug-diary.md`, and `docs/debt-register.md`. As Deng Rui notes in Section 5.2, some Stage 2 governance documents were initially consolidated after feature PRs; later reviews tightened this practice by requiring related artifact updates to accompany code changes within the same PR.
+
+**Figure 2.** Change-triggered artifact and verification loop.
+
+```mermaid
+flowchart LR
+    C["Requirement / interface / prompt / defect change"] --> A["Registry, ADRs, invariants, trace matrix"]
+    C --> P["Prompt version and evaluation record, when affected"]
+    A --> U["Code, tests, review / bug / debt / AI-use records"]
+    P --> U
+    U --> G{"D7 CI blocking gates"}
+    G -->|Fail| U
+    G -->|Pass| H{"Human PR review"}
+    H -->|Revise| A
+    H -->|Approve| M["Accepted change"]
+```
+
+Tables 2 and 3 summarize the resulting process-quality evidence and cross-stage human oversight interventions across the five workstreams.
+
+**Table 2.** Process-quality evidence across iterations.
+
+| Dimension | Evidence and interpretation |
+|---|---|
+| **Requirement volatility** | Stage 1 separated fetch recording from quality classification; Stage 2 distinguished absent from contradictory quality metadata; Stage 5 formalized the constraint that terminal validation must precede Decision Log persistence. These refinements were recorded directly through registry and contract updates as acceptance conditions tightened. |
+| **Defect trends** | Early reviews primarily uncovered local output, formatting, and test-assertion weaknesses, whereas later iterations exposed cross-stage schema drift, flawed test oracles, and runtime ordering bugs (with Stage 2 alone documenting 21 resolved defects across nine PR batches). Together, targeted negative tests and the merged 3,000-test offline suite show convergence from local defects toward verified boundary enforcement. |
+| **Ambiguity resolution** | Explicit contracts separated missing from contradictory metadata, business Hold from technical fallback, upstream `READY` status from `execution_authorized=false`, and quoted ratings or unresolved `REVIEW` outcomes from authoritative Portfolio Manager decisions. Each distinction deterministically constrained permissible downstream transitions. |
+
+**Table 3.** Cross-stage human oversight interventions.
+
+| Stage | Failure Mode | Agent Output & Why Initial Checks Passed | Human Intervention & Permanent Guard Added |
 |---|---|---|---|
-| qiutian | 60249509 | Stage 1 analyst guardrails: requirements, ADR-002, implementation, tests, CI | Not recorded |
-| dengrui | 60189508 | Stage 2 Bull/Bear research & Research Manager: requirements, ADR-004, implementation, offline tests, AI-use log | Not recorded |
-| CUN Zhuohong | 60580313 | Stage 3 trader / risk debate | Not recorded |
-| shizhongqi | 60414267 | Stage 4 portfolio manager / memory | Not recorded |
-| Pending team confirmation | Pending team confirmation | Stage 5 audit / baseline / reporting | Not recorded |
+| **S1** | Weak rendering tests; missed state/terminal-turn paths; scope and lint gaps | Substring assertions could pass against a stub; the wrapper omitted tool results held in `state`; `WRAP_UP` escaped compaction; cached `ruff` hid an import-order error. | Replaced with row-level Markdown `Status`/`Flags` assertions; merged state and update histories with regression tests; blocked frozen-path drift; standardized on `ruff check --no-cache .`. |
+| **S2** | Schema drift; boundary and test-oracle blind spots | Split schemas broke eight S3 replays; malformed findings masked errors by list order, `\r` bypassed heading checks, normalization stripped operators/units, and passing a `list` instead of `records.append` disabled fallback assertions. | Restored a single `_ClaimsEnvelope`; isolated `research_support/manager_plan.py`; added reproducing negative tests, real SDK runtime-error checks, and S3 entry-point verification. |
+| **S3** | Proposal and ballot parsing leaks | Reasoning and tool metadata could enter visible proposal text; duplicate JSON keys in ballots and contradictory actions embedded in lists bypassed simpler parsing. | Hardened visible-text extraction; rejected duplicate ballot keys; extended proposal guards to inspect every explicit action, including list items. |
+| **S4** | Unobserved fallback; stale or unauthorized decisions | A local structured-to-free-text branch bypassed `record_fallback()`; prior dispositions could survive changed inputs; quoted ratings or unresolved `REVIEW` risked advancing as final decisions. | Recorded technical fallback at the owning branch; bound review dispositions to exact current inputs; restricted final ratings to explicit PM-owned statements and isolated unresolved review. |
+| **S5** | Retry bypass; persistence ordering; metric and audit-link flaws | Vendor-internal retries bypassed Router budgeting; blank/`UNKNOWN` decisions reached the log before validation; a baseline denominator error passed initial tests; body-only digest matching allowed audit–decision collisions. | Aligned retry permits with effective call owners; moved validation ahead of persistence; fixed the statistical test oracle; required case identity, rating, and digest to match the same Decision Log entry. |
 
-The final contribution assessment requires agreed weights that sum to the
-number of members, supported by commits, reviews and transcripts. That
-assessment remains outstanding in this review draft.
+Each intervention is documented across `transcripts/`, `docs/review-memo.md`, `docs/bug-diary.md`, and `docs/ai-use-log.yaml`, anchoring acceptance to concrete boundary invariants rather than initial happy-path checks.
 
-## 3. Software engineering process
+### 4.4 AI-Assisted Development and Evidence Scope
 
-### 3.1 Requirements engineering
+The project used coding agents for implementation, test development, and documentation, with human oversight recorded in `docs/review-memo.md`, `docs/ai-use-log.yaml`, and annotated sessions under `transcripts/`. The retained records capture both accepted agent contributions and human interventions that narrowed scope, corrected assumptions, or strengthened verification. The repository also separates development transcripts from independent review memos and experiment logs, preserving clear provenance for each engineering activity.
 
-We used a machine-readable requirements registry
-(`docs/req/requirements.yaml`) validated against `docs/req/req-schema.json`. Each
-entry follows the course's Appendix M catalogue: official ID prefixes
-(`REQ-FR-*`, `REQ-INV-*`, `ARCH-EA-*`, `REQ-COST-*`, `REQ-GOV-*`), a fit
-criterion of the form **metric + threshold + verification**, a MoSCoW priority,
-an explicit `depends_on` list and an explicit trade-off. The original Stage 1
-registry contains 24 requirements: 10 functional, 1 cost, 8 invariant,
-2 architectural constraint and 3 governance entries. The shared registry now
-retains those entries and appends 18 Stage 3 requirements, for 42 in total.
-Appendix A retains the Stage 1 counts.
+Overall, the evaluation combines the merged offline regression suite, fixed-input contract tests within and across stages, and real end-to-end execution runs. Together, this evidence verifies both functional workflow behavior and the deterministic controls governing how agent-generated outputs are interpreted, approved, and audited.
 
-The requirements were not written once and frozen. A structured audit against
-the design report, the team's Stage 2–5 documents and the Appendix M review
-material closed eight gaps: D-1 was split into recording (`REQ-FR-009`) and
-classification (`REQ-FR-001`); disabled mode (`REQ-FR-010`), the platform
-boundary (`ARCH-EA-002`) and render fidelity (`REQ-INV-008`) were added;
-FR-006/007/008 were clarified; and the deferred scope (prompt-injection,
-temporal consistency, other ID checks, and the removed D-5) was documented
-instead of silently omitted.
+## 5. Team Contributions and Individual Reflections
 
-### 3.2 Architecture
+### 5.1 Team Contributions
 
-ADR-002 records the chosen architecture: a **purely additive** `analyst_quality`
-state key with a merge reducer, plus one key in each analyst subgraph's export
-whitelist. The alternatives (an in-process registry; wrapping a parent-graph
-node) were evaluated and rejected because they lose checkpoint persistence or
-expand the graph-layer surface. The decision deliberately freezes the platform
-boundary (`dataflows/**`, `llm_clients/**`, `agents/tools.py`,
-`agents/structured.py`, `cli/**`, `default_config.py`) and keeps
-`TOOLS`, `WRAP_UP`, `create_*_analyst(llm)` and
-`take_turn(prompt, llm, tools, messages)` unchanged.
+The project was organized into five development stages. Each member was responsible for the requirements, design, implementation, and verification of an assigned stage, alongside shared contributions to integration and delivery (Table 4). The team confirmed equal relative contribution weights.
 
-The layer is delivered as one package (`src/tradingagents/guardrails/`) with one
-responsibility per module: ledger and prefetch staging, envelope contract,
-deterministic checks, evidence/currency resolution, send-time compaction,
-grading wrapper, policy and rendering. Import direction is one-way:
-analysts → guardrails → standard library/dataflows; guardrails does not import
-the graph, the agent state or other agent modules.
+**Table 4.** Team responsibilities and relative contributions.
 
-### 3.3 Test-first development and human supervision
+| Member | Primary Responsibilities | Additional Contributions | Relative Contribution |
+|---|---|---|---:|
+| **Qiu Tian** (60249509) | Stage 1: Analyst Quality Assessment and Guardrails | Requirements management, CI checks, Demo Video integration | 1.0 |
+| **Deng Rui** (60189508) | Stage 2: Research Debate and Research Manager | Cross-stage interface fixes, GitHub repository and submission materials review | 1.0 |
+| **Cun Zhuohong** (60580313) | Stage 3: Trader and Risk Analysis | Stage 3–4 interface integration, system-wide code review | 1.0 |
+| **Shi Zhongqi** (60414267) | Stage 4: Portfolio Management and Outcome Review | Presentation preparation, integrated system acceptance testing | 1.0 |
+| **Guo Leilei** (61023592) | Stage 5: System Reliability, Runtime Audit, and Baseline Evaluation | Project progress coordination, team content organization, cross-stage integration coordination, experimental evaluation, report integration | 1.0 |
 
-Every feature followed the Test Approval Gate:
+**Total relative contribution: 5.0; average: 1.0.**
 
-1. write the failing tests for the next small requirement;
-2. run them and show the expected red state;
-3. obtain supervisor approval and commit the tests;
-4. implement the minimal code;
-5. run lint and the full offline suite; report the diff and results;
-6. the supervisor reviews and commits.
+### 5.2 Individual Reflections
 
-The supervisor rejected three render-fidelity tests because they only
-substring-matched the whole summary block, and required table-row parsing with
-per-row Status/Flags assertions. Review also found two real defects before
-merge: the wrapper initially read only the current node's messages and missed
-tool results held in `state`; and `take_turn` initially compacted only normal
-turns, not the final WRAP-UP report turn. Both were covered by regression tests
-before the fixes. A CI-only `I001` import-order failure also exposed that a
-cached local `ruff check .` can mask issues; the team now uses
-`ruff check --no-cache .` locally.
+#### Qiu Tian — 60249509
 
-### 3.4 Verification
+I owned the Stage 1 analyst-layer guardrails end to end: the requirements registry and traceability, the architecture decision for the additive state channel (`ADR-002`), the deterministic checks (`D-1`–`D-4`, `ID-3`), the envelope and renderer, the wrapper and persistence, the send-time compaction path, the CI blocking gates, and the interface handoff to Stage 2. Supervising `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`) worked well when turning a precise test contract into small, working increments. It handled the mechanical parts of the work—pairing tool calls with results, producing JSON-safe envelopes, building the render table, and running the offline suite—quickly and with clear summaries. Keeping each batch small made every review tractable. The most important interventions were not code generation but review. I rejected three render-fidelity tests that only substring-matched the summary block because they would have passed against a stub, and required parsing the markdown table and asserting each row's status and flags instead. I also caught two real defects before merge: the wrapper initially read only the current node's messages and would have missed tool results held in `state`, and `take_turn` compacted only normal turns rather than the final `WRAP_UP` turn. The result-first ledger defect was the most dangerous because it would have left `D-1`/`D-2` silently blind in production while unit tests stayed green. Both fixes started with a reproducing regression test. I also stopped the agent from drifting into frozen platform layers and made the downstream integration boundary explicit. This experience reinforced that a green test suite is not the same as a correct contract. The coding agent implements what tests assert, so weak assertions are the main risk; tests must inspect real state shapes, table cells, and negative cases. I also learned not to trust cached local tooling after CI exposed an import-order error hidden by a cached `ruff` run, so we standardized on `ruff check --no-cache .`. Next time, I would freeze the full public helper interface (`get_quality`, `write_quality_summary`) and `D-4` evidence path before the first implementation batch and run the semantic evaluation gate on a real model earlier.
 
-Verification has three tiers:
+#### Deng Rui — 60189508
 
-- **Structural**: `ruff check --no-cache .`, `pip check`, `compileall`, the
-  export-surface gate and the permission/frozen-path gate.
-- **Regression**: the complete offline suite. The historical Stage 1 snapshot
-  recorded 1715 passed and three known macOS-only `test_cache_writes` failures
-  caused by the missing `errno.EDEADLOCK` (DEBT-001). Current integrated-source
-  results, interpreter versions and platform qualifications are recorded
-  separately in `docs/stage03/governance/delivery-manifest.json`.
-- **Behavioural**: fixed-sample positive/negative tests for every requirement
-  and invariant, including a full offline scripted graph run that asserts four
-  quality envelopes and four persisted quality files.
+My Stage 2 responsibility was transforming the Bull/Bear research debate and Research Manager from an unconstrained prompt exchange into a bounded, auditable pipeline compatible with Stage 1, Stage 3, and Stage 5. The central design lesson was drawing an unambiguous line between advisory language-model proposals and authoritative deterministic code. Rather than trusting prompt instructions to preserve evidence discipline, I enforced Stage 1 quality precedence, coordinate-level future-passage masking, pre-invocation `validate_research_state` checks, per-turn claim limits, conservative deduplication, deterministic fact verification, and Research Manager disposition and direction checks in code. Replacing raw cross-round debate history with compact summaries and per-claim linked excerpts kept prompt context bounded while retaining full audit trails inside `research_state`. Supervising `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`) across nine incremental PR batches (`pr1`–`pr9`) showed both the value and real limits of agent-assisted development. While `opencode` accelerated structured boilerplate and refactoring, it regularly overlooked subtle boundary invariants that passing happy-path tests hid: malformed Stage 1 findings masked readable errors depending on list order, standalone carriage returns bypassed multiline duplicate-heading checks, duplicate claims consumed new-claim budgets, and normalization stripped comparison operators and units. Keeping every fix in a separate `fix:` commit after writing a reproducing negative test turned review findings into permanent guards instead of silent rewrites. Cross-stage integration reviews taught me that module boundaries matter as much as local logic. When the agent introduced a split cross-round schema that broke eight Stage 3 replay tests and placed internal Manager models into shared `agents/schemas.py`, rejecting both proposals forced cleaner isolation via a single `_ClaimsEnvelope` and a private `research_support/manager_plan.py` module. Reviewing generated tests also caught a false-negative acceptance bug where passing a `list` instead of `records.append` silently disabled fallback checks, while adding real provider SDK runtime-error and Stage 3 entrypoint acceptance tests proved agent-written tests require the same scrutiny as production code. In a future iteration, I would update the repository's formal Appendix M registry (`docs/req/requirements.yaml`), ADR-004, invariant register, and bug diary inside each feature PR rather than consolidating governance documents afterward, and run the frozen Stage 5 baseline manifest comparison early to measure Stage 2 cost trade-offs empirically.
 
-The trace matrix maps every requirement to its enforcing component, test and
-runtime monitor. Invariants have dedicated tests that fail when the invariant is
-violated (report bytes, export surface, fail-closed, render safety, key
-stability, parallel merge, missing-not-healthy, render fidelity).
+#### Cun Zhuohong — 60580313
 
-### 3.5 CI blocking gates
+I was responsible for the Trader’s proposal, the risk discussion and optional vote, and the handoff to the Portfolio Manager. While reviewing the coding agent’s work, I saw the Trader write Sell in a Markdown bullet and Buy on the last line. The guard accepted Buy and the proposal reached `READY`. I hesitated over the bullet because our prompt asked the Trader to use lists. From the Portfolio Manager’s point of view, either line could reasonably be read as the instruction to follow.
 
-The GitHub workflow implements the six D7 gates: test approval (commit-order
-check), static analysis/contract/API-surface/permission checks, requirements
-schema validation, prompt semantic-evaluation gate, full regression suite, and
-the AI-use log gate. Branch protection must additionally require the `checks`
-job and human review for safety-critical paths; that part is a repository
-setting.
+I wanted two tests that differed by a single word. With Sell in the bullet and Buy on the last line, the guard had to reject the proposal. Changing the bullet to Buy should let the reply through with its original wording intact. Seeing those examples side by side made it easier for me to judge the agent’s fix. A rule that rejected every bulleted reply would pass the first test and fail the second. I also learned to look at how the Trader uses an action word. A Buy proposal still needs room to explain why someone might sell.
 
-### 3.6 Stage 4 — Portfolio Management
+In a separate test, `SUI-USDC` was labelled as a stock and the simulated ledger showed a purchase of 27 shares. I kept the fix in the Stage 3 approval bridge. The regression test began with an entry already in the ledger, and we checked that the file stayed unchanged after rejection. If we had started with an empty ledger, a bug that cleared the file could have looked like a successful rejection. We also checked that valid symbols such as `BRK-B` and `0700.HK` still passed.
 
-Stage 4 addresses the gap between a Portfolio Manager's textual rating and a
-safe, reproducible portfolio action. The upstream Trader and risk discussion
-provides a direction and proposal, but it does not provide an application
-quantity. The Stage 4 design therefore treats the handoff, account snapshot,
-price, baseline rule, and portfolio limits as explicit inputs to a
-deterministic approval boundary. The main architectural drivers were
-explainability, fail-closed behaviour, idempotent simulated-account updates,
-and compatibility with the existing Portfolio Manager output fields.
+I approved 24 regression cases before either fix was implemented. Next time I would work through these examples with the Stage 4 owner while we define the handoff. For each rejected proposal, I would write down what the Portfolio Manager should receive and which earlier records should still be there. That would give us a shared basis for reviewing the first implementation.
 
-The handoff boundary is implemented in
-src/tradingagents/portfolio_review/handoff.py. A valid receipt uses the
-stage3.portfolio_handoff.v1 contract, has READY status, an ISO trade date, a
-stock asset type, an unambiguous BUY, SELL, or HOLD direction, a non-empty
-proposal, and execution_authorized=false. The receipt also carries a
-fingerprint for traceability. The compatibility path can derive a normalized
-receipt from the current state when an explicit handoff is unavailable. It
-does not guess an action from ambiguous prose. A malformed or execution
-authorized handoff is rejected before account application.
+#### Shi Zhongqi — 60414267
 
-The deterministic approval design is separated into snapshot validation,
-reference sizing, and hard-limit application. For a BUY direction, the
-Rule-based Reference quantity is based on the supplied alpha_buy rule and the
-account value, with available cash preventing an implicit overdraft. For a
-SELL direction, alpha_sell is applied to the existing shares, so the
-reference quantity cannot create a short position. HOLD has zero reference
-quantity. The approval engine then applies the configured transaction amount,
-concentration, cash reserve, and existing-share limits. It returns the
-approval status, reference quantity, approved quantity, candidate limits,
-binding constraints, rule version, input record, and account-after values.
-The explanation is generated from the calculation, so a later language-model
-response does not invent why a quantity was reduced.
+My Stage 4 work focused on turning the Portfolio Manager's textual decision into a deterministic and auditable approval path. The most important design decision was to separate the Stage 3 direction from the quantity calculation. The Trader and risk discussion supplies a proposal and direction, while Stage 4 computes a Rule-based Reference quantity from an explicit account snapshot, price, and baseline rule. This made the approved quantity reproducible and allowed the system to report the binding portfolio constraint directly from the calculation. I also worked with the account and future-review boundaries. The simulated account store checks snapshot identity and account version, and duplicate requests replay idempotently. Future review distinguishes Actual, Reference, and HOLD outcomes before sending a validated reflection to the existing memory log. These boundaries helped keep deterministic policy decisions separate from language-model output and from later market observations. The Stage 5 interface review exposed a defect in the earlier fallback path. Portfolio Manager used a local structured-to-free-text branch, but the branch did not record the technical fallback. The correction adds one `record_fallback` call with the required error category and preserves runtime exception propagation. The focused tests verify that the fallback is recorded once and that normal PM outputs remain compatible. This work also changed how I assess AI-assisted development. A passing unit test was insufficient when the cross-stage interface contract was incomplete. The review required checking the actual call path, the ownership of the fallback event, the AI-use log, and the distinction between business HOLD and technical fallback. I learned to compare the implementation against the interface document and the repository governance files before treating a feature as delivered. In a future iteration I would freeze the Stage 3 handoff schema and the future-review record earlier, then make the AI-use session, test evidence, and report paragraph part of the same review checklist.
 
-The account boundary uses AccountSnapshot and AccountStore. A snapshot
-contains the symbol, currency, cash, shares, price, price timestamp, data
-sources, input mode, snapshot ID, and account version. The pipeline compares
-the snapshot symbol and UTC date with the handoff before sizing. AccountStore
-uses a request key based on the symbol and snapshot ID, checks the expected
-account version, and writes through a temporary file replacement. Replaying
-the same result returns an idempotent result. A changed duplicate or stale
-account version raises an error. This design keeps approval pure and makes
-account application an explicit, testable operation.
+#### Guo Leilei — 61023592
 
-Future review is implemented as a separate primitive. FutureRunReview
-classifies an approved outcome as ACTUAL when an actual quantity is supplied,
-REFERENCE when the approved action is executable without an actual quantity,
-and HOLD when the action or approved quantity produces no transaction. BUY and
-SELL returns use direction-correct signs, while HOLD returns zero. The memory
-adapter validates a non-empty reflection and delegates the result to the
-existing TradingMemoryLog interface. This avoids introducing a second memory
-store or changing the graph state shape. Full future-window admission,
-ReviewRecord persistence, benchmark alpha, and reduction-only memory
-suggestions remain explicit follow-up interfaces.
-
-The Stage 5 contract exposed a second integration boundary. The Portfolio
-Manager retained a local structured-to-free-text fallback branch instead of
-using the complete shared helper. The branch now records exactly one
-technical fallback event before the free-text call. It uses
-STRUCTURED_UNSUPPORTED when structured output is unavailable and SCHEMA_PARSE
-when the structured result is empty or explicitly unparseable. Timeout,
-authentication, rate-limit, network, and unknown runtime exceptions continue
-to propagate. The PM prompt, final_trade_decision, final_rating, and
-AgentState remain compatible.
-
-Verification uses deterministic offline fixtures. The focused Stage 4 and
-reliability suite passes 124 tests. Ruff and compileall pass for the changed
-source and test files. The full offline suite in the current master passes
-1627 tests and reports three known macOS failures in Windows-lock simulation
-tests because errno.EDEADLOCK is unavailable on macOS. The tests cover
-constrained BUY sizing, SELL limits, handoff fingerprints, symbol and date
-checks, idempotent account replay, stale versions, Actual/Reference/HOLD
-classification, memory feedback, and the single-owner fallback event.
-
-The integrated Stage 3 receiving bridge now supplies the validated control and
-vote boundary. DecisionRecord and ReviewRecord persistence, fixed-window
-admission and reduction-only historical influence are implemented in the Stage
-4 package. Live external account adapters, reviewer authentication and
-benchmark-relative alpha remain application-level follow-up boundaries.
-
-### Stage 4 completion addendum
-
-The Stage 4 path now persists immutable DecisionRecord and ReviewRecord values,
-including the full numerical decision basis. Fixed-window review produces
-explicit PENDING, REJECTED and ACCEPTED outcomes for Actual, Reference and HOLD
-scenarios. Accepted reviews are deduplicated and filtered by decision and
-evaluation dates before they can influence a later candidate. The memory
-suggestion keeps the current direction, can only reduce quantity, and remains
-within the existing hard limit. The supplied master(6) snapshot passes 199
-focused Stage3/Stage4 cases and 2,956 offline tests with the three known macOS
-failures in Windows-only lock simulation tests. The local checkout reproduces
-90 focused Stage4 cases and 1,722 offline passes, with the same three macOS
-failures plus one sandbox cleanup failure in `test_no_data_handling.py`. Live
-external account adapters,
-authenticated reviewer identity and benchmark-relative alpha remain application
-boundaries.
-
-### 3.7 Stage 2 — Bull/Bear Research and Research Manager (Team Outline §3.2)
-
-In the baseline TradingAgents workflow, Bull and Bear researchers debate over
-raw conversational history without inspecting Stage 1 `analyst_quality`,
-filtering future-dated passages, checking quantitative claims, or validating
-Research Manager output before handing `investment_plan` to Stage 3. These
-weaknesses exposed downstream trading decisions to three concrete failure modes:
-corrupted or lookahead-leaked analyst text could serve as directional evidence,
-debates expanded prompts unchecked without structured accountability, and
-malformed Manager prose or provider runtime errors could silently bypass
-format contracts or fabricate a Hold decision. Stage 2 addresses these gaps
-through fourteen requirements (`REQ-INV-027`–`032`, `REQ-FR-033`–`037`,
-`ARCH-EA-004`, `REQ-SEC-002`, and `REQ-COST-004`) governed by four overriding
-architectural drivers: evidence integrity across Stage 1 handoffs, bounded
-context and model-call budgets, strict schema compatibility with Stage 3, and
-fail-closed separation between business content repairs and Stage 5 runtime
-exceptions, while keeping baseline behavior unchanged when `research_enabled`
-remains `False` (`REQ-INV-032`).
-
-Following Attribute-Driven Design (`ADR-004`), three candidate architectures were
-evaluated: prompt-only free-text debate (Option A), bounded deterministic
-structured cross-rounds with an isolated Manager validator (Option B, chosen),
-and adaptive LLM-driven convergence with crash-resumable execution (Option C).
-Option B best balanced deterministic invariant enforcement against sprint
-complexity, isolating three consequential design decisions. First, rather than
-replaying raw debate history or even a compressed prior-turn prose recap, Bull
-deterministically builds a versioned `research_state` snapshot (`snapshot_id`
-via SHA-256) and `shared_brief` after masking future-dated passages in original
-report coordinates (`REQ-INV-028`), Bear validates and reuses that exact
-snapshot in the researcher reuse path prior to any LLM call rather than inside
-`build_research_state` (`REQ-INV-029`), and cross-round prompts inject only
-compact accepted summaries, frozen opposing assignments, Stage 1 quality limits,
-and literal brief excerpts resolved strictly by each claim's `evidence_ids`
-without synthesizing text for unknown IDs (`REQ-FR-033`, `REQ-FR-036`). Second,
-explicit Stage 1 envelope identity conflicts (`schema_version`, `analyst`,
-`symbol`, `trade_date`, or byte-exact `report_md`) classify as `excluded` while
-missing metadata classifies as `unverified` and readable `severity=error`
-findings override malformed sibling findings regardless of list order
-(`REQ-INV-027`, `REQ-SEC-002`). Third, to protect cross-stage ownership
-(`ARCH-EA-004`), internal Manager models (`EnhancedResearchPlan`,
-`ManagerDisposition`) live privately inside `research_support/manager_plan.py`
-instead of shared `agents/schemas.py`, and researcher structured output retains
-a single `_ClaimsEnvelope` with optional `responses` so Stage 3 replay test
-doubles remain compatible.
-
-Stage 2 instantiates these decisions cleanly across dedicated modules and
-minimal additive graph hooks. `src/tradingagents/agents/research_support/quality.py`
-reads `state["analyst_quality"]` read-only and never mutates Stage 1 reports
-or Stage 1's reducer. `research_support/research_state.py` builds the shared
-brief, registers independent openings exactly once per researcher, freezes up to
-three opposing claims per round ordered by `high` to `low` priority and
-discovery order across at most two complete cross rounds, tracks `agree`,
-`oppose`, and `unresolved` assignment responses (logging `missing`, `duplicate`,
-`invalid`, and `unknown` anomalies rather than dropping them), updates
-`pending_claims`, and assembles deterministic cross prompts while leaving
-`investment_debate_state.history`, raw `original_reply`, rejected claims, and
-duplicates in state solely for audit. `research_support/claims.py` and
-`fact_check.py` enforce single-call structured extraction, per-turn caps (three
-new claims, 600 characters each), conservative deduplication preserving
-comparison operators, units, and permille signs without letting duplicates or
-rejected items poison budgets or targets, separate unique versus total citation
-counts, and deterministic checks over prices, RSI, units, dates, negations, and
-residual assertions (`REQ-FR-034`, `REQ-FR-035`). `research_manager.py` and
-`manager_validation.py` enforce evidence-reference validity, mandatory non-blank
-dispositions for every high-priority accepted or unresolved claim (including
-already-answered high unresolved claims exposed via `Required dispositions`),
-non-supporting directional backing, and five-tier recommendation-to-action
-consistency (`REQ-FR-037`). Content failures allow one same-path repair before
-emitting a programmatic three-section Hold (`<=2` LLM calls, zero technical
-fallback logs), whereas provider runtime exceptions propagate unchanged to
-Stage 5 and `record_fallback` captures eligible technical switches only
-(`REQ-INV-030`, `REQ-INV-031`). Only three shared files carry additive Stage 2
-wiring (`state.py`, `conditional_logic.py` decoupling `research_max_cross_rounds`
-from legacy `max_debate_rounds`, and `trading_graph.py` folding
-`RESEARCH_SCHEMA_VERSION` into checkpoint signatures).
-
-Implementation proceeded using `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`)
-across nine incremental PR batches (`pr1`–`pr9`, `AIU-2026-11-09-S2-001` through
-`AIU-2026-11-20-S2-016`), merged through PR #31 (`f6feb90`) on baseline
-`b6d1c6b`. Human supervision enforced explicit architectural option selection,
-test-first gating, and boundary inspection. Review and negative tests uncovered
-and fixed 21 real defects in dedicated `fix:` commits without rewriting history:
-malformed findings masking readable errors (`dc45458`), standalone `\r`
-bypassing duplicate-heading checks (`d51690e`), coordinate lookahead leaks
-(`be59d34`), date/unit/negation fact-check gaps (`09d27ba`, `cf26688`),
-duplicates poisoning budgets or dropping comparison operators (`6d41418`,
-`96519db`, `987df65`), legacy snapshots skipping cross rounds (`5dba5d2`), a
-split cross-round schema breaking eight Stage 3 replay tests (`625512a`),
-internal Manager schemas polluting shared `schemas.py` (`5092355`), hidden
-answered disposition targets (`9742d3f`), and an acceptance test passing a
-`list` instead of `records.append` to the fallback recorder.
-
-Local offline verification on `dev/dengrui` @ `b6d1c6b` (prior to PR #32–#35)
-passed Ruff (`--no-cache`), all **392 focused Stage 2 tests** across 19
-deterministic modules (`test/offline/test_research_*.py` and
-`test/offline/test_stage2_manager_acceptance.py`), and **2,951 full offline
-tests** (`108` subtests), including real Stage 1 `guard_analyst`, real Stage 3
-`Stage3Guard`/Trader handoffs, and real provider SDK `APIConnectionError` /
-`InternalServerError` failure paths (`f44ffe3`). These offline results do not
-establish live-market accuracy, measured Candidate-versus-Baseline token
-savings, or post-PR-#35 merged CI pass status. Four explicit boundaries remain
-deferred (`DEBT-011`–`DEBT-014`): empirical token/latency benchmarking
-(`REQ-COST-004`) and Bull/Bear order-swap experiments, adaptive convergence
-early-stopping and global semantic deduplication, automatic export of
-`research_state` into final audit JSON alongside post-crash `exactly-once`
-resume, and general natural-language semantic fact checking or a whole-run
-global deadline.
-
-## 4. Process quality evidence
-
-### 4.1 Requirement volatility and ambiguity
-
-- The 24 Stage 1 requirements retain their verified registry status; the Stage 1 cost requirement is REQ-COST-001 (send-time compaction). The 18 appended Stage 3 requirements have their own implementation and verification references.
-- The audit split one ambiguous requirement (D-1) into recording and
-  classification, and removed D-5 after evidence showed the observed stall was a
-  provider issue rather than a code defect.
-- The boundary between Stage 1 and downstream integration is documented: the
-  downstream one-line `render_quality_summary` calls belong to the Stage 2/3/4
-  owners because those paths are frozen for Stage 1.
-- Stage 2 formalized 14 requirements (`REQ-INV-027`–`032`, `REQ-FR-033`–`037`,
-  `ARCH-EA-004`, `REQ-SEC-002`, `REQ-COST-004`) from `Stage2_Requirements_v3.0.md`
-  through baseline `b6d1c6b` (PR #31), keeping unimplemented items (adaptive
-  early-stop, `research_state` JSON export, crash-resumable `exactly-once`,
-  empirical cost benchmarking, and general NLI verification) explicitly marked
-  deferred (`DEBT-011`–`DEBT-014`) and reconciling IDs against Stage 4/5 updates
-  on `origin/master` (`6196d6c`).
-
-### 4.2 Defect trends
-
-| Defect | Detection | Class | Fix |
-|---|---|---|---|
-| Wrapper missed tool results stored in state | Supervisor review against the real node shape | Hidden dependency | Merge state + result histories with dedupe; regression test |
-| WRAP-UP turn was not compacted | Supervisor review of `take_turn` | Coverage gap | Move compaction to function entry; regression test |
-| CI `I001` masked by local ruff cache | GitHub CI | Environment/process | Import fix; use `ruff --no-cache` locally |
-| Three macOS-only lock tests | Local baseline | Environment/test portability | DEBT-001; do not modify tests |
-
-Stage 2 human review and negative testing across `pr1`–`pr9` resolved 21
-discrete defects in follow-up `fix:` commits (`BUG-2026-11-09-S2-01` through
-`BUG-2026-11-20-S2-08`):
-
-| Defect (Stage 2) | Detection | Class | Fix |
-|---|---|---|---|
-| Malformed Stage 1 finding masked readable error (`dc45458`) | Review & negative test | Order-dependent precedence | Error-first scan independent of list order |
-| Standalone `\r` bypassed duplicate heading check (`d51690e`) | Adversarial edge test | Input normalization | Normalize CRLF/CR to LF before section match |
-| Future passages & dual-date sentences leaked (`be59d34`, `cf26688`) | Boundary tests | Lookahead / attribution | Coordinate-level masking; per-observation dates |
-| Duplicates consumed budget & lost operators (`6d41418`, `96519db`, `987df65`) | Negative budget/unit tests | Deduplication ordering | Dedupe before budget; keep operators/units/permille |
-| Split cross schema broke 8 Stage 3 replay tests (`625512a`) | Full offline regression | Cross-stage dependency | Single `_ClaimsEnvelope` with optional `responses` |
-| Internal Manager schema entered shared `schemas.py` (`5092355`) | Cross-stage scope review | Architecture boundary | Isolate inside `research_support/manager_plan.py` |
-
-### 4.3 Co-evolution of artifacts
-
-Requirements, ADR, invariants, trace matrix, review memos, debt register, bug
-diary, CI gates and the AI-use log were updated in the same sprint as the code.
-The inherited AI-use entries identify opencode and
-`cityu/CS5351/DeepSeek-V4-Flash`. The appended Stage 3 entry records an
-OpenCode session using the same identifier for usage-record
-review and cleanup. It does not establish authorship of earlier Stage 3
-implementation work. Erroneous imported provider records remain removed
-following the owner's attestation; the supplied Stage 1 transcript does not
-establish Stage 3 tool or model usage.
-The review memo records each verdict; the annotated D5 transcript marks
-Stage 1 human interventions and their rationale.
-
-For Stage 2, the 14 requirements (`docs/req/requirements.yaml`), ADR-004,
-`INV-S2-1`–`6`, trace matrix, memory/permission/runtime-policy sections, nine
-`docs/review-memo.md` entries (`RM-2026-11-09-S2-01`–`09`), `DEBT-011`–`014`,
-eight bug-diary entries, and `docs/ai-use-log.yaml` (`AIU-2026-11-09-S2-001`–`016`
-under `opencode` / `cityu/CS5351/DeepSeek-V4-Flash`) co-evolved with code across
-`pr1`–`pr9` (`8b6a43a`..`b6d1c6b`) and were re-aligned against `origin/master`
-(`6196d6c`).
-
-### 4.4 What human oversight caught that the agent did not
-
-- Three weak render-fidelity assertions that would have passed a stub.
-- The result-first ledger bug that would have made D-1/D-2 blind in production.
-- The missing WRAP-UP compaction that would have defeated half of the cost
-  saving on the largest send.
-- A cached-lint false green that only fresh CI exposed.
-- Scope drift risks: the agent was stopped from expanding into frozen layers,
-  and the downstream integration boundary was assigned to the owning stages.
-- Stage 2 human oversight caught architectural, cross-stage, and test defects
-  missed by happy-path checks: rejected placing internal
-  `EnhancedResearchPlan` / `ManagerDisposition` in shared `agents/schemas.py`
-  (`5092355`); caught a split cross-round schema breaking eight Stage 3 replay
-  tests (`625512a`); caught standalone `\r` bypassing Manager duplicate-heading
-  validation (`d51690e`); caught answered high-priority `unresolved` claims
-  missing from the Manager disposition prompt (`9742d3f`); and caught an
-  acceptance test passing a `list` instead of `records.append` to the fallback
-  recorder.
-
-## 5. Individual reflections
-
-The deliverable requires a 300–500 word reflection per member, identified by
-name and student ID. Stage 1 (`qiutian`), Stage 2 (`dengrui`), and Stage 4
-(`shizhongqi`) reflections are included below; Stage 3 and Stage 5 reflections
-remain to be added before final submission.
-
-### qiutian — Individual Reflection
-
-**Name / Student ID: qiutian / 60249509**
-
-I owned the Stage 1 analyst-layer guardrails end to end: the requirements
-registry and traceability, the architecture decision for the additive state
-channel (`ADR-002`), the deterministic checks (`D-1`–`D-4`, `ID-3`), the
-envelope and renderer, the wrapper and persistence, the send-time compaction
-path, the CI blocking gates, and the interface handoff to Stage 2.
-
-Supervising `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`) worked well when
-turning a precise test contract into small, working increments. It handled the
-mechanical parts of the work—pairing tool calls with results, producing
-JSON-safe envelopes, building the render table, and running the offline
-suite—quickly and with clear summaries. Keeping each batch small made every
-review tractable.
-
-The most important interventions were not code generation but review. I
-rejected three render-fidelity tests that only substring-matched the summary
-block because they would have passed against a stub, and required parsing the
-markdown table and asserting each row's status and flags instead. I also caught
-two real defects before merge: the wrapper initially read only the current
-node's messages and would have missed tool results held in `state`, and
-`take_turn` compacted only normal turns rather than the final `WRAP_UP` turn.
-The result-first ledger defect was the most dangerous because it would have left
-`D-1`/`D-2` silently blind in production while unit tests stayed green. Both
-fixes started with a reproducing regression test. I also stopped the agent from
-drifting into frozen platform layers and made the downstream integration
-boundary explicit.
-
-This experience reinforced that a green test suite is not the same as a correct
-contract. The coding agent implements what tests assert, so weak assertions are
-the main risk; tests must inspect real state shapes, table cells, and negative
-cases. I also learned not to trust cached local tooling after CI exposed an
-import-order error hidden by a cached `ruff` run, so we standardized on
-`ruff check --no-cache .`. Next time, I would freeze the full public helper
-interface (`get_quality`, `write_quality_summary`) and `D-4` evidence path
-before the first implementation batch and run the semantic evaluation gate on a
-real model earlier.
-
-### shizhongqi — Individual Reflection
-
-**Name / Student ID: shizhongqi / 60414267**
-
-My Stage 4 work focused on turning the Portfolio Manager's textual decision
-into a deterministic and auditable approval path. The most important design
-decision was to separate the Stage 3 direction from the quantity calculation.
-The Trader and risk discussion supplies a proposal and direction, while Stage
-4 computes a Rule-based Reference quantity from an explicit account snapshot,
-price, and baseline rule. This made the approved quantity reproducible and
-allowed the system to report the binding portfolio constraint directly from
-the calculation.
-
-I also worked with the account and future-review boundaries. The simulated
-account store checks snapshot identity and account version, and duplicate
-requests replay idempotently. Future review distinguishes Actual, Reference,
-and HOLD outcomes before sending a validated reflection to the existing memory
-log. These boundaries helped keep deterministic policy decisions separate from
-language-model output and from later market observations.
-
-The Stage 5 interface review exposed a defect in the earlier fallback path.
-Portfolio Manager used a local structured-to-free-text branch, but the branch
-did not record the technical fallback. The correction adds one
-record_fallback call with the required error category and preserves runtime
-exception propagation. The focused tests verify that the fallback is recorded
-once and that normal PM outputs remain compatible.
-
-This work also changed how I assess AI-assisted development. A passing unit
-test was insufficient when the cross-stage interface contract was incomplete.
-The review required checking the actual call path, the ownership of the
-fallback event, the AI-use log, and the distinction between business HOLD and
-technical fallback. I learned to compare the implementation against the
-interface document and the repository governance files before treating a
-feature as delivered. In a future iteration I would freeze the Stage 3
-handoff schema and the future-review record earlier, then make the AI-use
-session, test evidence, and report paragraph part of the same review
-checklist.
-
-### dengrui — Individual Reflection
-
-**Name / Student ID: dengrui / 60189508**
-
-My Stage 2 responsibility was transforming the Bull/Bear research debate and
-Research Manager from an unconstrained prompt exchange into a bounded,
-auditable pipeline compatible with Stage 1, Stage 3, and Stage 5. The central
-design lesson was drawing an unambiguous line between advisory language-model
-proposals and authoritative deterministic code. Rather than trusting prompt
-instructions to preserve evidence discipline, I enforced Stage 1 quality
-precedence, coordinate-level future-passage masking, pre-invocation
-`validate_research_state` checks, per-turn claim limits, conservative
-deduplication, deterministic fact verification, and Research Manager disposition
-and direction checks in code. Replacing raw cross-round debate history with
-compact summaries and per-claim linked excerpts kept prompt context bounded
-while retaining full audit trails inside `research_state`.
-
-Supervising `opencode` (`cityu/CS5351/DeepSeek-V4-Flash`) across nine
-incremental PR batches (`pr1`–`pr9`) showed both the value and real limits of
-agent-assisted development. While `opencode` accelerated structured boilerplate
-and refactoring, it regularly overlooked subtle boundary invariants that passing
-happy-path tests hid: malformed Stage 1 findings masked readable errors
-depending on list order, standalone carriage returns bypassed multiline
-duplicate-heading checks, duplicate claims consumed new-claim budgets, and
-normalization stripped comparison operators and units. Keeping every fix in a
-separate `fix:` commit after writing a reproducing negative test turned review
-findings into permanent guards instead of silent rewrites.
-
-Cross-stage integration reviews taught me that module boundaries matter as much
-as local logic. When the agent introduced a split cross-round schema that broke
-eight Stage 3 replay tests and placed internal Manager models into shared
-`agents/schemas.py`, rejecting both proposals forced cleaner isolation via a
-single `_ClaimsEnvelope` and a private `research_support/manager_plan.py` module.
-Reviewing generated tests also caught a false-negative acceptance bug where
-passing a `list` instead of `records.append` silently disabled fallback checks,
-while adding real provider SDK runtime-error and Stage 3 entrypoint acceptance
-tests proved agent-written tests require the same scrutiny as production code.
-
-In a future iteration, I would update the repository's formal Appendix M
-registry, ADR-004, invariant register, and bug diary inside each feature PR
-rather than consolidating governance documents afterward, and run the frozen
-Stage 5 baseline manifest comparison early to measure Stage 2 cost trade-offs
-empirically.
-
-## 6. AI use and transcripts
-
-- `docs/ai-use-log.yaml`: shared records of agent, model, session, changed paths,
-  verification and human review. Historical course records identify
-  OpenCode/DeepSeek sessions, including the local repair and integration
-  records.
-- `docs/stage03/governance/ai-use-log.yaml`: Stage 3 module record. The erroneous
-  imported provider records were removed on 2026-11-17 at the owner's
-  attestation. One independently verified OpenCode/DeepSeek session is now
-  recorded for usage-record cleanup only.
-- `docs/code-governance/stage3-imported-records.json`: the erroneous imported
-  provider evidence was cleared on 2026-11-17; no replacement is claimed.
-- `transcripts/60249509-qiutian.md` and the raw
-  `transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json`: the annotated OpenCode
-  session identifying CityU DeepSeek for Stage 1. It does not cover Stage 3.
-- The unchanged shared AI-use checker requires the designated OpenCode/DeepSeek
-  identity. The 68 inherited master entries satisfy it. The verified Stage 3
-  entry uses its actual personal-provider identifier, which does not satisfy
-  the checker's fixed CityU identifier. That policy mismatch and the incomplete
-  earlier Stage 3 session evidence remain outstanding.
-- `AGENTS.md`, `Prompt.md`, `.opencode/rules.md`, `.agent/rules.md`: the
-  coding-agent governance and launch prompt.
-- Stage 2 AI-use disclosure and transcript: entries `AIU-2026-11-09-S2-001`
-  through `AIU-2026-11-20-S2-016` in `docs/ai-use-log.yaml` (`opencode`,
-  `cityu/CS5351/DeepSeek-V4-Flash`) and annotated intervention summary
-  `transcripts/60189508-dengrui.md` covering `pr1`–`pr9` (`8b6a43a`..`b6d1c6b`).
-
-## 7. Limitations and future work
-
-- The semantic-evaluation gate blocks unapproved `prompts/` changes and requires a
-  new EVA PASS plus a prompt-version bump; no prompt change was made in this
-  iteration, so no model-based evaluation was required.
-- The first-version audit does not cover analyst data-plane degradation (team
-  decision, DEBT-004).
-- Quality-file persistence uses the results directory; downstream prompt
-  injection is owned by the consuming stages.
-- The report length is well below the 10,000-word / 15-page target until the team
-  adds member sections and reflections.
-- Stage 2 deferred scope (`DEBT-011`–`DEBT-014`): empirical baseline-vs-Stage-2
-  token/latency benchmarking (`REQ-COST-004`) and Bull/Bear order-swap
-  robustness tests, adaptive convergence-based early stopping, global
-  cross-round semantic deduplication, automatic persistence of `research_state`
-  to final audit JSON, post-crash automatic checkpoint recovery with
-  external-call `exactly-once` guarantees, general natural-language semantic
-  fact checking, and a whole-run global deadline.
-
-## Appendix A — Stage 1 requirement counts
-
-| Type | Count |
-|---|---:|
-| Functional (`REQ-FR-*`) | 10 |
-| Cost (`REQ-COST-*`) | 1 |
-| Invariant (`REQ-INV-*`) | 8 |
-| Architectural constraint (`ARCH-EA-*`) | 2 |
-| Governance (`REQ-GOV-*`) | 3 |
-| **Total** | **24** |
-
-## Appendix B — Historical Stage 1 verification snapshot
-
-- `ruff check --no-cache .`: pass
-- `python -m pytest test/offline`: 1715 passed; 3 known macOS-only failures
-- D7 gate scripts at that baseline: schema (24 requirements), exports, test
-  approval, semantic gate, AI-use log and permissions passed locally.
-
-These retained results describe the Stage 1 baseline. They do not establish
-acceptance of the current integrated branch. Current run records and the
-actual pull-request checks must be read separately, including the outstanding
-course-session and source-owner review requirements described in section 6.
+My primary responsibility was Stage 5, covering runtime reliability, CLI audit, baseline evaluation, and integration with other stages. I also helped coordinate shared reporting and integration work, which made the relationship between local code quality and overall delivery particularly visible to me. In earlier work with coding agents, I tended to begin with an implementation request and rely on subsequent reviews to identify problems. This often produced code quickly, but successive fixes could generate further review findings without bringing the project substantially closer to completion. For this project, I moved more of the decision-making upstream. Following Attribute-Driven Design (ADD), I translated requirements into quality-attribute scenarios, evaluated alternative tactics, and allocated responsibilities across existing components before authorizing bounded implementation tasks. ADRs and interface contracts then provided concrete criteria for assessing the agent's changes beyond whether tests passed. The limits of that preparation became clearer during implementation. Although we had specified a shared retry budget, tracing the Router–vendor call chain revealed existing lower-level retries that a Router-only implementation would not account for. In another case, terminal-state validation was specified, yet integration tests showed that an invalid final decision could be persisted before validation occurred. Independent review also identified an incorrect denominator in a baseline metric that the initial tests had accepted. These were different problems, but each showed that verification must examine the assumptions connecting architecture, code paths, and test oracles. Accordingly, I became more systematic about reviewing proposed file scopes, tracing cross-stage interfaces, and requiring a reproducible failure before initiating another fix. Coordinating integration also made prioritization essential: issues affecting core behavior, interface contracts, or trustworthy evidence warranted immediate attention, whereas lower-impact refinements could be documented without delaying delivery. I learned that a productive development process is not measured by the absence of review findings, but by whether reviews lead to proportionate corrections and demonstrable progress. Most importantly, working with a coding agent reinforced my responsibility for architectural judgment and evidence-based acceptance. In future projects, I would inspect inherited call paths earlier, express negative cases directly in architectural acceptance tests, and review test oracles as rigorously as the implementation.
