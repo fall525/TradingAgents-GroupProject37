@@ -30,7 +30,6 @@
     "docs/stage03/Stage03_Validation_EN.md",
     "docs/stage03/Stage3_Interface_Contract_v1.1.md",
     "docs/stage03/Stage3_Requirements_v1.1.md",
-    "docs/stage03/governance/003-stage3-integration-reopen.patch",
     "docs/stage03/governance/adr-stage3.md",
     "docs/stage03/governance/ai-use-log.yaml",
     "docs/stage03/governance/architecture-blueprint.md",
@@ -132,7 +131,6 @@
     "test/offline/test_startup_config.py",
     "tools/apply_stage03.py",
     "tools/check_stage03.py",
-    "tools/set_stage03_owner.py",
-    "transcripts/60580313-zhuohongcun.md"
+    "tools/set_stage03_owner.py"
   ]
 }
