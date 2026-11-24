@@ -95,6 +95,7 @@
     "docs/stage03/governance/runtime-policy-catalog.md",
     "docs/stage03/governance/trace-matrix.md",
     "docs/stage03/stage3-trader-risk-design-report.md",
+    "docs/stage1/stage1-analyst-guardrails-report.md",
     "examples/baseline_manifest.json",
     "examples/stage03_handoff.py",
     "prompts/prompt_v1.0.yaml",
@@ -386,6 +387,7 @@
     "tools/check_stage03.py",
     "tools/set_stage03_owner.py",
     "transcripts/.gitkeep",
+    "transcripts/60249509-qiutian.md",
     "transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json"
   ],
   "project_file_count": 381,
@@ -701,6 +703,7 @@
         "test/offline/test_yahoo_snapshot.py": "07dbc3d7edb93ffee0a6dae8739d3396958adc13",
         "test/offline/test_yfinance_stale_ohlcv_guard.py": "5acff5cfba6d29e0d7e5b8bc3038fdf814587ec2",
         "transcripts/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "transcripts/60249509-qiutian.md": "f8335f37953a1e8227042ed01c82e39210ee4c68",
         "transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json": "6c5b180c1ed3eb49c2998e1cf699e0e90df9cd57"
       }
     }
@@ -1043,6 +1046,7 @@
     "docs/stage03/governance/runtime-policy-catalog.md": "c552b9cf371a1a6051f0df82f3652ee169ffb7ed3376bd0a6daa904327b19393",
     "docs/stage03/governance/trace-matrix.md": "77ef519f87b879eb40456c92e6253da96721e1b27d68541d78d4b8c6d5222b4b",
     "docs/stage03/stage3-trader-risk-design-report.md": "50ac60e1cddd2d1835ec6fd04454e482aeeab6eac735879751de2c0d1237d87e",
+    "docs/stage1/stage1-analyst-guardrails-report.md": "aba95a11b49f3754ac1a24081c59cd277f170f1de7c8b87162201bb0fd2a037a",
     "examples/baseline_manifest.json": "1a6cfe540697fbd811107072c095c5970daf6c602abcec8add743de90e308b92",
     "examples/stage03_handoff.py": "a0ad2af10d23c85fd2fea7934fa07a0ac14b6f2426f646a2f25f1909ac8d0015",
     "prompts/prompt_v1.0.yaml": "fa303febc31268bfd7a0f08849592f865346a45f865a54d17fb1610e71b96a4a",
@@ -1334,6 +1338,7 @@
     "tools/check_stage03.py": "96ac21d42a601e99fed9108f3b45a920f3849f9ffc08db963e04b5aa461a0840",
     "tools/set_stage03_owner.py": "5e2c37d90faba4c6998f007f87fb6e894f2fef15f6fa4442ccc242e48ff45b67",
     "transcripts/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "transcripts/60249509-qiutian.md": "cc6a7f666a6557bb7327b54bb04120d413a6d7ec871df58451eb9eaa9c9b692a",
     "transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json": "69d2a870921715eedf8001a71f8761ba78c9b54d49141ea119a531c9de0d5c4a"
   },
   "file_hash_scope": "All project files except this manifest",
