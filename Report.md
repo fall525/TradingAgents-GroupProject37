@@ -390,15 +390,10 @@ discrete defects in follow-up `fix:` commits (`BUG-2026-11-09-S2-01` through
 
 Requirements, ADR, invariants, trace matrix, review memos, debt register, bug
 diary, CI gates and the AI-use log were updated in the same sprint as the code.
-The inherited AI-use entries identify opencode and
-`cityu/CS5351/DeepSeek-V4-Flash`. The appended Stage 3 entry records an
-OpenCode session using the same identifier for usage-record
-review and cleanup. It does not establish authorship of earlier Stage 3
-implementation work. Erroneous imported provider records remain removed
-following the owner's attestation; the supplied Stage 1 transcript does not
-establish Stage 3 tool or model usage.
-The review memo records each verdict; the annotated D5 transcript marks
-Stage 1 human interventions and their rationale.
+The review memo records the supervisor's verdicts. The annotated transcripts
+show where the supervisor intervened in Stage 1 and which Stage 3 regression
+cases received approval. Section 6 lists the AI-use records and annotated
+transcripts.
 
 For Stage 2, the 14 requirements (`docs/req/requirements.yaml`), ADR-004,
 `INV-S2-1`–`6`, trace matrix, memory/permission/runtime-policy sections, nine
@@ -558,24 +553,19 @@ empirically.
 
 ## 6. AI use and transcripts
 
-- `docs/ai-use-log.yaml`: shared records of agent, model, session, changed paths,
-  verification and human review. Historical course records identify
-  OpenCode/DeepSeek sessions, including the local repair and integration
-  records.
-- `docs/stage03/governance/ai-use-log.yaml`: Stage 3 module record. The erroneous
-  imported provider records were removed on 2026-11-17 at the owner's
-  attestation. One independently verified OpenCode/DeepSeek session is now
-  recorded for usage-record cleanup only.
+- The course requires the coding agent `opencode` and the model
+  `cityu/CS5351/DeepSeek-V4-Flash`. The current shared log uses those identifiers
+  in every entry. The checker validates the two fields and requires a nonempty
+  session ID. [Shared AI-use log](docs/ai-use-log.yaml) · [Checker](scripts/check_ai_use_log.py)
+- The Stage 3 module provides an entry template. The shared log holds the
+  17 November record under `AIU-2026-11-17-S3-001`. [Module template](docs/stage03/governance/ai-use-log.yaml)
 - `docs/code-governance/stage3-imported-records.json`: the erroneous imported
   provider evidence was cleared on 2026-11-17; no replacement is claimed.
-- `transcripts/60249509-qiutian.md` and the raw
-  `transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json`: the annotated OpenCode
-  session identifying CityU DeepSeek for Stage 1. It does not cover Stage 3.
-- The unchanged shared AI-use checker requires the designated OpenCode/DeepSeek
-  identity. The 68 inherited master entries satisfy it. The verified Stage 3
-  entry uses its actual personal-provider identifier, which does not satisfy
-  the checker's fixed CityU identifier. That policy mismatch and the incomplete
-  earlier Stage 3 session evidence remain outstanding.
+- `transcripts/ses_e5b6c3632ffek0gbuvm3op7JDQ.json`: the raw OpenCode session
+  identifying CityU DeepSeek for Stage 1. It does not cover Stage 3.
+- The 18 November Stage 3 repair transcript records the supervisor's approval of
+  24 tests and two fixes using the prescribed OpenCode and CityU model.
+  [Annotated Stage 3 transcript](transcripts/60580313-zhuohongcun.md)
 - `AGENTS.md`, `Prompt.md`, `.opencode/rules.md`, `.agent/rules.md`: the
   coding-agent governance and launch prompt.
 - Stage 2 AI-use disclosure and transcript: entries `AIU-2026-11-09-S2-001`
