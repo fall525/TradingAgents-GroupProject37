@@ -1,5 +1,7 @@
 # Stage 3 Architecture Decision
 
+This module summary explains the design shipped in the Stage 3 package. The team ADR records the decision and its review status. [Stage 3 integration ADR](../../architecture/adr/003-stage3-integration.md)
+
 ## Decision
 
 Keep the research and advisory portfolio interfaces, the guarded risk discussion and optional final voting. Preserve control v6, vote v4 and the portable graph layout. Strengthen the existing source checks and add an explicit completed-result approval connection.
@@ -31,3 +33,9 @@ The bridge result is a simulation. The Stage 4 entry can also apply an approved 
 ## Verification and review
 
 Deterministic tests and fixed-input graph and CLI checks support source review. The delivery manifest records execution results. Source owners review the architecture decision through the normal pull request process.
+
+## Reopen conditions
+
+The candidate evaluation lists the triggers, and the team ADR now records the corresponding section on this branch. Source-owner review of that change remains. [Candidate evaluation](evaluation-table.md#reopen-conditions) · [Reopen conditions in the Stage 3 integration ADR](../../architecture/adr/003-stage3-integration.md#reopen-conditions)
+
+The applied patch is retained as `003-stage3-integration-reopen.patch` for history; do not reapply it to the current ADR.

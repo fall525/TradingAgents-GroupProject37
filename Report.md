@@ -30,7 +30,7 @@ state/checkpoint or the report bytes.
 
 The team's approved membership details and relative contribution weights have
 not been consolidated in this report. The Stage 3 author details below are
-recorded in `docs/stage03/Stage03_Author_EN.md`. Other member details and their
+recorded in `docs/stage03/Stage03_Author_EN.md`. Other member details and all
 weights remain pending team confirmation. The course uses an average
 contribution of 1.0, with lower or higher weights reflecting the team's agreed
 assessment.
@@ -440,9 +440,9 @@ under `opencode` / `cityu/CS5351/DeepSeek-V4-Flash`) co-evolved with code across
 ## 5. Individual reflections
 
 The deliverable requires a 300–500 word reflection per member, identified by
-name and student ID. Stage 1 (`qiutian`), Stage 2 (`dengrui`), Stage 3 (Cun Zhuohong), and Stage 4
-(`shizhongqi`) reflections are included below. The Stage 5 reflection
-remains to be added before final submission.
+name and student ID. Stage 1 (`qiutian`), Stage 2 (`dengrui`), and Stage 4
+(`shizhongqi`) reflections are included below; Stage 3 and Stage 5 reflections
+remain to be added before final submission.
 
 ### qiutian — Individual Reflection
 
