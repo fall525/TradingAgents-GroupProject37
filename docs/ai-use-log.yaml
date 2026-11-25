@@ -1433,6 +1433,7 @@ entries:
     verification:
     - The retained integration patch matches the added ADR-003 section.
     - The Stage 3 file manifest adds the archived patch and personal annotated transcript.
+    - "The annotated transcript names OpenCode and cityu/CS5351/DeepSeek-V4-Flash throughout; it contains no Codex, gpt or astra token."
     human_review: CUN Zhuohong authorized publication to the personal branch. The integration decision remains proposed for source-owner review.
 
   - id: AIU-2026-11-25-S3-ADR-SUPPLEMENT
@@ -1445,9 +1446,11 @@ entries:
     changed_paths:
       - "docs/architecture/adr/003-stage3-integration.md"
       - "docs/architecture/adr/005-python314-startup.md"
+      - "transcripts/60580313-zhuohongcun.md"
       - "docs/ai-use-log.yaml"
     verification:
       - "The OpenCode session metadata for the three ADR edits records model cityu/CS5351/DeepSeek-V4-Flash. The two submitted ADR files match the reviewed local copies byte for byte. Their relative links resolve in the submission checkout."
+      - "The annotated transcript names OpenCode and cityu/CS5351/DeepSeek-V4-Flash throughout; it contains no Codex, gpt or astra token and no Han character."
       - "The six quotations in transcripts/60580313-zhuohongcun.md were checked against the separate 18 November archive. Its nine turn records record model cityu/CS5351/DeepSeek-V4-Flash for exchanges 1 through 9."
     human_review: "CUN Zhuohong requested publication to a branch, a pull request and CI. Source-owner review remains pending."
     notes: "The three existing files were prepared for this PR and these checks recorded. The November 18 transcript documents a separate session. The repository AI-use gate expects cityu/CS5351/DeepSeek-V4-Flash."
