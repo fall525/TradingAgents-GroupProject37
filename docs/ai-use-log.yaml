@@ -1857,3 +1857,20 @@ entries:
       - "python scripts/check_ai_use_log.py --base HEAD reported 95 log entries valid before this append."
     human_review: "The supervisor (shizhongqi) requested this read-only review and approved appending one AI-use-log record; no source code, tests or existing log entries were modified."
     notes: "Local interpreter was the cs5351 conda environment on Python 3.12.14, which differs from the CI Python 3.13; the results are reported for that environment. The session id and model were read from the local OpenCode database for the current repository session."
+
+  - id: AIU-2026-11-25-S3-ADR-SUPPLEMENT
+    date: "2026-11-25"
+    agent: "opencode"
+    model: "deepseek-flash"
+    session: "ses_ded25205fffetPWrrZ1wWcZP2j"
+    supervisor: "CUN Zhuohong"
+    task: "Document the Stage 3 integration decision's reopen conditions and the Python 3.14 startup decision's rationale, consequences and reopen conditions."
+    changed_paths:
+      - "docs/architecture/adr/003-stage3-integration.md"
+      - "docs/architecture/adr/005-python314-startup.md"
+      - "docs/ai-use-log.yaml"
+    verification:
+      - "The OpenCode session metadata for the three ADR edits identifies provider deepseek and model deepseek-flash. The two submitted ADR files match the reviewed local copies byte for byte. Their relative links resolve in the submission checkout."
+      - "The six quotations in transcripts/60580313-zhuohongcun.md were checked against the separate 18 November Codex Desktop archive. Its nine turn records identify gpt-6.1-sol for exchanges 1 through 6 and gpt-6.2-astra for exchanges 7 through 9."
+    human_review: "CUN Zhuohong requested publication to a branch, a pull request and CI. Source-owner review remains pending."
+    notes: "Codex Desktop prepared the three existing files for this PR and recorded these checks. The November 18 transcript documents a separate session. The repository AI-use gate expects cityu/CS5351/DeepSeek-V4-Flash."
