@@ -5,12 +5,13 @@ a trade date, it produces a five-tier rating (Buy / Overweight / Hold /
 Underweight / Sell) plus the analyst reports, research debate, trader proposal
 and final portfolio decision that support the rating.
 
-This repository is the CS5351 team project. It extends the upstream
-TradingAgents baseline rather than replacing it. The integrated source retains
-the Stage 1 analyst guardrails, Stage 2 research workflow, Stage 4 portfolio
-review and Stage 5 audit facilities. This contribution adds the **Stage 3
-Trader and risk workflow**: guarded proposals, ordered risk discussion,
-optional final voting and a validated handoff to portfolio review.
+This repository is the CS5351 Group 37 team project. It extends the upstream
+TradingAgents baseline across five integrated stages. **S1** checks analyst
+evidence so **S2** can use its quality information when building and validating
+the research plan. **S3** turns that plan into a trade proposal and checks the
+risk discussion before handing the result to **S4**, which controls approval and
+simulated account changes. **S5** sets the rules for technical recovery and
+records what happened across the workflow.
 
 The analyst guardrails remain part of that pipeline: deterministic quality
 checks, a machine-readable quality envelope, a downstream quality summary and
@@ -19,30 +20,50 @@ news and fundamentals).
 
 ## Architecture
 
-The graph is a LangGraph workflow:
+The LangGraph workflow and its approval and audit boundaries:
 
 ```
 CLI / API entry
   └─ TradingAgentsGraph
-       ├─ four analyst subgraphs (parallel)     ← Stage 1 guardrails
-       ├─ Bull / Bear Researcher
-       ├─ Research Manager
-       ├─ Trader
-       ├─ Risk debate (aggressive / conservative / neutral)
-       └─ Portfolio Manager (final rating)
+       ├─ S1: Four parallel analysts → reports and evidence quality
+       ├─ S2: Bull / Bear debate → Research Manager → investment plan
+       ├─ S3: Trader → risk discussion / optional vote → validated handoff
+       └─ S4: Portfolio Manager → final rating
+S4 approval: validated handoff → sizing and limits → review when required
+             → optional application to a simulated account
+S5 across the workflow: failure classification and bounded recovery
+                        CLI run audit → stored evidence for offline comparison
 Data layer: dataflows (router + vendors)
 Model layer: llm_clients
 ```
 
-Each analyst subgraph produces its report plus an optional
-`state["analyst_quality"]` envelope. The envelope carries the data-plane status,
-deterministic findings, coverage and provenance; parallel writes are merged by a
-state reducer. The research agents use the shared
-`render_quality_summary(state)` when assembling prompts. Stage 3 reads the
-producer-owned envelopes through its own quality adapter and adds one local
-summary to its filtered report views. The guardrails layer never rewrites
-report text, never absorbs analyst exceptions (fail-closed), and is fully inert when
-`GUARDRAILS_ENABLED=false`.
+**S1 — Analyst evidence.** Each parallel analyst produces a report and, when
+guardrails are enabled, an optional `state["analyst_quality"]` envelope with
+data status, findings, coverage, and provenance. A state reducer merges parallel
+quality writes, and `render_quality_summary(state)` provides a downstream
+summary. The guardrails preserve report text and propagate analyst exceptions.
+Set `GUARDRAILS_ENABLED=false` to disable them.
+
+**S2 — Bounded research.** With `research_enabled=True`, Bull and Bear use
+admitted excerpts and bounded discussion rounds. The Research Manager checks
+evidence references and consistency before passing the public `investment_plan`
+to S3. The original research path remains available through the configuration.
+
+**S3 — Proposal and risk handoff.** The Trader reads the plan and a filtered view
+of the analyst reports. The risk discussion checks speaker order and turn
+limits, with voting available as an option. The handoff receipt records the
+proposed direction, evidence quality, and any reasons for portfolio review.
+
+**S4 — Portfolio decision and approval.** The Portfolio Manager produces the
+rating. A separate deterministic approval step checks the handoff against the
+account snapshot, quote, sizing rules, and portfolio limits. Resolve any required
+human review before applying the approved action. Local application is optional
+and requires a supplied simulated account.
+
+**S5 — Reliability and audit.** Shared policies classify runtime failures and
+bound retries and technical fallbacks. On CLI runs, the audit records the
+outcome and the recovery actions that actually occurred. Offline baseline
+comparison reads stored run evidence for matching cases.
 
 Architecture decisions and constraints are in
 [`docs/architecture/`](docs/architecture/). The coding-agent entry point and
@@ -75,11 +96,10 @@ The runtime instructions in the agent source files and the version records in
 workflow, permissions and human approval gates. These files are intentional
 artifacts for supervisor review.
 
-The annotated sessions in `transcripts/` preserve genuine prompts, tool calls
-and human interventions for D5. The supplied transcript covers Stage 1; it does
-not establish Stage 3 session evidence. The Stage 3 technical report and author
-details are in `docs/stage03/`. `Report.md` remains a team review draft while
-member details, contribution weights and individual reflections are pending.
+The annotated sessions in `transcripts/` document coding-agent work and human
+interventions for D5. The [team report](Report.md) describes the five stages,
+their integration and evaluation, and the members' contributions and
+reflections.
 
 ## Environment and setup
 
@@ -177,8 +197,11 @@ python -X utf8 -m pytest test/offline
 # Check live-test collection without calling providers
 python -X utf8 -m pytest test/live --collect-only
 
-# Full live suite (requires configured provider credentials)
+# Live suite (requires configured provider credentials)
 python -X utf8 -m pytest test/live
+
+# Full suite (offline + live; requires configured provider credentials)
+python -X utf8 -m pytest test/offline test/live
 ```
 
 Use UTF-8 mode for these commands, especially on Windows installations whose
@@ -203,22 +226,22 @@ macOS; Linux CI is unaffected. Tracked as DEBT-001 in
 
 ## CI blocking gates (D7)
 
-CI runs on every pull request and push to `master`. A pull request cannot merge
-unless all steps pass and branch protection requires the `checks` job.
+The [CI workflow](.github/workflows/ci.yml) runs its `checks` job on pull
+requests targeting `master` and on pushes to `master`.
 
 | Gate | What it enforces |
 |---|---|
-| 1. Test approval | A `feat:` commit that adds guardrails/analyst code must be preceded by a `test:` commit adding guardrails tests (`scripts/check_test_approval.py`). |
-| 2. Static analysis, contract, security/API surface, permissions | `ruff check .`, `pip check`, `compileall`, export-surface checks (`scripts/check_exports.py`), default-deny permission model and frozen-path/ADR checks (`scripts/check_permissions.py`). |
+| 1. Test approval | Human reviewers approve tests before implementation. The automated check covers test-commit ordering for the guardrails and analyst paths listed in `scripts/check_test_approval.py`. |
+| 2. Static analysis, contracts, API surface and permissions | `ruff check .`, `pip check`, `compileall`, export-surface checks (`scripts/check_exports.py`), and permission and frozen-path/ADR checks (`scripts/check_permissions.py`). |
 | 3. Schema | `docs/req/requirements.yaml` validates against `docs/req/req-schema.json`, with unique IDs and resolvable `depends_on` (`scripts/validate_requirements.py`). |
-| 4. Semantic evaluation | Prompt-version or embedded analyst-prompt changes require an evaluation-logbook entry, a prompt version bump and a recorded EVA PASS (`scripts/check_semantic_gate.py`). |
+| 4. Semantic evaluation | For detected runtime-prompt changes, the checker validates the prompt version bump and recorded EVA PASS in the evaluation logbook (`scripts/check_semantic_gate.py`). Fixed-set evaluation and human review are required for prompt or model changes. |
 | 5. Regression | The full offline test suite must pass (`python -m pytest test/offline`). |
 | 6. AI-use log | Code/test/prompt/requirements/architecture changes must update `docs/ai-use-log.yaml`; every entry must use the project's opencode agent, model and session (`scripts/check_ai_use_log.py`). |
 
-Branch protection settings (required in the GitHub UI, not in the workflow
-file): require the `checks` job, require at least one human approval, dismiss
-stale approvals, and require review for safety-critical paths
-(`graph/**`, `dataflows/**`, `llm_clients/**`, prompts, permissions).
+GitHub branch protection is currently unavailable for this repository's
+configuration. In merge review, the team must verify the `checks` result and
+human approval. Safety-critical changes require a corresponding ADR and
+human review.
 
 ## GitHub repository
 

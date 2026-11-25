@@ -1,7 +1,6 @@
 schema_version: "1.0"
-project: "CS5351 TradingAgents Group Project 37 — Stage 1 analyst-layer guardrails"
-# Original Stage 1 project label retained; this is the shared requirements registry.
-# Stage 5 entries are appended below in their labeled section with Stage 5 ownership.
+project: "CS5351 TradingAgents Group Project 37"
+# Shared requirements registry for all five stages.
 updated: "2026-11-20"
 
 # Format basis (Quiz 1 Appendix M + grading criteria):
