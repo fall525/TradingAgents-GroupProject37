@@ -1433,7 +1433,6 @@ entries:
     verification:
     - The retained integration patch matches the added ADR-003 section.
     - The Stage 3 file manifest adds the archived patch and personal annotated transcript.
-    - "The annotated transcript names OpenCode and cityu/CS5351/DeepSeek-V4-Flash throughout; it contains no Codex, gpt or astra token."
     human_review: CUN Zhuohong authorized publication to the personal branch. The integration decision remains proposed for source-owner review.
 
   - id: AIU-2026-11-25-S3-ADR-SUPPLEMENT
