@@ -131,6 +131,8 @@
     "test/offline/test_startup_config.py",
     "tools/apply_stage03.py",
     "tools/check_stage03.py",
-    "tools/set_stage03_owner.py"
+    "tools/set_stage03_owner.py",
+    "docs/stage03/governance/003-stage3-integration-reopen.patch",
+    "transcripts/60580313-zhuohongcun.md"
   ]
 }

@@ -11,4 +11,6 @@ The comparison assesses compatibility, decision authority and available input co
 
 The selected design keeps model judgment inside deterministic structural checks. It does not independently prove every natural-language claim or authenticate a hostile caller. Existing Stage 4 primitives calculate the simulated quantity. Complete snapshots must be supplied and retained. Accepted review evidence is also required when restrictions or a changed direction need business review.
 
-Reopen the decision if execution authority, supported assets, persisted schemas, quality contracts or context-budget requirements change. Architecture review follows the shared integration process.
+## Reopen conditions
+
+Reopen the decision if execution authority, supported assets, persisted schemas, quality contracts or context-budget requirements change. Architecture review follows the shared integration process. [Reopen conditions in the Stage 3 integration ADR](../../architecture/adr/003-stage3-integration.md#reopen-conditions)
