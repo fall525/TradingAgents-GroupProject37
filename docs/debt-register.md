@@ -17,7 +17,7 @@
 - Debt must not accumulate silently: each entry states its trigger;
 - Review the register at the end of every sprint.
 
-| DEBT-007 | hidden dependency / integration debt | Stage 4 handoff and memory | Current Stage 4 uses the normalized stage3.portfolio_handoff.v1 compatibility path and a thin memory adapter. The final stage3_control/stage3_vote schema and full memory admission policy are not yet integrated. | Cross-stage acceptance and future-memory guarantees remain incomplete | Stage 3 interface freeze and next Stage 4 integration round | Stage 3 + Stage 4 |
+| DEBT-007 | hidden dependency / integration debt | Stage 4 handoff and memory | Stage 4 now consumes the validated Stage 3 receiving bridge and implements bounded local DecisionRecord/ReviewRecord admission. The remaining dependency is the external application supplying final Stage 3 settings, reviewer authority and durable production adapters. | Production receiving applications must bind those external inputs before claiming end-to-end authority and retention guarantees | Add an approved external adapter and reviewer contract | Stage 3 + Stage 4 |
 | DEBT-008 | boundary debt | Stage 4 external adapters | DecisionRecord/ReviewRecord and bounded memory admission are implemented for deterministic local simulation. Live account authenticity, reviewer authentication and benchmark-relative alpha remain application responsibilities. | Production integrations cannot claim live-account or benchmark guarantees | Add an approved external adapter contract and benchmark source | Stage 4 + receiving application |
 
 DEBT-007 resolution note: the bounded local DecisionRecord/ReviewRecord admission path is now implemented and

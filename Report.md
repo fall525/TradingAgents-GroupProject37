@@ -190,10 +190,10 @@ REFERENCE when the approved action is executable without an actual quantity,
 and HOLD when the action or approved quantity produces no transaction. BUY and
 SELL returns use direction-correct signs, while HOLD returns zero. The memory
 adapter validates a non-empty reflection and delegates the result to the
-existing TradingMemoryLog interface. This avoids introducing a second memory
-store or changing the graph state shape. Full future-window admission,
-ReviewRecord persistence, benchmark alpha, and reduction-only memory
-suggestions remain explicit follow-up interfaces.
+existing TradingMemoryLog interface. DecisionRecord and ReviewRecord preserve
+the numerical basis and fixed-window outcomes. Accepted reviews are admitted
+once, filtered by decision and evaluation dates, and used only for same-
+direction quantity reduction within the existing hard limit.
 
 The Stage 5 contract exposed a second integration boundary. The Portfolio
 Manager retained a local structured-to-free-text fallback branch instead of
@@ -205,11 +205,11 @@ authentication, rate-limit, network, and unknown runtime exceptions continue
 to propagate. The PM prompt, final_trade_decision, final_rating, and
 AgentState remain compatible.
 
-Verification uses deterministic offline fixtures. The focused Stage 4 and
-reliability suite passes 124 tests. Ruff and compileall pass for the changed
-source and test files. The full offline suite in the current master passes
-1627 tests and reports three known macOS failures in Windows-lock simulation
-tests because errno.EDEADLOCK is unavailable on macOS. The tests cover
+Verification uses deterministic offline fixtures. The focused Stage 4 suite
+passes 130 tests. Ruff and compileall pass for the changed source and test
+files. The current full offline run passes 2,997 tests and reports three known
+macOS failures in Windows-lock simulation tests because errno.EDEADLOCK is
+unavailable on macOS. The tests cover
 constrained BUY sizing, SELL limits, handoff fingerprints, symbol and date
 checks, idempotent account replay, stale versions, Actual/Reference/HOLD
 classification, memory feedback, and the single-owner fallback event.
@@ -228,12 +228,9 @@ explicit PENDING, REJECTED and ACCEPTED outcomes for Actual, Reference and HOLD
 scenarios. Accepted reviews are deduplicated and filtered by decision and
 evaluation dates before they can influence a later candidate. The memory
 suggestion keeps the current direction, can only reduce quantity, and remains
-within the existing hard limit. The supplied master(6) snapshot passes 199
-focused Stage3/Stage4 cases and 2,956 offline tests with the three known macOS
-failures in Windows-only lock simulation tests. The local checkout reproduces
-90 focused Stage4 cases and 1,722 offline passes, with the same three macOS
-failures plus one sandbox cleanup failure in `test_no_data_handling.py`. Live
-external account adapters,
+within the existing hard limit. The current checkout passes 130 focused Stage4
+cases and 2,997 offline tests, with the three known macOS failures in
+Windows-only lock simulation tests. Live external account adapters,
 authenticated reviewer identity and benchmark-relative alpha remain application
 boundaries.
 
