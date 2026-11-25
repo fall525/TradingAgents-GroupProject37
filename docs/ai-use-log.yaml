@@ -1857,3 +1857,19 @@ entries:
       - "python scripts/check_ai_use_log.py --base HEAD reported 95 log entries valid before this append."
     human_review: "The supervisor (shizhongqi) requested this read-only review and approved appending one AI-use-log record; no source code, tests or existing log entries were modified."
     notes: "Local interpreter was the cs5351 conda environment on Python 3.12.14, which differs from the CI Python 3.13; the results are reported for that environment. The session id and model were read from the local OpenCode database for the current repository session."
+
+  - id: AIU-2026-11-25-001
+    date: '2026-11-25'
+    agent: opencode
+    model: cityu/CS5351/DeepSeek-V4-Flash
+    session: ses_e027b6270ffeapEHa41HzAaRsX
+    supervisor: guoleilei
+    task: Relabelled the shared requirements registry header from the Stage 1 analyst-layer guardrails label to CS5351 TradingAgents Group Project 37 and restated the following comment as the registry shared by all five stages. No requirement entry changed.
+    changed_paths:
+      - docs/req/requirements.yaml
+      - docs/ai-use-log.yaml
+    verification:
+      - "python3 scripts/validate_requirements.py reported 81 requirements valid with exit 0 after the branch was aligned with origin/dev/guoleilei."
+      - "git diff against the aligned branch shows 2 insertions and 2 deletions confined to the project label and the comment line; the entry count stays at 81, so no requirement body changed."
+    human_review: "The supervisor requested the project label and the following comment be updated while leaving the requirement entries unchanged; approval of this log write is recorded before it is appended."
+    notes: "Recorded under a project-wide id rather than the S5 series because the registry header is shared by all five stages."
